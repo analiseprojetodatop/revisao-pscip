@@ -7,7 +7,7 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--tx:#1d2330;--mu:#667085;--bd:#d9dde3;--pri:#b42318;--pri2:#912018;--ok:#067647;--okbg:#ecfdf3;--wa:#b54708;--wabg:#fffaeb;--er:#b42318;--erbg:#fef3f2;--ac:#175cd3;--acbg:#eff8ff}
-[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+[hidden]{display:none!important}.voltar{font-weight:600;border:2px solid #1f4e79;color:#1f4e79;background:#fff}*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
 header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--bd);display:flex;gap:12px;align-items:center;padding:10px 20px;flex-wrap:wrap}
 header h1{font-size:16px;margin:0 12px 0 0}header select{min-width:330px}
 main{max-width:1100px;margin:0 auto;padding:18px 20px 120px}
@@ -80,7 +80,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
   </section>
 
   <section id="t-revisao" hidden>
-    <div class="barra"><div><h2 id="rev-titulo" style="margin:0"></h2><div id="rev-sub" class="muted small"></div></div>
+    <div class="barra"><button id="b-voltar-topo" class="voltar">← Voltar à lista</button><div><h2 id="rev-titulo" style="margin:0"></h2><div id="rev-sub" class="muted small"></div></div>
       <span class="grow"></span><span id="rev-ro" class="chip ok" hidden>Finalizada – somente leitura</span></div>
     <div id="contadores" class="muted small"></div>
     <div id="cartoes"></div>
@@ -95,7 +95,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
 </main>
 
 <div id="barra-rev" hidden>
-  <button id="b-voltar">← Protocolos</button>
+  <button id="b-voltar" class="voltar">← Voltar à lista</button>
   <span id="estado-salvo" class="muted small"></span><span class="grow"></span>
   <button id="b-backup">Baixar backup</button>
   <label class="filelbl" id="b-importar-lbl">Importar backup<input type="file" id="arq-backup" accept=".json"></label>
@@ -421,21 +421,34 @@ const G = {
     if (!window.google?.accounts?.oauth2) throw new Error('A biblioteca de login do Google não carregou (verifique a internet).');
     this.cliente = google.accounts.oauth2.initTokenClient({ client_id: cfg().clientId, scope: ESCOPO, callback: () => {} });
   },
-  entrar(silencioso) {
+  // Lembra o login neste navegador (como um app comum): guarda o acesso do Google (vale ~1 h) e o e-mail da conta.
+  email: '',
+  lembrar() { localStorage.setItem('rev.sessao', JSON.stringify({ token: this.token, exp: this.exp, email: this.email })); },
+  restaurar() {
+    try { const s = JSON.parse(localStorage.getItem('rev.sessao') || 'null'); if (!s) return false;
+      this.email = s.email || ''; if (s.token && s.exp > Date.now() + 60000) { this.token = s.token; this.exp = s.exp; return true; } } catch (e) {}
+    return false;
+  },
+  esquecer() { this.token = null; this.exp = 0; const s = JSON.parse(localStorage.getItem('rev.sessao') || '{}'); delete s.token; delete s.exp; localStorage.setItem('rev.sessao', JSON.stringify(s)); },
+  // modo: 'silencioso' (renova sem perguntar), 'rapido' (mesma conta de antes, sem escolher), 'trocar' (escolher conta)
+  entrar(modo) {
     if (!this.cliente) this.iniciar();
+    const trocar = modo === 'trocar' || (!this.email && modo !== 'silencioso');
     return new Promise((ok, erro) => {
-      this.cliente.callback = r => {
+      this.cliente.callback = async r => {
         if (r.error) return erro(new Error('Login Google: ' + r.error));
-        this.token = r.access_token; this.exp = Date.now() + (r.expires_in - 120) * 1000; ok();
+        this.token = r.access_token; this.exp = Date.now() + (r.expires_in - 120) * 1000;
+        try { const u = await (await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { Authorization: 'Bearer ' + this.token } })).json(); this.email = u.user?.emailAddress || this.email; } catch (e) {}
+        this.lembrar(); ok();
       };
-      this.cliente.error_callback = e => erro(new Error('Login Google: ' + (e.message || e.type)));
-      this.cliente.requestAccessToken({ prompt: silencioso ? '' : 'select_account' });
+      this.cliente.error_callback = e => erro(new Error(e.type === 'popup_failed_to_open' ? 'O navegador bloqueou a janela do Google. Clique em "Entrar com Google".' : 'Login Google: ' + (e.message || e.type)));
+      this.cliente.requestAccessToken(Object.assign({ prompt: trocar ? 'select_account' : '' }, !trocar && this.email ? { login_hint: this.email } : {}));
     });
   },
   async api(url, op = {}, tentou) {
-    if (!this.token || Date.now() > this.exp) await this.entrar(true);
+    if (!this.token || Date.now() > this.exp) { try { await this.entrar('silencioso'); marcarConectado(); } catch (e) { this.esquecer(); marcarDesconectado('A conexão com o Google expirou.'); throw e; } }
     const r = await fetch(url, Object.assign({}, op, { headers: Object.assign({ Authorization: 'Bearer ' + this.token }, op.headers || {}) }));
-    if (r.status === 401 && !tentou) { this.token = null; return this.api(url, op, true); }
+    if (r.status === 401 && !tentou) { this.esquecer(); return this.api(url, op, true); }
     if (!r.ok) {
       let m = r.status + ''; try { m += ' – ' + (await r.json()).error.message; } catch (e) {}
       throw new Error('Drive: ' + m);
@@ -569,10 +582,31 @@ function salvarConfig() {
   aviso('Configuração salva neste navegador.', 'ok'); telaLista();
 }
 
+function marcarConectado() {
+  $('#estado-login').textContent = 'Conectado ao Drive' + (G.email ? ' (' + G.email + ')' : '');
+  $('#b-entrar').textContent = 'Trocar conta'; $('#b-entrar').classList.remove('prim');
+}
+function marcarDesconectado(msg) {
+  $('#estado-login').textContent = (msg ? msg + ' ' : '') + (G.email ? 'Clique em "Entrar com Google" (não precisa escolher a conta de novo).' : '');
+  $('#b-entrar').textContent = 'Entrar com Google'; $('#b-entrar').classList.add('prim');
+}
+async function aposConectar() {
+  G.modoTeste = false; marcarConectado();
+  if (S && !S.soLeitura) await conferirComDrive();
+  await carregarLista();
+}
 async function entrar() {
-  try { await G.entrar(false); G.modoTeste = false; $('#estado-login').textContent = 'Conectado ao Drive'; $('#b-entrar').textContent = 'Trocar conta'; $('#b-entrar').classList.remove('prim'); await carregarLista(); }
+  const conectado = G.token && Date.now() < G.exp;
+  try { await G.entrar(conectado ? 'trocar' : 'rapido'); await aposConectar(); }
   catch (e) { aviso(e.message, 'erro', 10000); }
 }
+// Renova o acesso antes de vencer, aproveitando um clique do analista (o navegador só deixa abrir a janela do Google com um clique).
+document.addEventListener('pointerdown', () => {
+  if (G.email && G.token && G.exp - Date.now() < 10 * 60000 && !G.renovando) {
+    G.renovando = true;
+    G.entrar('silencioso').then(marcarConectado).catch(() => {}).finally(() => { G.renovando = false; });
+  }
+}, true);
 
 function telaLista() { tela('lista'); if (G.token) carregarLista(); }
 
@@ -692,9 +726,21 @@ async function abrir(x, soLeitura) {
         est.analista_id = analistaAtual();
       }
     }
+    let msg = '';
+    if (!soLeitura) {
+      const loc = lerLocal(x.protocolo, x.subId);
+      if (loc && (!est || (loc.atualizado_em || '') > (est.atualizado_em || ''))) {
+        msg = `Usei a versão deste computador (${hora(loc.atualizado_em)}), mais recente que a do Drive${est ? ' (' + hora(est.atualizado_em) + ')' : ''}. O Drive será atualizado.`;
+        delete loc._pendenteDrive; loc.analista_id = analistaAtual(); est = loc; sujo = true;
+      } else if (loc && est && (est.atualizado_em || '') > (loc.atualizado_em || '')) {
+        msg = `O rascunho do Drive (${hora(est.atualizado_em)}) é mais recente que a cópia deste computador; usei o do Drive.`;
+      }
+    }
     S = est || novoEstado(arq1, x);
     S.subpasta_id = x.subId; S.subpasta_nome = x.subNome; S.soLeitura = !!soLeitura;
     desenharRevisao(); tela('revisao');
+    if (!soLeitura) { salvarLocal(); if (sujo) { clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 500); } }
+    if (msg) aviso(msg, 'info', 12000);
   } catch (e) { aviso(e.message, 'erro', 10000); }
 }
 
@@ -703,11 +749,54 @@ function abrirLocal(file) {
   file.text().then(t => {
     const arq1 = JSON.parse(t);
     if (!analistaAtual()) { aviso('Escolha o analista no alto da página antes de abrir.', 'erro'); return; }
-    const salvo = JSON.parse(localStorage.getItem('rev.local.' + (arq1.processo?.protocolo || '')) || 'null');
+    const salvo = lerLocal(arq1.processo?.protocolo || '', '');
     S = salvo && confirm('Há um rascunho deste protocolo neste navegador. Continuar de onde parou?') ? salvo : novoEstado(arq1, {});
     S.subpasta_id = ''; G.modoTeste = true; S.soLeitura = false;
-    desenharRevisao(); tela('revisao'); aviso('Modo teste: nada é gravado no Drive.', 'info');
+    delete S._pendenteDrive; desenharRevisao(); tela('revisao'); salvarLocal(); aviso('Modo teste: nada é gravado no Drive.', 'info');
   }).catch(e => aviso('Arquivo inválido: ' + e.message, 'erro'));
+}
+
+// ---------- cópia neste computador (localStorage) ----------
+// Cada alteração é gravada aqui na hora; se o navegador fechar ou faltar energia, a tela volta como estava.
+const chaveLocal = (prot, sub) => sub ? 'rev.local.drive|' + sub : 'rev.local.teste|' + prot;
+const lerLocal = (prot, sub) => { try { return JSON.parse(localStorage.getItem(chaveLocal(prot, sub)) || 'null'); } catch (e) { return null; } };
+function salvarLocal() {
+  if (!S || S.soLeitura) return;
+  try {
+    localStorage.setItem(chaveLocal(S.protocolo, S.subpasta_id), JSON.stringify(Object.assign({}, S, { _pendenteDrive: sujo })));
+    localStorage.setItem('rev.aberta', JSON.stringify({ protocolo: S.protocolo, sub: S.subpasta_id || '', teste: !!G.modoTeste, rolagem: window.scrollY }));
+  } catch (e) { $('#estado-salvo').textContent = 'Atenção: não consegui guardar a cópia neste computador (' + e.message + ').'; }
+}
+function esquecerAberta() { localStorage.removeItem('rev.aberta'); }
+let rolTimer = null;
+window.addEventListener('scroll', () => { if (!S || S.soLeitura) return; clearTimeout(rolTimer); rolTimer = setTimeout(() => {
+  const a = JSON.parse(localStorage.getItem('rev.aberta') || 'null'); if (a) { a.rolagem = window.scrollY; localStorage.setItem('rev.aberta', JSON.stringify(a)); } }, 400); });
+
+// Ao abrir a página: se havia uma análise aberta, volta para ela como estava.
+function restaurarAberta() {
+  const a = JSON.parse(localStorage.getItem('rev.aberta') || 'null'); if (!a) return;
+  const loc = lerLocal(a.protocolo, a.sub); if (!loc) { esquecerAberta(); return; }
+  S = loc; sujo = !!loc._pendenteDrive; delete S._pendenteDrive; S.soLeitura = false; G.modoTeste = !!a.teste;
+  desenharRevisao(); tela('revisao'); setTimeout(() => window.scrollTo(0, a.rolagem || 0), 50);
+  if (!G.modoTeste && S.subpasta_id) $('#estado-salvo').textContent = 'Restaurado deste computador. Clique em "Entrar com Google" para voltar a salvar no Drive.';
+  aviso(`Análise ${S.protocolo} reaberta do jeito que você deixou.`, 'ok', 8000);
+}
+
+// Depois do login, compara a cópia deste computador com o rascunho do Drive e fica com o mais recente.
+async function conferirComDrive() {
+  if (!S || S.soLeitura || G.modoTeste || !S.subpasta_id) return;
+  try {
+    const f = (await G.listar(`'${S.subpasta_id}' in parents and name='${ARQ.rasc}' and trashed=false`))[0];
+    const drv = f ? JSON.parse(await G.texto(f.id)) : null;
+    if (drv && (drv.atualizado_em || '') > (S.atualizado_em || '')) {
+      const sub = { subpasta_id: S.subpasta_id, subpasta_nome: S.subpasta_nome };
+      S = Object.assign(drv, sub, { soLeitura: false }); sujo = false; desenharRevisao(); salvarLocal();
+      aviso(`O rascunho do Drive (${hora(drv.atualizado_em)}) era mais recente que o deste computador; usei o do Drive.`, 'info', 12000);
+    } else if (sujo || !drv || (S.atualizado_em || '') > (drv.atualizado_em || '')) {
+      sujo = true; await salvarRascunho();
+      if (drv) aviso(`A versão deste computador (${hora(S.atualizado_em)}) era mais recente que a do Drive; mantive a deste computador e atualizei o Drive.`, 'info', 12000);
+    }
+  } catch (e) { aviso('Não consegui comparar com o Drive: ' + e.message, 'erro', 10000); }
 }
 
 // ---------- tela de revisão ----------
@@ -715,19 +804,31 @@ function autoAltura(t) { t.style.height = 'auto'; t.style.height = t.scrollHeigh
 function marcarSujo() {
   if (S.soLeitura) return;
   sujo = true; S.atualizado_em = agora();
-  localStorage.setItem('rev.local.' + S.protocolo, JSON.stringify(S));
+  salvarLocal();
   $('#estado-salvo').textContent = 'Alterações não salvas…';
   clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 2500);
   atualizarContadores();
 }
+// Volta à lista de análises; salva o rascunho antes (se houver alteração) e avisa se não conseguir.
+async function voltarLista() {
+  if (S && !S.soLeitura) {
+    clearTimeout(salvarTimer);
+    for (let i = 0; salvando && i < 100; i++) await new Promise(r => setTimeout(r, 100));
+    if (sujo) await salvarRascunho();
+    if (sujo && !confirm('Não foi possível salvar as últimas alterações no Drive. Sair mesmo assim? (Use "Baixar backup" antes, se quiser guardar.)')) return;
+  }
+  sujo = false; S = null; esquecerAberta(); telaLista();
+}
+
 async function salvarRascunho() {
   if (!S || S.soLeitura || !sujo) return;
   if (G.modoTeste || !S.subpasta_id) { sujo = false; $('#estado-salvo').textContent = 'Salvo neste navegador ' + hora(agora()); return; }
+  if (!G.token) { $('#estado-salvo').textContent = 'Salvo neste computador ' + hora(agora()) + '. Entre com Google para salvar também no Drive.'; return; }
   if (salvando) { clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 1500); return; }
   salvando = true; sujo = false;
   try {
     await G.gravarDoApp(ARQ.rasc, S.subpasta_id, S, { analista: S.analista_id, estado: 'em_revisao' });
-    $('#estado-salvo').textContent = 'Rascunho salvo no Drive ' + hora(agora());
+    $('#estado-salvo').textContent = 'Rascunho salvo no Drive ' + hora(agora()); if (!sujo) salvarLocal();
   } catch (e) { sujo = true; $('#estado-salvo').textContent = 'Falha ao salvar no Drive (cópia neste navegador). ' + e.message; }
   salvando = false;
 }
@@ -933,7 +1034,7 @@ async function finalizar() {
       aviso(`Finalizada. Relatório "${nomeDocx}" baixado; arquivo 2 e estado gravados no Drive.`, 'ok', 12000);
     }
     if (!achou.includes('PROTOCOLO')) aviso('Aviso: o modelo não tem o marcador {{PROTOCOLO}}.', 'erro', 10000);
-    localStorage.removeItem('rev.local.' + S.protocolo);
+    localStorage.removeItem(chaveLocal(S.protocolo, S.subpasta_id)); esquecerAberta();
     $('#dlg-prev').close(); S = null; telaLista();
   } catch (e) { aviso('Não finalizou: ' + e.message, 'erro', 15000); }
   btn.disabled = false;
@@ -947,7 +1048,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#b-entrar').onclick = entrar; $('#b-atualizar').onclick = () => G.token ? carregarLista() : entrar();
   $('#busca').oninput = desenharLista;
   $('#arq-local').onchange = e => { if (e.target.files[0]) abrirLocal(e.target.files[0]); e.target.value = ''; };
-  $('#b-voltar').onclick = async () => { await salvarRascunho(); S = null; telaLista(); };
+  $('#b-voltar').onclick = voltarLista; $('#b-voltar-topo').onclick = voltarLista;
   $('#b-backup').onclick = baixarBackup;
   $('#arq-backup').onchange = e => { if (e.target.files[0]) importarBackup(e.target.files[0]); e.target.value = ''; };
   $('#b-add').onclick = acrescentar;
@@ -956,6 +1057,11 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#prev-rel').oninput = e => { S.relatorio = e.target.value.trim(); };
   if (!cfg().clientId) $('#estado-login').textContent = 'Falta configurar o ID do cliente Google (⚙). Dá para testar com "Abrir arquivo do computador".';
   tela('lista');
+  restaurarAberta();
+  if (cfg().clientId) {
+    if (G.restaurar()) aposConectar().catch(e => aviso(e.message, 'erro', 10000));
+    else if (G.email) marcarDesconectado('A conexão com o Google expirou.');
+  }
 });
 
 </script>
