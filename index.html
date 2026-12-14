@@ -22,7 +22,7 @@ textarea{width:100%;resize:vertical}
 .chip.chave{background:#101828;color:#fff;font-family:ui-monospace,monospace}.chip.org{background:#f4f3ff;color:#5925dc}
 .barra{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .linha{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--bd);border-radius:10px;padding:10px 14px;margin-bottom:8px;flex-wrap:wrap}
-.linha.fin{opacity:.7}.prot{font-weight:600;font-family:ui-monospace,monospace}.etq{background:var(--pri);color:#fff;border-radius:6px;padding:1px 8px;font-size:12px}
+.linha.fin{background:#f6fef9}.prot{font-weight:600;font-family:ui-monospace,monospace}.etq{background:var(--pri);color:#fff;border-radius:6px;padding:1px 8px;font-size:12px}
 .secao{margin:22px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mu)}
 .card{background:var(--card);border:1px solid var(--bd);border-left:4px solid var(--ok);border-radius:10px;padding:12px 14px;margin-bottom:10px}
 .card.recusada{border-left-color:var(--er);background:#fffbfa}.card.recusada .txt{opacity:.6;text-decoration:line-through}
@@ -73,7 +73,6 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
     <div class="barra">
       <h2 style="margin:0">Análises</h2><span id="conta-lista" class="muted small"></span><span class="grow"></span>
       <input id="busca" placeholder="Buscar protocolo">
-      <label class="small"><input type="checkbox" id="mostrar-fin"> mostrar finalizadas</label>
       <button id="b-atualizar">Atualizar</button>
       <label class="filelbl small" title="Teste sem Drive: abre um pendencias.json do computador">Abrir arquivo do computador<input type="file" id="arq-local" accept=".json"></label>
     </div>
@@ -597,7 +596,7 @@ async function carregarLista() {
     lista = prots.map(p => {
       const u = ultima[p.id]; if (!u) return null;
       const f = porSub[u.id] || {};
-      const fin = !!(f[ARQ.status]?.properties?.estado === 'finalizada' || f[ARQ.p2]);
+      const fin = f[ARQ.status] ? f[ARQ.status].properties?.estado === 'finalizada' : !!f[ARQ.p2];
       return { protocolo: p.name, n: u.n, subId: u.id, subNome: u.nome, arq1: f[ARQ.p1], rasc: f[ARQ.rasc], p2: f[ARQ.p2], status: f[ARQ.status], finalizada: fin,
         data: f[ARQ.p1]?.modifiedTime || '' };
     }).filter(Boolean).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
@@ -605,25 +604,76 @@ async function carregarLista() {
   } catch (e) { alvo.innerHTML = ''; alvo.append(h('p', { class: 'erro' }, e.message)); }
 }
 
+function linhaLista(x) {
+  const quem = x.rasc?.properties?.analista ? analistaPorId(x.rasc.properties.analista) : null;
+  const reaberta = x.status?.properties?.estado === 'reaberta';
+  if (x.finalizada) {
+    const qf = analistaPorId(x.status?.properties?.analista || x.p2?.properties?.analista);
+    const quando = x.status?.modifiedTime || x.p2?.modifiedTime || '';
+    return h('div', { class: 'linha fin' },
+      h('div', { class: 'prot' }, x.protocolo), h('span', { class: 'etq' }, `${x.n}ª análise`),
+      h('span', { class: 'chip ok' }, 'Finalizada' + (qf ? ' – ' + qf.posto + ' ' + (qf.nome_guerra || qf.nome_completo) : '')),
+      h('span', { class: 'muted small' }, quando ? 'em ' + hora(quando) : ''),
+      h('span', { class: 'grow' }),
+      h('button', { onclick: () => abrir(x, true) }, 'Ver'),
+      x.p2 ? h('button', { onclick: () => baixarRelatorioFinalizado(x) }, 'Baixar relatório') : null,
+      x.p2 ? h('button', { class: 'prim', onclick: () => reabrir(x) }, 'Reabrir para editar') : null);
+  }
+  const estado = !x.arq1 ? h('span', { class: 'chip' }, 'Sem pendencias.json')
+    : x.rasc ? h('span', { class: 'chip warn' }, `${reaberta ? 'Reaberta' : 'Em revisão'}${quem ? ' – ' + quem.posto + ' ' + (quem.nome_guerra || quem.nome_completo) : ''} ${x.rasc.modifiedTime ? '(salvo ' + hora(x.rasc.modifiedTime) + ')' : ''}`)
+    : h('span', { class: 'chip novo' }, 'Não iniciada');
+  return h('div', { class: 'linha' },
+    h('div', { class: 'prot' }, x.protocolo), h('span', { class: 'etq' }, `${x.n}ª análise`),
+    h('span', { class: 'muted small' }, x.data ? 'gerada em ' + hora(x.data) : ''), estado,
+    h('span', { class: 'grow' }),
+    x.arq1 ? h('button', { class: 'prim', onclick: () => abrir(x) }, x.rasc ? 'Continuar' : 'Revisar') : null);
+}
 function desenharLista() {
   const alvo = $('#lista'); alvo.innerHTML = '';
-  const mostrarFin = $('#mostrar-fin').checked, busca = $('#busca').value.trim().toLowerCase();
-  const itens = lista.filter(x => (mostrarFin || !x.finalizada) && (!busca || x.protocolo.toLowerCase().includes(busca)));
+  const busca = $('#busca').value.trim().toLowerCase();
+  const itens = lista.filter(x => !busca || x.protocolo.toLowerCase().includes(busca));
+  const andam = itens.filter(x => !x.finalizada);
+  const fins = itens.filter(x => x.finalizada).sort((a, b) => (b.status?.modifiedTime || b.p2?.modifiedTime || '').localeCompare(a.status?.modifiedTime || a.p2?.modifiedTime || ''));
   $('#conta-lista').textContent = `${lista.filter(x => !x.finalizada).length} em andamento · ${lista.filter(x => x.finalizada).length} finalizadas`;
-  if (!itens.length) { alvo.append(h('p', { class: 'muted' }, 'Nenhuma análise em andamento.')); return; }
-  for (const x of itens) {
-    const quem = x.rasc?.properties?.analista ? analistaPorId(x.rasc.properties.analista) : null;
-    let estado = x.finalizada ? h('span', { class: 'chip ok' }, 'Finalizada' + (x.p2?.properties?.analista ? ' – ' + (analistaPorId(x.p2.properties.analista)?.nome_completo || '') : ''))
-      : !x.arq1 ? h('span', { class: 'chip' }, 'Sem pendencias.json')
-      : x.rasc ? h('span', { class: 'chip warn' }, `Em revisão${quem ? ' – ' + quem.nome_completo : ''} ${x.rasc.modifiedTime ? "(salvo " + hora(x.rasc.modifiedTime) + ")" : ""}`)
-      : h('span', { class: 'chip novo' }, 'Não iniciada');
-    alvo.append(h('div', { class: 'linha' + (x.finalizada ? ' fin' : '') },
-      h('div', { class: 'prot' }, x.protocolo), h('span', { class: 'etq' }, `${x.n}ª análise`),
-      h('span', { class: 'muted small' }, x.data ? 'gerada em ' + hora(x.data) : ''), estado,
-      h('span', { class: 'grow' }),
-      x.arq1 && !x.finalizada ? h('button', { class: 'prim', onclick: () => abrir(x) }, x.rasc ? 'Continuar' : 'Revisar') : null,
-      x.finalizada ? h('button', { onclick: () => abrir(x, true) }, 'Ver') : null));
-  }
+  alvo.append(h('h3', { class: 'secao' }, `Em andamento (${andam.length})`));
+  if (!andam.length) alvo.append(h('p', { class: 'muted' }, 'Nenhuma análise em andamento.'));
+  andam.forEach(x => alvo.append(linhaLista(x)));
+  alvo.append(h('h3', { class: 'secao' }, `Finalizadas (${fins.length})`));
+  if (!fins.length) alvo.append(h('p', { class: 'muted' }, 'Nenhuma análise finalizada.'));
+  fins.forEach(x => alvo.append(linhaLista(x)));
+}
+
+// reabre uma análise finalizada para editar: volta o estado salvo no arquivo 2 como rascunho
+async function reabrir(x) {
+  if (!analistaAtual()) { aviso('Escolha o analista no alto da página antes de reabrir.', 'erro'); $('#sel-analista').focus(); return; }
+  try {
+    const p2 = JSON.parse(await G.texto(x.p2.id));
+    const est = p2.estado_revisao; if (!est) throw new Error('O arquivo da revisão finalizada não tem o estado salvo.');
+    if (est.analista_id && est.analista_id !== analistaAtual()) {
+      if (!confirm(`Esta análise foi finalizada por ${nomeAnalista(analistaPorId(est.analista_id))}. Reabrir e editar como ${nomeAnalista(analistaPorId(analistaAtual()))}?`)) return;
+    }
+    est.analista_id = analistaAtual(); est.soLeitura = false; est.reaberta_em = agora();
+    est.subpasta_id = x.subId; est.subpasta_nome = x.subNome;
+    await G.gravarDoApp(ARQ.rasc, x.subId, est, { analista: est.analista_id, estado: 'em_revisao' });
+    await G.gravarDoApp(ARQ.status, x.subId, { formato: 'status-revisao-pscip/1', estado: 'reaberta', protocolo: est.protocolo, analise_n: est.analise_n, analista: nomeAnalista(analistaPorId(est.analista_id)), reaberta_em: est.reaberta_em }, { analista: est.analista_id, estado: 'reaberta' });
+    S = est; desenharRevisao(); tela('revisao');
+    aviso('Análise reaberta. Edite e clique em "Finalizar e gerar relatório" para gerar o relatório de novo.', 'ok', 10000);
+  } catch (e) { aviso('Não reabriu: ' + e.message, 'erro', 12000); }
+}
+
+// baixa de novo o relatório de uma análise finalizada, sem mudar nada no Drive
+async function baixarRelatorioFinalizado(x) {
+  try {
+    aviso('Gerando relatório de ' + x.protocolo + '…', 'info', 3000);
+    const p2 = JSON.parse(await G.texto(x.p2.id));
+    const est = p2.estado_revisao || {};
+    const a = analistaPorId(p2.analista?.id || est.analista_id);
+    if (!a) throw new Error('Analista da análise não encontrado.');
+    const modelo = (await obterModelo()) || modeloReserva();
+    const { blob } = await Logica.gerarDocx(modelo.buf, { relatorio: p2.relatorio, protocolo: p2.protocolo, data: p2.data_relatorio || hoje(), edificacao: est.processo?.edificacao || '', interessado: est.processo?.interessado || '', analise_n: p2.analise_n || '', analista: a },
+      (p2.relatorio_pendencias || []).map(f => f.texto), p2.observacoes_relatorio || [], window);
+    baixar(`Relatorio_${p2.relatorio}_${p2.protocolo}.docx`, new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+  } catch (e) { aviso('Não gerou: ' + e.message, 'erro', 12000); }
 }
 
 async function abrir(x, soLeitura) {
@@ -871,6 +921,7 @@ async function finalizar() {
       fin.map(f => f.texto), obsRel, window);
     const nomeDocx = `Relatorio_${S.relatorio}_${S.protocolo}.docx`;
     baixar(nomeDocx, new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    S.finalizacoes = (S.finalizacoes || []).concat({ em: agora(), analista: a.id, pendencias: fin.length });
     const a2 = arquivo2(fin, modelo.nome);
     if (G.modoTeste || !S.subpasta_id) {
       baixar(`${ARQ.p2.replace('.json', '')}_${S.protocolo}.json`, jsonBlob(a2));
@@ -894,7 +945,7 @@ document.addEventListener('DOMContentLoaded', () => {
   montarCabecalho();
   $('#b-config').onclick = telaConfig; $('#cfg-salvar').onclick = salvarConfig; $('#cfg-voltar').onclick = telaLista;
   $('#b-entrar').onclick = entrar; $('#b-atualizar').onclick = () => G.token ? carregarLista() : entrar();
-  $('#mostrar-fin').onchange = desenharLista; $('#busca').oninput = desenharLista;
+  $('#busca').oninput = desenharLista;
   $('#arq-local').onchange = e => { if (e.target.files[0]) abrirLocal(e.target.files[0]); e.target.value = ''; };
   $('#b-voltar').onclick = async () => { await salvarRascunho(); S = null; telaLista(); };
   $('#b-backup').onclick = baixarBackup;
