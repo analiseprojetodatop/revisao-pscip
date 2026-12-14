@@ -358,7 +358,7 @@ if (typeof module !== 'undefined') module.exports = Logica;
 
 // ---------- configuração (pode ser fixada aqui antes de hospedar; a tela de configuração sobrescreve) ----------
 const CONFIG_PADRAO = {
-  clientId: '',                                   // ID do cliente OAuth (Google Cloud) – ver passo a passo
+  clientId: '95204173882-57uqlogl2rvb2t5es7fuioe8a5b96jjm.apps.googleusercontent.com',                                 // ID do cliente OAuth (Google Cloud) – ver passo a passo
   pastaRaiz: '1Tjkus7bqlmp-Z01Hrwh2o9wDmqxj0V3j', // "Análises PSCIP"
   modelos: 'modelo_relatorio.docx, modelo_provisorio.docx', // procurados no Drive, nesta ordem
 };
@@ -382,7 +382,7 @@ const ESCOPO = 'https://www.googleapis.com/auth/drive';
 const PASTA = 'application/vnd.google-apps.folder';
 const RE_ANALISE = /^(\d+)\s*ª\s*An[áa]lise$/i;
 
-const cfg = () => Object.assign({}, CONFIG_PADRAO, JSON.parse(localStorage.getItem('rev.cfg') || '{}'));
+const cfg = () => { const c = Object.assign({}, CONFIG_PADRAO), g = JSON.parse(localStorage.getItem('rev.cfg') || '{}'); for (const k in g) if (g[k]) c[k] = g[k]; return c; };
 const $ = s => document.querySelector(s);
 function h(tag, attrs, ...filhos) {
   const e = document.createElement(tag);
