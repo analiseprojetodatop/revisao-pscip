@@ -33,7 +33,7 @@ textarea{width:100%;resize:vertical}
 .linha2{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0;font-size:13px;color:var(--mu)}.linha2 input.item{width:360px;max-width:100%}.linha2 input.chv{width:120px}
 .motivo-box{margin:6px 0}.motivo.falta{border-color:var(--er);background:var(--erbg)}.obs{margin-top:4px}textarea.obs{font-size:13px}
 div.obs{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:10px 14px;margin-bottom:8px;font-size:14px}
-div.obs.grupo{border-color:#fedf89;background:#fffcf5}.comum{font-style:italic;margin-bottom:6px}div.obs ul{margin:0;padding-left:20px}
+button.virar{font-size:12px;padding:3px 10px;border:1px solid #1f4e79;color:#1f4e79;background:#fff;border-radius:6px;cursor:pointer}.virou{display:inline-flex;gap:6px;align-items:center}div.obs.convertida,li.convertida{opacity:.75}.card.pisca{outline:3px solid #f79009;transition:outline .3s}div.obs.grupo{border-color:#fedf89;background:#fffcf5}.comum{font-style:italic;margin-bottom:6px}div.obs ul{margin:0;padding-left:20px}
 .conf{font-size:13px;color:var(--mu)}
 #barra-rev{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--bd);padding:10px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:5}
 #toasts{position:fixed;bottom:70px;right:16px;pointer-events:none;z-index:20;display:flex;flex-direction:column;gap:8px;max-width:440px}
@@ -850,15 +850,15 @@ function cartao(p, i) {
   const obs = h('textarea', { class: 'obs', rows: 1, disabled: ro, value: p.obs, placeholder: 'Observações do analista (para a equipe; não vão ao relatório)' });
   const editado = h('span', { class: 'chip warn' }, 'editada');
   const desfazer = h('button', { class: 'link', disabled: ro, onclick: () => { p.texto = p.texto_original; p.item_nt = p.item_nt_original; txt.value = p.texto; item.value = p.item_nt; autoAltura(txt); refrescar(); marcarSujo(); } }, 'desfazer edição');
-  const bUsar = h('button', { class: 'seg', disabled: ro, onclick: () => { p.usar = true; refrescar(); marcarSujo(); } }, 'Usar');
-  const bNao = h('button', { class: 'seg', disabled: ro, onclick: () => { p.usar = false; refrescar(); marcarSujo(); setTimeout(() => motivo.focus(), 0); } }, p.manual ? 'Remover' : 'Não usar');
+  const bUsar = h('button', { class: 'seg', disabled: ro, onclick: () => { p.usar = true; refrescar(); marcarSujo(); if (p.de_observacoes) desenharObs(); } }, 'Usar');
+  const bNao = h('button', { class: 'seg', disabled: ro, onclick: () => { p.usar = false; refrescar(); marcarSujo(); if (p.de_observacoes) desenharObs(); setTimeout(() => motivo.focus(), 0); } }, p.manual ? 'Remover' : 'Não usar');
   const caixaMotivo = h('div', { class: 'motivo-box' }, motivo);
   const el = h('div', { class: 'card', id: 'c-' + p.id },
     h('div', { class: 'card-top' },
       h('span', { class: 'num' }, p.id),
       p.chave ? h('span', { class: 'chip chave', title: 'Chave: pendências de mesma chave são juntadas no relatório' }, base) : null,
       suf ? h('span', { class: 'chip', title: 'Chave com "#": não se junta com outras (regra da DAT)' }, '# ' + suf) : null,
-      p.origem ? h('span', { class: 'chip org' }, p.manual ? 'acrescentada pelo analista' : p.origem) : null,
+      p.origem ? h('span', { class: 'chip org' }, p.manual ? (p.de_observacoes ? 'da observação ' + p.de_observacoes.join(', ') + (p.origem && p.origem !== 'analista' ? ' · ' + p.origem : '') : 'acrescentada pelo analista') : p.origem) : null,
       p.local ? h('span', { class: 'local' }, '📍 ' + p.local) : null,
       h('span', { class: 'grow' }), editado, desfazer,
       h('span', { class: 'segs' }, bUsar, bNao)),
@@ -910,25 +910,63 @@ function desenharObs() {
     c.onchange = () => { itens.forEach(o => o.conferida = c.checked); marcarSujo(); };
     return h('label', { class: 'conf' }, c, ' conferida');
   };
+  // "Virar pendência": botão, ou a marca "virou pendência Mxxx" com "ir" e "desfazer"
+  const virar = (itens, rotulo) => {
+    const pid = itens[0].convertida;
+    if (pid && itens.every(o => o.convertida === pid)) {
+      const p = S.pendencias.find(x => x.id === pid);
+      return h('span', { class: 'virou' }, h('span', { class: 'chip ok' }, `virou pendência ${pid}${p && !p.usar ? ' (removida)' : ''}`),
+        h('button', { class: 'link', onclick: () => irPara(pid) }, 'ir'),
+        S.soLeitura ? null : h('button', { class: 'link', onclick: () => desfazerConversao(pid) }, 'desfazer'));
+    }
+    if (S.soLeitura || itens.some(o => o.convertida)) return null;
+    return h('button', { class: 'virar', onclick: () => converterObs(itens) }, rotulo || 'Virar pendência');
+  };
   for (const g of grupos) {
     if (g.itens.length === 1) {
       const o = g.itens[0];
-      alvo.append(h('div', { class: 'obs' }, h('div', { class: 'obs-top' }, h('span', { class: 'num' }, o.id), o.origem ? h('span', { class: 'chip org' }, o.origem) : null, o.local ? h('span', { class: 'local' }, '📍 ' + o.local) : null, h('span', { class: 'grow' }), chk([o])), h('div', {}, o.texto)));
+      alvo.append(h('div', { class: 'obs' + (o.convertida ? ' convertida' : '') }, h('div', { class: 'obs-top' }, h('span', { class: 'num' }, o.id), o.origem ? h('span', { class: 'chip org' }, o.origem) : null, o.local ? h('span', { class: 'local' }, '📍 ' + o.local) : null, h('span', { class: 'grow' }), virar([o]), chk([o])), h('div', {}, o.texto)));
     } else {
+      const todoGrupo = !!g.itens[0].convertida && g.itens.every(o => o.convertida === g.itens[0].convertida);
       alvo.append(h('div', { class: 'obs grupo' },
-        h('div', { class: 'obs-top' }, h('span', { class: 'chip warn' }, `${g.itens.length} observações parecidas`), h('span', { class: 'chip org' }, g.origem), h('span', { class: 'grow' }), chk(g.itens)),
+        h('div', { class: 'obs-top' }, h('span', { class: 'chip warn' }, `${g.itens.length} observações parecidas`), h('span', { class: 'chip org' }, g.origem), h('span', { class: 'grow' }), virar(g.itens, 'Virar uma pendência com todas'), chk(g.itens)),
         h('div', { class: 'comum' }, g.tipo === 'fim' ? '… ' + g.comum : g.comum + ' …'),
-        h('ul', {}, g.itens.map((o, k) => h('li', {}, h('span', { class: 'num' }, o.id), ' ', g.partes[k] || o.texto)))));
+        h('ul', {}, g.itens.map((o, k) => h('li', { class: o.convertida ? 'convertida' : '' }, h('span', { class: 'num' }, o.id), ' ', g.partes[k] || o.texto, ' ', todoGrupo ? null : virar([o], 'virar pendência'))))));
     }
   }
 }
 
-function acrescentar() {
-  const n = S.pendencias.filter(p => p.manual).length + 1;
-  const id = 'M' + String(n).padStart(3, '0');
-  const p = { id, chave: 'MANUAL-' + id, origem: 'analista', local: '', item_nt_original: '', item_nt: '', texto_original: '', texto: '', usar: true, motivo: '', obs: '', manual: true };
+function novoIdManual() {
+  const n = Math.max(0, ...S.pendencias.filter(p => p.manual).map(p => +String(p.id).replace(/\D/g, '') || 0)) + 1;
+  return 'M' + String(n).padStart(3, '0');
+}
+function acrescentar(extra) {
+  const id = novoIdManual();
+  const p = Object.assign({ id, chave: 'MANUAL-' + id, origem: 'analista', local: '', item_nt_original: '', item_nt: '', texto_original: '', texto: '', usar: true, motivo: '', obs: '', manual: true }, extra || {});
   S.pendencias.push(p);
-  const c = cartao(p); $('#manuais').append(c); c.querySelector('textarea').focus(); marcarSujo();
+  const c = cartao(p); $('#manuais').append(c); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.querySelector('textarea').focus(); marcarSujo();
+  return p;
+}
+// Observação do agente que o analista decidiu considerar pendência
+function converterObs(itens) {
+  const texto = itens.length === 1 ? itens[0].texto : itens.map(o => o.texto).join('\n');
+  const locais = [...new Set(itens.map(o => o.local).filter(Boolean))].join('; ');
+  const p = acrescentar({ origem: itens[0].origem || 'analista', local: locais, texto, de_observacoes: itens.map(o => o.id), texto_observacao: texto });
+  itens.forEach(o => { o.convertida = p.id; o.conferida = true; });
+  desenharObs(); marcarSujo();
+  aviso(`Pendência ${p.id} criada a partir da observação. Ajuste a redação e o item da NT.`, 'ok', 6000);
+}
+function desfazerConversao(pid) {
+  const p = S.pendencias.find(x => x.id === pid);
+  if (p && p.texto.trim() !== (p.texto_observacao || '').trim() && !confirm(`Desfazer apaga a pendência ${pid} e o texto que você ajustou nela. Continuar?`)) return;
+  S.pendencias = S.pendencias.filter(x => x.id !== pid);
+  S.observacoes.forEach(o => { if (o.convertida === pid) { delete o.convertida; o.conferida = false; } });
+  const c = document.getElementById('c-' + pid); if (c) c.remove();
+  desenharObs(); marcarSujo(); atualizarContadores();
+}
+function irPara(pid) {
+  const c = document.getElementById('c-' + pid); if (!c) return;
+  c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('pisca'); setTimeout(() => c.classList.remove('pisca'), 1500);
 }
 
 // ---------- backup ----------
@@ -999,8 +1037,12 @@ function arquivo2(fin, modeloNome) {
     decisoes: P.filter(p => !p.manual).map(p => ({ id: p.id, chave: p.chave, origem: p.origem, item_nt_original: p.item_nt_original, local: p.local,
       decisao: p.usar ? (editada(p) ? 'usada_editada' : 'usada') : 'recusada', motivo_recusa: p.usar ? '' : p.motivo.trim(),
       texto_original: p.texto_original, texto_final: p.usar ? p.texto.trim() : '', item_nt_final: p.item_nt, observacao_analista: p.obs.trim() })),
-    acrescentadas: P.filter(p => p.manual && p.usar).map(p => ({ id: p.id, chave: p.chave.startsWith('MANUAL-') ? '' : p.chave, item_nt: p.item_nt, local: p.local, texto: p.texto.trim(), observacao_analista: p.obs.trim() })),
-    observacoes_agente: S.observacoes.map(o => ({ id: o.id, origem: o.origem, texto: o.texto, conferida: !!o.conferida })),
+    acrescentadas: P.filter(p => p.manual && p.usar).map(p => Object.assign({ id: p.id, chave: p.chave.startsWith('MANUAL-') ? '' : p.chave, item_nt: p.item_nt, local: p.local, texto: p.texto.trim(), observacao_analista: p.obs.trim() },
+      p.de_observacoes ? { de_observacoes: p.de_observacoes } : {})),
+    observacoes_agente: S.observacoes.map(o => ({ id: o.id, origem: o.origem, texto: o.texto, conferida: !!o.conferida, virou_pendencia: o.convertida || '' })),
+    // Pontos de verificação que o analista transformou em pendência (para a IA aprender quais costumam virar pendência)
+    observacoes_convertidas: P.filter(p => p.manual && p.de_observacoes).map(p => ({ pendencia_id: p.id, observacoes: p.de_observacoes, origem: p.origem,
+      texto_original_observacao: p.texto_observacao || '', texto_final: p.texto.trim(), item_nt: p.item_nt, local: p.local, usada_no_relatorio: !!p.usar && !!p.texto.trim() })),
     observacoes_relatorio: S.obs_relatorio.split('\n').map(s => s.trim()).filter(Boolean),
     relatorio_pendencias: fin.map((f, i) => ({ n: i + 1, chave: f.chave, ids: f.ids, texto: f.texto })),
     avaliado_pela_equipe: false,
@@ -1051,7 +1093,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#b-voltar').onclick = voltarLista; $('#b-voltar-topo').onclick = voltarLista;
   $('#b-backup').onclick = baixarBackup;
   $('#arq-backup').onchange = e => { if (e.target.files[0]) importarBackup(e.target.files[0]); e.target.value = ''; };
-  $('#b-add').onclick = acrescentar;
+  $('#b-add').onclick = () => acrescentar();
   $('#obs-rel').oninput = e => { S.obs_relatorio = e.target.value; marcarSujo(); };
   $('#b-finalizar').onclick = previa; $('#prev-ok').onclick = finalizar; $('#prev-cancelar').onclick = () => $('#dlg-prev').close();
   $('#prev-rel').oninput = e => { S.relatorio = e.target.value.trim(); };
