@@ -44,11 +44,28 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
 .cfg label{display:block;margin:12px 0 4px;font-weight:600}.cfg input{width:100%}
 .box{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:16px}
 .filelbl{display:inline-block;border:1px solid var(--bd);border-radius:8px;padding:6px 12px;background:#fff;cursor:pointer}.filelbl input{display:none}
+.nav{display:inline-flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden}.nav button{border:0;border-radius:0;padding:6px 14px}.nav button.on{background:#1f4e79;color:#fff}
+#t-kanban{max-width:none}main.largo{max-width:none}
+#k-colunas{display:flex;gap:12px;align-items:flex-start;overflow-x:auto;padding-bottom:12px}
+.k-col{flex:0 0 280px;background:#eef0f3;border-radius:10px;padding:8px;max-height:calc(100vh - 190px);display:flex;flex-direction:column}.k-col.alvo{outline:2px dashed #1f4e79}
+.k-col-top{display:flex;gap:8px;align-items:center;padding:2px 4px 8px}.k-col-top .link{margin-left:auto}
+.k-corpo{overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:40px}
+.k-card{background:#fff;border:1px solid var(--bd);border-radius:8px;padding:8px 10px;cursor:pointer;font-size:14px}.k-card:hover{border-color:#98a2b3}
+.k-card.venc{border-left:4px solid var(--er)}.k-card.fat{border-left:4px solid #7a5af8}
+.k-prot{font-weight:600;font-family:ui-monospace,monospace;font-size:13px}.k-chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.k-anl{color:#fff;border-radius:999px;font-size:12px;padding:1px 8px}
+.k-prazo{font-size:12px;color:var(--mu);margin-top:6px}.k-prazo.venc{color:#fff;background:var(--er);display:inline-block;border-radius:6px;padding:1px 6px}
+.k-pegar{margin-top:6px;font-size:12px;padding:2px 10px;border-color:#1f4e79;color:#1f4e79}
+.k-campo{display:block;margin:10px 0}.k-campo>span{display:block;font-weight:600;font-size:13px;margin-bottom:4px}.k-campo input:not([type=checkbox]),.k-campo select{width:100%}
+.k-linha{display:flex;gap:12px;flex-wrap:wrap}.k-linha .k-campo{flex:1;min-width:140px}.k-etqs{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
+.k-siapi{display:flex;gap:10px;align-items:center;font-size:14px;padding:6px 12px;border-radius:8px;margin-bottom:10px;background:#f2f4f7}.k-siapi.ok{background:var(--okbg);color:var(--ok)}.k-siapi.erro{background:var(--erbg);color:var(--er)}.k-siapi.erro button.prim{color:#fff}
+.k-fat{display:flex;gap:8px;align-items:center;margin-bottom:4px}
 </style>
 </head>
 <body>
 <header>
-  <h1>Revisão de pendências · PSCIP</h1>
+  <h1>PSCIP · DAT</h1>
+  <span class="nav"><button id="nav-fila">Fila de processos</button><button id="nav-revisao" class="on">Revisão de pendências</button></span>
   <select id="sel-analista" aria-label="Analista"></select>
   <span id="estado-login" class="muted small"></span>
   <span class="grow"></span>
@@ -67,6 +84,22 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
     <label for="cfg-modelos">Nome do modelo do relatório no Drive (procurados nesta ordem, separados por vírgula)</label>
     <input id="cfg-modelos">
     <p><button id="cfg-salvar" class="prim">Salvar</button> <button id="cfg-voltar">Voltar</button></p>
+  </section>
+
+  <section id="t-kanban" hidden>
+    <div class="barra">
+      <h2 style="margin:0">Fila de processos</h2><span id="k-resumo" class="muted small"></span><span id="k-estado" class="muted small"></span><span class="grow"></span>
+      <input id="k-busca" placeholder="Buscar protocolo ou FAT">
+      <select id="k-filtro-analista"></select>
+      <label class="small"><input type="checkbox" id="k-so-fat"> Só FAT a responder</label>
+      <label class="small"><input type="checkbox" id="k-fora"> Mostrar fora da fila</label>
+      <button id="k-atualizar">Atualizar</button>
+      <button id="k-como" class="link">Extensão do SIAPI</button>
+      <button id="k-feriados" title="Feriados que não contam no prazo">Feriados</button>
+      <button id="k-copias" title="Cópias de segurança da fila">Cópias</button>
+    </div>
+    <div id="k-siapi" class="k-siapi"></div>
+    <div id="k-colunas"></div>
   </section>
 
   <section id="t-lista" hidden>
@@ -110,6 +143,36 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
   <ol id="prev-lista"></ol>
   <p class="muted small">Ao confirmar: o .docx é baixado neste computador, o arquivo 2 (decisões) e o estado "finalizada" são gravados na subpasta da análise no Drive.</p>
   <p><button id="prev-ok" class="prim">Confirmar, gerar .docx e finalizar</button> <button id="prev-cancelar">Voltar à revisão</button></p>
+</dialog>
+
+<dialog id="dlg-atalho" style="max-width:680px">
+  <h2 style="margin-top:0">Fila atualizada pelo SIAPI</h2>
+  <p>A fila lê o kanban do SIAPI sozinha, a cada 2 minutos, usando o login do SIAPI deste navegador. Para isso é preciso a extensão <b>PSCIP – Ponte SIAPI</b> (uma vez por computador, Chrome ou Edge):</p>
+  <ol class="small">
+    <li>Baixe e descompacte a pasta <b>extensao-siapi</b>.</li>
+    <li>Abra <code>chrome://extensions</code> (no Edge: <code>edge://extensions</code>) e ligue o <b>Modo do desenvolvedor</b>.</li>
+    <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta <b>extensao-siapi</b>.</li>
+    <li>Recarregue esta página. Se o SIAPI não estiver logado, aparece o botão <b>Abrir kanban do SIAPI</b>.</li>
+  </ol>
+  <p class="muted small">O analista do cartão não vem do SIAPI: quem pega o processo põe a própria etiqueta. O nome que está no SIAPI aparece só como informação.</p>
+  <details class="small"><summary>Sem a extensão (plano B)</summary>
+    <p>Favorito: arraste <a id="k-atalho-link" class="filelbl" style="text-decoration:none;font-weight:600">Copiar do SIAPI</a> para a barra de favoritos; no kanban do SIAPI clique nele e aqui use <button id="k-colar">Colar do SIAPI</button></p>
+    <p>Ou salve o kanban do SIAPI com Ctrl+S e abra aqui: <label class="filelbl">Abrir página salva<input type="file" id="k-siapi-arq" accept=".html,.htm,.json"></label></p>
+  </details>
+  <p><button id="k-atalho-fechar">Fechar</button></p>
+</dialog>
+
+<dialog id="dlg-copias" style="max-width:560px">
+  <h2 style="margin-top:0">Cópias de segurança da fila</h2>
+  <p class="small">A fila fica num arquivo do Drive (<b>_Kanban/quadro.json</b>) que todos leem e gravam. Todo dia, quem abre a fila primeiro deixa uma cópia em <b>_Kanban/backup</b> (ficam as últimas 30). O Drive também guarda as versões antigas do quadro.json.</p>
+  <div id="k-copias-lista"></div>
+  <p><button id="k-copia-baixar">Baixar cópia agora</button> <label class="filelbl">Restaurar de um arquivo<input type="file" id="k-copia-arq" accept=".json"></label></p>
+  <p><button id="k-copias-fechar">Fechar</button></p>
+</dialog>
+
+<dialog id="dlg-cartao">
+  <div id="kc-corpo"></div>
+  <p><button id="kc-salvar" class="prim">Salvar</button> <button id="kc-cancelar">Cancelar</button> <span class="grow"></span> <button id="kc-excluir" class="link" style="color:var(--er)">Tirar do quadro</button></p>
 </dialog>
 
 <script>
@@ -557,7 +620,9 @@ function agruparObs(obs) {
 
 // ---------- telas ----------
 function tela(nome) {
-  for (const id of ['#t-config', '#t-lista', '#t-revisao']) $(id).hidden = id !== '#t-' + nome;
+  for (const id of ['#t-config', '#t-lista', '#t-revisao', '#t-kanban']) $(id).hidden = id !== '#t-' + nome;
+  $('#nav-fila').classList.toggle('on', nome === 'kanban'); $('#nav-revisao').classList.toggle('on', nome === 'lista' || nome === 'revisao');
+  document.querySelector('main').classList.toggle('largo', nome === 'kanban');
   $('#barra-rev').hidden = nome !== 'revisao';
   window.scrollTo(0, 0);
 }
@@ -593,7 +658,7 @@ function marcarDesconectado(msg) {
 async function aposConectar() {
   G.modoTeste = false; marcarConectado();
   if (S && !S.soLeitura) await conferirComDrive();
-  await carregarLista();
+  if (typeof K !== 'undefined' && K.ativo) await kCarregar(); else await carregarLista();
 }
 async function entrar() {
   const conectado = G.token && Date.now() < G.exp;
@@ -1104,6 +1169,622 @@ document.addEventListener('DOMContentLoaded', () => {
     if (G.restaurar()) aposConectar().catch(e => aviso(e.message, 'erro', 10000));
     else if (G.email) marcarDesconectado('A conexão com o Google expirou.');
   }
+});
+
+</script>
+<script>
+// ===== Fila de processos (kanban) – etapa 1 =====
+// Substitui o quadro do Trello. Estado do quadro: um arquivo no Drive da conta do sistema,
+// "Análises PSCIP/_Kanban/quadro.json" (pastas com "_" não aparecem na lista de revisão).
+// Sem Google: funciona só neste navegador (modo teste).
+
+const K_ARQ = 'quadro.json', K_PASTA = '_Kanban';
+const K_COLUNAS = [
+  { id: 'triagem', nome: 'Triagem' },
+  { id: 'analise', nome: 'Em análise' },
+  { id: 'pendencia', nome: 'Analisados com pendência' },
+  { id: 'aprovados', nome: 'Aprovados' },
+  { id: 'fat', nome: 'FAT sem protocolo' },
+  { id: 'fora', nome: 'Fora da fila', oculta: true }, // processo que saiu da fila no SIAPI (pagamento, autorização, cancelado, aprovado antigo): guarda tudo
+];
+const K_TAXA = 'Gerar taxa';
+const K_ETIQUETAS = ['Urgente', 'Prioridade', 'Evento único', 'Comissão Técnica', 'Substituição', K_TAXA, 'Cancelado', 'Ver situação'];
+const kTodasEtiquetas = (q, extra = []) => [...new Set([...K_ETIQUETAS, ...((q && q.etiquetas_extra) || []), ...extra])];
+// Acerta quadros gravados por versões anteriores.
+function kMigrar(q) {
+  q.etiquetas_extra ||= [];
+  for (const c of q.cartoes || []) if (c.etiquetas?.includes('Gerar taxa (substituição)')) c.etiquetas = [...new Set(c.etiquetas.map(e => e === 'Gerar taxa (substituição)' ? K_TAXA : e))];
+  return q;
+}
+const K_COR = { jociano: '#6941c6', felipe: '#4ca30d', taiane: '#dd2590', teramoto: '#e04f16', maria: '#0086c9' };
+const K_PRAZO = { novo: 7, retorno: 5 }; // dias úteis (conferido no histórico do Trello)
+// Feriados (nacionais, Acre e Rio Branco) – a lista pode ser trocada na tela de configuração da fila.
+const K_FERIADOS_PADRAO = [
+  '2026-01-01', '2026-01-23', '2026-02-16', '2026-02-17', '2026-03-08', '2026-04-03', '2026-04-21', '2026-05-01', '2026-06-04',
+  '2026-06-15', '2026-08-06', '2026-09-05', '2026-09-07', '2026-10-12', '2026-11-02', '2026-11-15', '2026-11-17', '2026-11-20',
+  '2026-12-25', '2026-12-28',
+  '2027-01-01', '2027-01-23', '2027-02-08', '2027-02-09', '2027-03-08', '2027-03-26', '2027-04-21', '2027-05-01', '2027-05-27',
+  '2027-06-15', '2027-08-06', '2027-09-05', '2027-09-07', '2027-10-12', '2027-11-02', '2027-11-15', '2027-11-17', '2027-11-20',
+  '2027-12-25', '2027-12-28',
+].join(', ');
+
+const K = {
+  q: null,            // quadro carregado
+  arqId: null, pastaId: null, versao: 0,
+  pendentes: [],      // alterações ainda não gravadas no Drive (funções que alteram o quadro)
+  gravando: false, timer: null, ativo: false,
+  filtro: { analista: '', fat: false, busca: '', fora: false },
+};
+
+// ---------- datas ----------
+const kIso = d => d.toISOString().slice(0, 10);
+const kHojeIso = () => { const d = new Date(); return kIso(new Date(d.getTime() - d.getTimezoneOffset() * 60000)); };
+const kFeriados = () => new Set((localStorage.getItem('kanban.feriados') ?? K_FERIADOS_PADRAO).split(/[\s,;]+/).filter(Boolean));
+function kSomarUteis(isoIni, n) {
+  const fer = kFeriados(); const d = new Date(isoIni + 'T12:00:00Z');
+  while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w && w !== 6 && !fer.has(kIso(d))) n--; }
+  return kIso(d);
+}
+const kDataBR = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + (iso.slice(0, 4) !== kHojeIso().slice(0, 4) ? '/' + iso.slice(0, 4) : '') : '';
+
+// ---------- quadro ----------
+const kNovoQuadro = () => ({ formato: 'kanban-pscip/1', cartoes: [], etiquetas_extra: [], importacoes: [], atualizado: agora() });
+const kId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const kQuem = () => analistaAtual() || 'sem-analista';
+function kHist(c, acao) { (c.hist ||= []).push({ em: agora(), quem: kQuem(), acao }); if (c.hist.length > 60) c.hist.splice(0, c.hist.length - 60); }
+const kCartao = (q, id) => q.cartoes.find(c => c.id === id);
+const kPorProtocolo = (q, p) => q.cartoes.find(c => c.protocolo && c.protocolo === p);
+
+// Regras de movimento: voltar de "Analisados com pendência" = nova análise; entrar em "Em análise" = prazo novo.
+function kMover(c, destino) {
+  if (c.coluna === destino) return;
+  const de = c.coluna;
+  if (de === 'pendencia' && (destino === 'analise' || destino === 'triagem')) c.analise_n = (c.analise_n || 1) + 1;
+  if (destino === 'analise') c.prazo = kSomarUteis(kHojeIso(), (c.analise_n || 1) > 1 ? K_PRAZO.retorno : K_PRAZO.novo);
+  if (de === 'fora') delete c.fora_manual;
+  c.coluna = destino; c.movido = agora();
+  kHist(c, `${kNomeCol(de)} → ${kNomeCol(destino)}` + (destino === 'analise' ? ` (${c.analise_n || 1}ª análise, prazo ${kDataBR(c.prazo)})` : ''));
+}
+const kNomeCol = id => (K_COLUNAS.find(x => x.id === id) || {}).nome || id || '—';
+
+// ---------- gravação (Drive ou navegador) ----------
+const kModoDrive = () => !!(G.token && cfg().pastaRaiz && !G.modoTeste);
+function kSalvarLocal() { localStorage.setItem('kanban.quadro', JSON.stringify(K.q)); }
+function kLerLocal() { try { const q = JSON.parse(localStorage.getItem('kanban.quadro') || 'null'); return q && kMigrar(q); } catch (e) { return null; } }
+
+async function kAcharArquivo() {
+  if (!K.pastaId) {
+    const raiz = cfg().pastaRaiz;
+    let p = await G.listar(`'${raiz}' in parents and name='${K_PASTA}' and mimeType='${PASTA}' and trashed=false`);
+    if (!p.length) p = [await (await G.api('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: K_PASTA, mimeType: PASTA, parents: [raiz] }) })).json()];
+    K.pastaId = p[0].id;
+  }
+  const a = await G.listar(`'${K.pastaId}' in parents and name='${K_ARQ}' and trashed=false`, 'id,name,modifiedTime,properties');
+  return a[0] || null;
+}
+async function kCarregar() {
+  if (!kModoDrive()) { K.q = kLerLocal() || kNovoQuadro(); kDesenhar(); return; }
+  try {
+    const a = await kAcharArquivo();
+    if (a) { K.arqId = a.id; K.versao = +(a.properties?.versao || 0); K.q = kMigrar(JSON.parse(await G.texto(a.id))); }
+    else {
+      const local = kLerLocal();
+      K.q = local && local.cartoes?.length ? local : kNovoQuadro();
+      const r = await G.criar(K_ARQ, K.pastaId, JSON.stringify(K.q, null, 2), { versao: '1' }); K.arqId = r.id; K.versao = 1;
+      if (local?.cartoes?.length) aviso('O quadro deste navegador foi enviado ao Drive.', 'ok');
+    }
+    // alterações feitas antes de recarregar continuam valendo
+    for (const op of K.pendentes) op(K.q);
+    kSalvarLocal(); kDesenhar();
+    if (K.pendentes.length) kAgendar();
+    kBackupDiario();
+  } catch (e) { aviso('Fila: ' + e.message, 'erro', 10000); K.q ||= kLerLocal() || kNovoQuadro(); kDesenhar(); }
+}
+// Cada ação do analista é uma função que altera o quadro. Ela vale na hora na tela e é reaplicada
+// sobre a versão mais nova do Drive antes de gravar (dois analistas mexendo ao mesmo tempo não se apagam).
+function kAplicar(op, msg) {
+  op(K.q); K.q.atualizado = agora(); kSalvarLocal(); kDesenhar();
+  if (kModoDrive()) { K.pendentes.push(op); kAgendar(); }
+  if (msg) aviso(msg, 'ok', 2500);
+}
+function kAgendar() { clearTimeout(K.timer); K.timer = setTimeout(kGravar, 800); kEstado('Gravando…'); }
+async function kGravar() {
+  if (K.gravando || !K.pendentes.length || !kModoDrive()) return;
+  K.gravando = true; const ops = K.pendentes.splice(0);
+  try {
+    const meta = await (await G.api(`https://www.googleapis.com/drive/v3/files/${K.arqId}?fields=properties,modifiedTime&supportsAllDrives=true`)).json();
+    const vRemota = +(meta.properties?.versao || 0);
+    let base = K.q;
+    if (vRemota !== K.versao) { base = kMigrar(JSON.parse(await G.texto(K.arqId))); for (const op of ops) op(base); }
+    base.atualizado = agora();
+    await G.atualizar(K.arqId, JSON.stringify(base, null, 2), { versao: String(vRemota + 1) });
+    K.versao = vRemota + 1;
+    if (base !== K.q) { for (const op of K.pendentes) op(base); K.q = base; kSalvarLocal(); kDesenhar(); }
+    kEstado('Salvo no Drive ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+  } catch (e) { K.pendentes.unshift(...ops); kEstado('Não gravou no Drive – tentando de novo'); aviso('Fila: ' + e.message, 'erro', 8000); setTimeout(kAgendar, 15000); }
+  K.gravando = false;
+  if (K.pendentes.length) kAgendar();
+}
+const kEstado = t => { const e = $('#k-estado'); if (e) e.textContent = t; };
+// Atualiza sozinho a cada 30 segundos enquanto a fila está aberta (para ver o que os colegas mudaram).
+setInterval(async () => {
+  if (!K.ativo || !kModoDrive() || K.pendentes.length || K.gravando || !K.arqId || document.hidden || $('#dlg-cartao')?.open) return;
+  try {
+    const meta = await (await G.api(`https://www.googleapis.com/drive/v3/files/${K.arqId}?fields=properties&supportsAllDrives=true`)).json();
+    if (+(meta.properties?.versao || 0) !== K.versao) await kCarregar();
+  } catch (e) {}
+}, 30000);
+
+// ---------- cópias de segurança ----------
+// 1) Uma cópia por dia no Drive: _Kanban/backup/quadro_AAAA-MM-DD.json (feita por quem abrir a fila primeiro no dia; guarda as últimas 30).
+// 2) O Drive ainda guarda versões antigas do próprio quadro.json (Gerenciar versões).
+// 3) Cada navegador guarda a última cópia que viu (localStorage).
+// 4) Botão "Cópias": baixar o quadro num arquivo e restaurar de um arquivo ou de uma cópia do Drive.
+const K_BACKUP = 'backup', K_BACKUP_DIAS = 30, K_RE_BACKUP = /^quadro_\d{4}-\d{2}-\d{2}\.json$/;
+async function kPastaBackup() {
+  if (K.backupId) return K.backupId;
+  let p = await G.listar(`'${K.pastaId}' in parents and name='${K_BACKUP}' and mimeType='${PASTA}' and trashed=false`);
+  if (!p.length) p = [await (await G.api('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: K_BACKUP, mimeType: PASTA, parents: [K.pastaId] }) })).json()];
+  return (K.backupId = p[0].id);
+}
+async function kListarBackups() {
+  const id = await kPastaBackup();
+  return (await G.listar(`'${id}' in parents and trashed=false`, 'id,name,modifiedTime')).filter(f => K_RE_BACKUP.test(f.name)).sort((a, b) => b.name.localeCompare(a.name));
+}
+async function kBackupDiario() {
+  const hj = kHojeIso();
+  if (!kModoDrive() || !K.pastaId || !K.q || K.backupDia === hj) return;
+  try {
+    const lista = await kListarBackups(); const nome = `quadro_${hj}.json`;
+    if (!lista.some(f => f.name === nome)) { await G.criar(nome, K.backupId, JSON.stringify(K.q, null, 2), { tipo: 'backup-kanban', versao: String(K.versao) }); lista.unshift({ name: nome }); }
+    for (const f of lista.slice(K_BACKUP_DIAS)) if (f.id) await G.api(`https://www.googleapis.com/drive/v3/files/${f.id}?supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+    K.backupDia = hj;
+  } catch (e) { console.warn('backup da fila', e); }
+}
+function kBaixarCopia() {
+  const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(K.q, null, 2)], { type: 'application/json' })), download: `fila_pscip_${kHojeIso()}.json` });
+  document.body.append(a); a.click(); a.remove();
+}
+function kRestaurar(copia, deOnde) {
+  if (!copia || copia.formato !== 'kanban-pscip/1' || !Array.isArray(copia.cartoes)) return aviso('Este arquivo não é uma cópia da fila.', 'erro', 8000);
+  kMigrar(copia);
+  if (!confirm(`Restaurar a fila de ${deOnde}? (${copia.cartoes.length} cartões, gravada em ${hora(copia.atualizado)})\n\nO quadro atual é trocado por ela para todos. Antes, uma cópia do quadro atual vai para a pasta backup do Drive.`)) return;
+  const antes = JSON.stringify(K.q, null, 2);
+  if (kModoDrive() && K.pastaId) kPastaBackup().then(id => G.criar(`antes_de_restaurar_${agora().replace(/[:.]/g, '-')}.json`, id, antes, { tipo: 'backup-kanban' })).catch(() => {});
+  kAplicar(q => { q.cartoes = JSON.parse(JSON.stringify(copia.cartoes)); q.etiquetas_extra = [...(copia.etiquetas_extra || [])];
+    q.importacoes.push({ em: agora(), quem: kQuem(), origem: 'Restaurado de ' + deOnde }); }, 'Fila restaurada.');
+  $('#dlg-copias').close();
+}
+async function kMostrarCopias() {
+  const d = $('#dlg-copias'), lista = $('#k-copias-lista'); lista.innerHTML = '';
+  if (!kModoDrive()) lista.append(h('p', { class: 'muted small' }, 'Sem Google conectado: só cópia em arquivo.'));
+  else {
+    lista.append(h('p', { class: 'muted small' }, 'Carregando as cópias do Drive…'));
+    kListarBackups().then(fs => { lista.innerHTML = '';
+      if (!fs.length) lista.append(h('p', { class: 'muted small' }, 'Ainda não há cópias diárias no Drive.'));
+      for (const f of fs) lista.append(h('div', { class: 'k-fat' }, h('span', {}, 'Cópia de ' + kDataBR(f.name.slice(7, 17)) + ' (' + f.name.slice(7, 11) + ')'),
+        h('button', { class: 'link', onclick: async () => { try { kRestaurar(JSON.parse(await G.texto(f.id)), 'cópia do Drive de ' + kDataBR(f.name.slice(7, 17))); } catch (e) { aviso(e.message, 'erro'); } } }, 'restaurar')));
+    }).catch(e => { lista.innerHTML = ''; lista.append(h('p', { class: 'erro small' }, 'Não leu as cópias: ' + e.message)); });
+  }
+  if (!d.open) d.showModal();
+}
+
+// ---------- importar do Trello ----------
+const RE_PROT = /AP\d{4}\.\d{4}\.\d{4}-\d{2}/;
+function kImportarTrello(board) {
+  const listas = {}; for (const l of board.lists || []) listas[l.id] = l;
+  const etq = {}; for (const l of board.labels || []) etq[l.id] = (l.name || '').trim();
+  const destino = { 'em análise': 'analise', 'analisados com pendência': 'pendencia', 'aprovados': 'aprovados', 'fat': 'fat' };
+  const analistaDe = nomes => {
+    for (const n of nomes) { const x = n.toLowerCase();
+      for (const a of ANALISTAS) if (x.includes(a.nome_guerra.toLowerCase()) && /sd|sgt|ten/.test(x)) return a.id; }
+    return '';
+  };
+  const novos = [], ignorados = [];
+  const cartoes = (board.cards || []).filter(c => !c.closed && listas[c.idList] && !listas[c.idList].closed).sort((a, b) => a.pos - b.pos);
+  let ordem = 0;
+  for (const c of cartoes) {
+    ordem++;
+    const col = destino[listas[c.idList].name.trim().toLowerCase()];
+    const nome = (c.name || '').trim();
+    if (!col || nome.startsWith('.') || /^(expirados|fat)$/i.test(nome)) continue;
+    const nomesEtq = c.idLabels.map(i => etq[i]).filter(Boolean);
+    const low = nomesEtq.map(x => x.toLowerCase());
+    if (col === 'fat') {
+      const status = low.some(x => x.startsWith('respondido')) ? 'respondido' : 'responder';
+      const prot = (nome.match(RE_PROT) || [])[0];
+      novos.push({ tipo: 'fat', titulo: nome, protocolo: prot || '', status }); continue;
+    }
+    let concl = 0; for (const x of low) { const m = /^(\d)\S*\s*an[áa]lise conclu/.exec(x); if (m) concl = Math.max(concl, +m[1]); }
+    const retorno = low.includes('analisar retorno');
+    let n = col === 'analise' ? (concl ? concl + 1 : (retorno ? 2 : 1)) : (concl || null);
+    const etiquetas = [];
+    if (low.some(x => x.includes('urgente') || x.includes('adiantamento'))) etiquetas.push('Urgente');
+    if (low.includes('prioridade')) etiquetas.push('Prioridade');
+    if (low.some(x => x.startsWith('evento'))) etiquetas.push('Evento único');
+    if (low.includes('comissão técnica')) etiquetas.push('Comissão Técnica');
+    if (low.includes('cancelado')) etiquetas.push('Cancelado');
+    if (low.includes('ver situação')) etiquetas.push('Ver situação');
+    novos.push({ tipo: 'processo', protocolo: (nome.match(RE_PROT) || [])[0] || nome, nome_trello: nome, coluna: col, analise_n: n,
+      analista_id: analistaDe(nomesEtq), prazo: c.due ? kIso(new Date(new Date(c.due).getTime() - 5 * 3600000)) : '', etiquetas,
+      etiquetas_trello: nomesEtq, ordem, aprovado: low.some(x => x.includes('concluída aprovado')) });
+  }
+  return { novos, ignorados };
+}
+function kOpImportar(lote, origem) {
+  return q => {
+    let criados = 0, atualizados = 0;
+    for (const x of lote) {
+      if (x.tipo === 'fat') {
+        const alvo = x.protocolo && kPorProtocolo(q, x.protocolo);
+        if (alvo) { (alvo.fats ||= []); if (!alvo.fats.some(f => f.numero === x.titulo)) { alvo.fats.push({ numero: x.titulo, status: x.status, criado: agora() }); atualizados++; } continue; }
+        if (q.cartoes.some(c => c.tipo === 'fat' && c.titulo === x.titulo)) continue;
+        q.cartoes.push({ id: kId(), tipo: 'fat', titulo: x.titulo, coluna: 'fat', status: x.status, criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'Importado do Trello' }] });
+        criados++; continue;
+      }
+      const ex = kPorProtocolo(q, x.protocolo);
+      if (ex) continue; // já existe: o quadro novo vale mais que o Trello
+      q.cartoes.push({ id: kId(), tipo: 'processo', protocolo: x.protocolo, interessado: '', servico: '', coluna: x.coluna, analise_n: x.analise_n,
+        analista_id: x.analista_id, prazo: x.prazo, etiquetas: x.etiquetas, fats: [], etiquetas_trello: x.etiquetas_trello, ordem: x.ordem,
+        criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'Importado do Trello' + (x.etiquetas_trello.length ? ' (' + x.etiquetas_trello.join(', ') + ')' : '') }] });
+      criados++;
+    }
+    q.importacoes.push({ em: agora(), quem: kQuem(), origem, criados, atualizados });
+  };
+}
+async function kArquivoTrello(file) {
+  try {
+    const board = JSON.parse(await file.text());
+    if (!board.lists || !board.cards) throw new Error('não parece um JSON exportado do Trello.');
+    const { novos } = kImportarTrello(board);
+    const porCol = {}; for (const x of novos) porCol[x.tipo === 'fat' ? 'fat' : x.coluna] = (porCol[x.tipo === 'fat' ? 'fat' : x.coluna] || 0) + 1;
+    const ja = novos.filter(x => x.tipo === 'processo' && kPorProtocolo(K.q, x.protocolo)).length;
+    const resumo = K_COLUNAS.filter(c => porCol[c.id]).map(c => `${c.nome}: ${porCol[c.id]}`).join(' · ');
+    if (!confirm(`Importar do Trello "${board.name || ''}"?\n\n${resumo}\n${ja ? ja + ' já estão no quadro e serão mantidos como estão.\n' : ''}\nExpirados ficam de fora.`)) return;
+    kAplicar(kOpImportar(novos, 'Trello: ' + (board.name || file.name)), 'Importado do Trello.');
+  } catch (e) { aviso('Não importou: ' + e.message, 'erro', 10000); }
+}
+
+// ---------- importar do SIAPI ----------
+// Duas formas, sem instalar nada: (1) salvar a página do kanban do SIAPI (Ctrl+S) e escolher o arquivo;
+// (2) o atalho "Copiar do SIAPI" (favorito) copia os cartões da página aberta e o analista cola aqui.
+// Na etapa 2 a extensão do navegador faz isso sozinha.
+const K_SIAPI_KANBAN = 'https://siapi.cbmac.ac.gov.br/analise-projeto/kanban';
+const kSemAcento = t => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const K_MAPA_SIAPI = { 'aguardando triagem': 'triagem', 'aguardando distribuicao': 'analise', 'distribuido': 'analise',
+  'aguard. correcao de pendencias': 'pendencia', 'aguardando correcao de pendencias': 'pendencia',
+  'aguardando certificacao': 'aprovados', 'aprovado/certificado': 'aprovados' }; // as outras colunas do SIAPI = fora da fila
+const K_APROVADOS_DIAS = 30; // aprovados antigos não entram (só os movimentados nos últimos 30 dias)
+// mesma função roda no atalho (favorito) dentro da página do SIAPI
+function kLerKanbanSiapi(doc) {
+  const out = [];
+  for (const col of doc.querySelectorAll('.kanban-board .kanban-coluna')) {
+    const cab = col.querySelector('.kanban-coluna-header'); const nome = (cab?.querySelector('span')?.textContent || cab?.textContent || '').trim();
+    for (const c of col.querySelectorAll('.kanban-card')) {
+      const info = [...c.querySelectorAll('.card-info span')].map(x => x.textContent.trim());
+      let etq = []; try { etq = JSON.parse(c.dataset.etiquetas || '[]'); } catch (e) {}
+      out.push({ coluna: nome, protocolo: c.dataset.protocolo, interessado: c.dataset.razaoSocial || '', cnpj: c.dataset.cnpj || '', url: c.dataset.url || '',
+        usuario: c.dataset.usuario || '', servico: info[0] || '', analise_n: parseInt(c.querySelector('.card-analise')?.textContent) || null,
+        dias: parseInt(c.querySelector('.card-dias')?.textContent) || 0, etiquetas: etq, alerta: c.classList.contains('card-danger') });
+    }
+  }
+  return out;
+}
+const kAnalistaSiapi = u => { const x = kSemAcento(u); return (ANALISTAS.find(a => x && x.includes(kSemAcento(a.nome_guerra))) || {}).id || ''; };
+// Regras da leitura do SIAPI:
+// - o SIAPI só decide a COLUNA, o Nº da análise e os dados do processo; analista, etiquetas e FAT marcados na fila nunca são apagados por ele;
+// - etiqueta que alguém tirou à mão não volta (fica em etq_removidas);
+// - processo que sai da fila no SIAPI (pagamento, autorização, cancelado, aprovado antigo) vai para "Fora da fila" com tudo guardado e volta igual.
+const kEtqSiapi = e => /evento/i.test(e) ? 'Evento único' : e;
+const kEhSubstituicao = s => /substitui/i.test(s.servico || '') || (s.etiquetas || []).some(e => /substitui/i.test(e));
+function kOpSiapi(itens, origem) {
+  return q => {
+    const hj = kHojeIso(); const res = { novos: 0, movidos: 0, atualizados: 0, retirados: 0 };
+    for (const s of itens) {
+      if (!s.protocolo) continue;
+      const mapa = K_MAPA_SIAPI[kSemAcento(s.coluna)];
+      let destino = mapa || 'fora';
+      if (destino === 'aprovados' && s.dias > K_APROVADOS_DIAS) destino = 'fora';
+      let c = kPorProtocolo(q, s.protocolo);
+      if (!c && destino === 'fora') continue; // fora da fila e nunca esteve nela: não entra
+      if (c && c.fora_manual) { if (c.siapi_coluna === s.coluna) destino = 'fora'; else delete c.fora_manual; } // tirado à mão: só volta se mudar de coluna no SIAPI
+      const desde = kIso(new Date(Date.parse(hj + 'T12:00:00Z') - s.dias * 864e5));
+      const etqSiapi = (s.etiquetas || []).map(kEtqSiapi);
+      if (kEhSubstituicao(s)) etqSiapi.push(K_TAXA); // substituição: o analista gera a taxa
+      if (!c) {
+        c = { id: kId(), tipo: 'processo', protocolo: s.protocolo, coluna: destino, analise_n: s.analise_n, analista_id: '', prazo: '',
+          etiquetas: [], etq_removidas: [], fats: [], criado: agora(), movido: new Date(Date.parse(desde + 'T12:00:00Z')).toISOString(), hist: [] };
+        if (destino === 'analise') c.prazo = kSomarUteis(desde, (s.analise_n || 1) > 1 ? K_PRAZO.retorno : K_PRAZO.novo);
+        kHist(c, `Do SIAPI: ${s.coluna}` + (c.prazo ? ` (prazo ${kDataBR(c.prazo)}, contado de ${kDataBR(desde)})` : ''));
+        q.cartoes.push(c); res.novos++;
+      } else if (c.coluna !== destino) {
+        const de = c.coluna; kMover(c, destino);
+        if (destino === 'analise') c.prazo = kSomarUteis(desde, (s.analise_n || 1) > 1 ? K_PRAZO.retorno : K_PRAZO.novo);
+        c.hist.at(-1).acao += ' – pelo SIAPI (' + s.coluna + ')';
+        destino === 'fora' ? res.retirados++ : res.movidos++;
+      } else res.atualizados++;
+      // dados do SIAPI (o analista NÃO vem do SIAPI: fica só como informação no cartão)
+      Object.assign(c, { interessado: s.interessado || c.interessado, cnpj: s.cnpj, servico: s.servico, siapi_url: s.url, siapi_coluna: s.coluna,
+        siapi_analista: s.usuario, siapi_dias: s.dias, siapi_lido: agora(), analise_n: s.analise_n || c.analise_n });
+      const tiradas = new Set(c.etq_removidas || []);
+      for (const e of etqSiapi) if (!tiradas.has(e) && !(c.etiquetas ||= []).includes(e)) c.etiquetas.push(e);
+    }
+    q.importacoes.push({ em: agora(), quem: kQuem(), origem, ...res }); if (q.importacoes.length > 50) q.importacoes.splice(0, q.importacoes.length - 50);
+    K.ultimoSiapi = res;
+  };
+}
+// Só grava quando algo mudou de verdade (evita gravar no Drive a cada leitura).
+function kMudaria(op) {
+  const limpar = q => JSON.stringify(q.cartoes.map(c => Object.assign({}, c, { siapi_lido: 0 })));
+  const copia = JSON.parse(JSON.stringify(K.q)); op(copia); return limpar(copia) !== limpar(K.q);
+}
+function kImportarSiapi(itens, origem) {
+  if (!itens.length) return aviso('Nenhum cartão do SIAPI encontrado. Confira se a página salva é o Kanban – Análise de Projetos.', 'erro', 10000);
+  const op = kOpSiapi(itens, origem);
+  if (!kMudaria(op)) { K.ultimoSiapi = { novos: 0, movidos: 0, atualizados: itens.length, retirados: 0 }; return false; }
+  kAplicar(op);
+  const r = K.ultimoSiapi || {};
+  if (origem.startsWith('SIAPI (extensão')) { if (r.novos || r.movidos || r.retirados) aviso(`Fila atualizada pelo SIAPI: ${r.novos} novos, ${r.movidos} mudaram de coluna` + (r.retirados ? `, ${r.retirados} saíram da fila (guardados em "Fora da fila")` : '') + '.', 'ok', 6000); return true; }
+  aviso(`SIAPI lido: ${r.novos} novos, ${r.movidos} mudaram de coluna, ${r.atualizados} atualizados` + (r.retirados ? `, ${r.retirados} saíram da fila (guardados em "Fora da fila")` : '') + '.', 'ok', 8000);
+}
+async function kArquivoSiapi(file) {
+  try {
+    const txt = await file.text();
+    if (txt.trim().startsWith('{')) { const j = JSON.parse(txt); return kImportarSiapi(j.cartoes || [], 'SIAPI (arquivo)'); }
+    kImportarSiapi(kLerKanbanSiapi(new DOMParser().parseFromString(txt, 'text/html')), 'SIAPI (página salva ' + file.name + ')');
+  } catch (e) { aviso('Não leu o arquivo: ' + e.message, 'erro', 10000); }
+}
+function kColarSiapi() {
+  const t = prompt('Cole aqui o que o atalho "Copiar do SIAPI" copiou (Ctrl+V):'); if (!t) return;
+  try { const j = JSON.parse(t); if (j.formato !== 'siapi-kanban/1') throw new Error('não é o conteúdo do atalho.'); kImportarSiapi(j.cartoes || [], 'SIAPI (atalho, ' + (j.lido_em || '') + ')'); }
+  catch (e) { aviso('Não leu: ' + e.message, 'erro', 10000); }
+}
+// ---------- sincronização automática (extensão "PSCIP – Ponte SIAPI") ----------
+const K_SYNC_MIN = 2; // minutos entre leituras automáticas
+const kTemExtensao = () => !!document.documentElement.dataset.pscipExt;
+function kExt(tipo, ms = 30000) {
+  return new Promise((ok, erro) => {
+    const id = Math.random().toString(36).slice(2);
+    const fim = setTimeout(() => { window.removeEventListener('message', ouvir); erro(new Error('a extensão não respondeu')); }, ms);
+    function ouvir(ev) { const m = ev.data; if (ev.source !== window || !m || m.de !== 'pscip-ext' || m.id !== id) return; clearTimeout(fim); window.removeEventListener('message', ouvir); ok(m); }
+    window.addEventListener('message', ouvir);
+    window.postMessage({ de: 'pscip-app', id, tipo }, '*');
+  });
+}
+function kStatusSiapi(tipo, texto, botao) {
+  const el = $('#k-siapi'); if (!el) return; el.innerHTML = ''; el.className = 'k-siapi ' + tipo;
+  el.append(h('span', {}, texto)); if (botao) el.append(botao);
+}
+async function kSincronizar(manual) {
+  if (K.sincronizando) return; K.sincronizando = true;
+  try {
+    if (!kTemExtensao()) {
+      kStatusSiapi('erro', 'A extensão "PSCIP – Ponte SIAPI" não está instalada neste navegador: a fila não se atualiza sozinha.', h('button', { class: 'link', onclick: kMostrarAtalho }, 'Como instalar'));
+      return;
+    }
+    kStatusSiapi('info', 'Lendo o SIAPI…');
+    const r = await kExt('kanban');
+    if (!r.ok && r.motivo === 'sem_login') {
+      kStatusSiapi('erro', 'O SIAPI não está aberto/logado neste navegador.', h('button', { class: 'prim', onclick: async () => { await kExt('abrir-kanban'); kStatusSiapi('info', 'Entre no SIAPI na aba que abriu; a fila atualiza sozinha em seguida.'); setTimeout(() => kSincronizar(), 20000); } }, 'Abrir kanban do SIAPI'));
+      return;
+    }
+    if (!r.ok) throw new Error(r.erro || r.motivo);
+    const itens = kLerKanbanSiapi(new DOMParser().parseFromString(r.html, 'text/html'));
+    if (!itens.length) throw new Error('a página do kanban veio sem cartões');
+    if (!K.q) return;
+    kImportarSiapi(itens, 'SIAPI (extensão)');
+    K.siapiLido = new Date();
+    kStatusSiapi('ok', `SIAPI atualizado às ${K.siapiLido.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} (atualiza sozinho a cada ${K_SYNC_MIN} min)`);
+    if (manual) aviso('Fila conferida com o SIAPI.', 'ok', 2500);
+  } catch (e) { kStatusSiapi('erro', 'Não leu o SIAPI: ' + e.message, h('button', { class: 'link', onclick: () => kSincronizar(true) }, 'Tentar de novo')); }
+  finally { K.sincronizando = false; }
+}
+setInterval(() => { if (K.ativo && !document.hidden && K.q && !$('#dlg-cartao')?.open) kSincronizar(); }, K_SYNC_MIN * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && K.ativo && K.q && (!K.siapiLido || Date.now() - K.siapiLido > 30000)) kSincronizar(); });
+
+// atalho para a barra de favoritos: roda na página do kanban do SIAPI e copia os cartões
+function kAtalho() {
+  const corpo = `(async()=>{if(!location.href.includes('/analise-projeto/kanban')){alert('Abra o Kanban – Análise de Projetos do SIAPI e clique de novo no atalho.');return}const kSemAcento=${kSemAcento.toString()};const ler=${kLerKanbanSiapi.toString()};const c=ler(document);const t=JSON.stringify({formato:'siapi-kanban/1',lido_em:new Date().toISOString(),cartoes:c});try{await navigator.clipboard.writeText(t);alert(c.length+' cartões copiados. Volte ao app e clique em "Colar do SIAPI".')}catch(e){prompt('Copie (Ctrl+C) e cole no app:',t)}})()`;
+  return 'javascript:' + encodeURIComponent(corpo);
+}
+function kMostrarAtalho() {
+  const d = $('#dlg-atalho'); const a = $('#k-atalho-link'); a.href = kAtalho();
+  d.showModal();
+}
+
+// ---------- tela ----------
+async function kAbrirTela() { K.ativo = true; tela('kanban'); if (!K.q || kModoDrive()) await kCarregar(); else kDesenhar(); kSincronizar(); }
+function kFiltrados() {
+  const b = K.filtro.busca.trim().toLowerCase();
+  return K.q.cartoes.filter(c => {
+    if (K.filtro.analista && c.analista_id !== K.filtro.analista) return false;
+    if (K.filtro.fat && !(c.tipo === 'fat' ? c.status === 'responder' : (c.fats || []).some(f => f.status === 'responder'))) return false;
+    if (b && !((c.protocolo || '') + ' ' + (c.interessado || '') + ' ' + (c.titulo || '') + ' ' + (c.fats || []).map(f => f.numero).join(' ')).toLowerCase().includes(b)) return false;
+    return true;
+  });
+}
+function kOrdenar(col, cs) {
+  if (col === 'analise') return cs.sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999') || (a.movido || '').localeCompare(b.movido || ''));
+  if (col === 'triagem') return cs.sort((a, b) => (a.movido || '').localeCompare(b.movido || ''));
+  return cs.sort((a, b) => (b.movido || '').slice(0, 16).localeCompare((a.movido || '').slice(0, 16)) || (a.ordem || 0) - (b.ordem || 0));
+}
+function kDesenhar() {
+  if (!K.q || $('#t-kanban').hidden) return;
+  const alvo = $('#k-colunas'); alvo.innerHTML = '';
+  const cs = kFiltrados(); const hj = kHojeIso();
+  for (const col of K_COLUNAS) {
+    if (col.oculta && !K.filtro.fora) continue;
+    const lista = kOrdenar(col.id, cs.filter(c => c.coluna === col.id));
+    const corpo = h('div', { class: 'k-corpo' });
+    const coluna = h('div', { class: 'k-col', 'data-col': col.id },
+      h('div', { class: 'k-col-top' }, h('b', {}, col.nome), h('span', { class: 'chip' }, lista.length),
+        col.id === 'fat' ? h('button', { class: 'link', onclick: kNovoFat }, '+ Novo FAT') : null,
+        col.id === 'triagem' ? h('button', { class: 'link', onclick: kNovoProcesso }, '+ Processo') : null),
+      corpo);
+    coluna.addEventListener('dragover', e => { e.preventDefault(); coluna.classList.add('alvo'); });
+    coluna.addEventListener('dragleave', () => coluna.classList.remove('alvo'));
+    coluna.addEventListener('drop', e => {
+      e.preventDefault(); coluna.classList.remove('alvo');
+      const id = e.dataTransfer.getData('text/plain'); const c = kCartao(K.q, id); if (!c || c.coluna === col.id) return;
+      if ((c.tipo === 'fat') !== (col.id === 'fat')) return aviso('FAT sem protocolo fica na coluna FAT.', 'erro');
+      kAplicar(q => { const x = kCartao(q, id); if (x) { kMover(x, col.id); if (col.id === 'fora') x.fora_manual = true; } });
+    });
+    for (const c of lista) corpo.append(kCartaoEl(c, hj));
+    if (!lista.length) corpo.append(h('p', { class: 'muted small', style: 'padding:6px' }, col.id === 'triagem' ? 'Vazia: nenhum processo em Aguardando Triagem no SIAPI.' : col.id === 'fora' ? 'Nenhum processo guardado fora da fila.' : '—'));
+    alvo.append(coluna);
+  }
+  const total = K.q.cartoes.filter(c => c.coluna !== 'fora').length, fora = K.q.cartoes.length - total;
+  $('#k-resumo').textContent = total || fora ? `${total} cartões` + (fora ? ` (+${fora} fora da fila)` : '') : 'Fila vazia: traga os processos do SIAPI (botões ao lado).';
+}
+function kCartaoEl(c, hj) {
+  const a = analistaPorId(c.analista_id);
+  const venc = c.coluna === 'analise' && c.prazo && c.prazo <= hj;
+  const fatsAbertos = (c.fats || []).filter(f => f.status === 'responder').length;
+  const el = h('div', { class: 'k-card' + (venc ? ' venc' : '') + (c.tipo === 'fat' ? ' fat' : ''), draggable: 'true', onclick: () => kEditar(c.id) },
+    c.tipo === 'fat'
+      ? [h('div', { class: 'k-prot' }, c.titulo), h('div', {}, h('span', { class: 'chip ' + (c.status === 'responder' ? 'warn' : 'ok') }, c.status === 'responder' ? 'FAT: responder' : 'FAT: respondido'))]
+      : [h('div', { class: 'k-prot' }, c.protocolo),
+        c.interessado ? h('div', { class: 'small' }, c.interessado) : null,
+        c.servico ? h('div', { class: 'muted small' }, c.servico) : null,
+        h('div', { class: 'k-chips' },
+          c.analise_n ? h('span', { class: 'chip ' + (c.analise_n > 1 ? 'novo' : '') }, `${c.analise_n}ª análise`) : null,
+          a ? h('span', { class: 'k-anl', style: `background:${K_COR[a.id] || '#475467'}` }, a.nome_guerra) : null,
+          !a && c.siapi_analista ? h('span', { class: 'muted small', title: 'Analista que aparece no SIAPI (não é a etiqueta da fila)' }, 'SIAPI: ' + c.siapi_analista) : null,
+          ...(c.etiquetas || []).map(e => h('span', { class: 'chip ' + (/urgente|prioridade/i.test(e) ? 'warn' : '') }, e)),
+          fatsAbertos ? h('span', { class: 'chip warn' }, 'FAT: responder' + (fatsAbertos > 1 ? ' ×' + fatsAbertos : '')) : null,
+          (c.fats || []).length && !fatsAbertos ? h('span', { class: 'chip ok' }, 'FAT respondido') : null),
+        c.coluna === 'fora' ? h('div', { class: 'muted small' }, c.fora_manual ? 'Tirado da fila à mão' : 'No SIAPI: ' + (c.siapi_coluna || '?')) : null,
+        c.prazo && c.coluna === 'analise' ? h('div', { class: 'k-prazo' + (venc ? ' venc' : '') }, 'Entregar até ' + kDataBR(c.prazo)) : null,
+        c.coluna === 'analise' && !a ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); kPegar(c.id); } }, 'Pegar') : null]);
+  el.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', c.id));
+  return el;
+}
+function kPegar(id) {
+  const eu = analistaAtual(); if (!eu) return aviso('Escolha o seu nome no alto da página primeiro.', 'erro');
+  kAplicar(q => { const c = kCartao(q, id); if (c) { c.analista_id = eu; kHist(c, 'Pegou o processo'); } }, 'Processo marcado para ' + analistaPorId(eu).nome_guerra + '.');
+}
+
+// ---------- editar cartão ----------
+function kEditar(id, v0) {
+  const c = kCartao(K.q, id); if (!c) return;
+  const d = $('#dlg-cartao'), corpo = $('#kc-corpo'); corpo.innerHTML = '';
+  const v = v0 || JSON.parse(JSON.stringify(c));
+  const prazoOrig = c.prazo || '', etqOrig = [...(c.etiquetas || [])];
+  const campo = (rot, el) => h('label', { class: 'k-campo' }, h('span', {}, rot), el);
+  if (c.tipo === 'fat') {
+    corpo.append(h('h2', { style: 'margin-top:0' }, 'FAT sem protocolo'),
+      campo('Título', h('input', { value: v.titulo, oninput: e => v.titulo = e.target.value })),
+      campo('Situação', kSelect([['responder', 'Responder'], ['respondido', 'Respondido']], v.status, x => v.status = x)),
+      campo('Ligar a um protocolo (opcional)', h('input', { placeholder: 'AP0000.0000.2026-00', oninput: e => v.ligar = e.target.value.trim() })));
+  } else {
+    const etq = new Set(v.etiquetas || []);
+    v.novasEtq ||= [];
+    const lista = kTodasEtiquetas(K.q, [...(c.etiquetas || []), ...v.novasEtq]);
+    const novaEtq = h('input', { placeholder: 'Nova etiqueta', style: 'width:180px', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); criarEtq(); } } });
+    function criarEtq() {
+      const n = novaEtq.value.trim().replace(/\s+/g, ' '); if (!n) return;
+      const igual = lista.find(x => kSemAcento(x) === kSemAcento(n));
+      if (!igual) v.novasEtq.push(n);
+      etq.add(igual || n); v.etiquetas = [...etq]; ev0();
+    }
+    corpo.append(h('h2', { style: 'margin-top:0' }, c.protocolo),
+      campo('Interessado', h('input', { value: v.interessado || '', oninput: e => v.interessado = e.target.value })),
+      h('div', { class: 'k-linha' },
+        campo('Coluna', kSelect(K_COLUNAS.filter(x => x.id !== 'fat').map(x => [x.id, x.nome]), v.coluna, x => v.coluna = x)),
+        campo('Nª análise', h('input', { type: 'number', min: 1, style: 'width:70px', value: v.analise_n || '', oninput: e => v.analise_n = +e.target.value || null })),
+        campo('Analista', kSelect([['', '— ninguém —'], ...ANALISTAS.map(a => [a.id, a.posto + ' ' + a.nome_guerra])], v.analista_id || '', x => v.analista_id = x)),
+        campo('Prazo interno', h('input', { type: 'date', value: v.prazo || '', oninput: e => v.prazo = e.target.value }))),
+      h('div', { class: 'k-campo' }, h('span', {}, 'Etiquetas'), h('div', { class: 'k-etqs' },
+        ...lista.map(e => h('label', {}, h('input', { type: 'checkbox', checked: etq.has(e), onchange: ev => { ev.target.checked ? etq.add(e) : etq.delete(e); v.etiquetas = [...etq]; } }), ' ' + e)),
+        h('span', { class: 'k-nova-etq' }, novaEtq, h('button', { class: 'link', onclick: criarEtq }, '+ acrescentar')))),
+      h('div', { class: 'k-campo' }, h('span', {}, 'FAT deste processo'),
+        h('div', {}, ...(v.fats || []).map((f, i) => h('div', { class: 'k-fat' }, h('span', {}, f.numero),
+          kSelect([['responder', 'Responder'], ['respondido', 'Respondido']], f.status, x => v.fats[i].status = x),
+          h('button', { class: 'link', onclick: () => { v.fats.splice(i, 1); ev0(); } }, 'tirar'))),
+          h('button', { class: 'link', onclick: () => { const n = prompt('Número/nome do FAT (ex.: FAT 58/26 - Empresa):'); if (n) { (v.fats ||= []).push({ numero: n.trim(), status: 'responder', criado: agora() }); ev0(); } } }, '+ Novo FAT ligado a este processo'))));
+    if (c.etiquetas_trello?.length) corpo.append(h('p', { class: 'muted small' }, 'Etiquetas no Trello: ' + c.etiquetas_trello.join(', ')));
+    if (c.siapi_coluna) corpo.append(h('p', { class: 'muted small' }, `SIAPI: ${c.siapi_coluna} · ${c.servico || ''} · ${c.siapi_dias} dias sem movimentação` + (c.siapi_analista ? ` · analista no SIAPI: ${c.siapi_analista}` : '') + ` · lido em ${hora(c.siapi_lido)} `, c.siapi_url ? h('a', { href: c.siapi_url, target: '_blank' }, 'abrir no SIAPI') : null));
+  }
+  corpo.append(h('details', { class: 'small' }, h('summary', {}, 'Histórico'), h('ul', {}, ...(c.hist || []).slice().reverse().map(x => h('li', {}, `${hora(x.em)} – ${(analistaPorId(x.quem) || {}).nome_guerra || x.quem}: ${x.acao}`)))));
+  function ev0() { kEditar(id, v); }
+  $('#kc-salvar').onclick = () => {
+    d.close();
+    kAplicar(q => {
+      const x = kCartao(q, id); if (!x) return;
+      if (x.tipo === 'fat') {
+        const alvo = v.ligar && kPorProtocolo(q, v.ligar);
+        if (alvo) { (alvo.fats ||= []).push({ numero: v.titulo, status: v.status, criado: x.criado }); kHist(alvo, 'FAT ligado: ' + v.titulo); q.cartoes.splice(q.cartoes.indexOf(x), 1); return; }
+        if (x.status !== v.status) kHist(x, 'FAT: ' + v.status); x.titulo = v.titulo; x.status = v.status; return;
+      }
+      if (v.coluna !== x.coluna) { x.analise_n = v.analise_n; kMover(x, v.coluna); if (v.prazo && v.prazo !== prazoOrig) x.prazo = v.prazo; if (v.coluna === 'fora') x.fora_manual = true; }
+      else { if ((v.prazo || '') !== (x.prazo || '')) kHist(x, 'Prazo: ' + kDataBR(v.prazo)); x.prazo = v.prazo; x.analise_n = v.analise_n; }
+      if ((v.analista_id || '') !== (x.analista_id || '')) kHist(x, 'Analista: ' + ((analistaPorId(v.analista_id) || {}).nome_guerra || 'ninguém'));
+      x.analista_id = v.analista_id; x.interessado = v.interessado;
+      // etiquetas: aplica só o que a pessoa mudou (não apaga o que outro colega ou o SIAPI pôs nesse meio tempo)
+      for (const n of v.novasEtq || []) if (!kTodasEtiquetas(q).some(e => kSemAcento(e) === kSemAcento(n))) q.etiquetas_extra.push(n);
+      const novas = new Set(v.etiquetas || []);
+      const pos = etqOrig.filter(e => !novas.has(e)), por = [...novas].filter(e => !etqOrig.includes(e));
+      x.etiquetas = [...new Set([...(x.etiquetas || []).filter(e => !pos.includes(e)), ...por])];
+      x.etq_removidas = [...new Set([...(x.etq_removidas || []).filter(e => !por.includes(e)), ...pos])];
+      if (pos.length || por.length) kHist(x, 'Etiquetas: ' + [...por.map(e => '+' + e), ...pos.map(e => '−' + e)].join(', '));
+      const antes = JSON.stringify(x.fats || []), depois = JSON.stringify(v.fats || []);
+      if (antes !== depois) { kHist(x, 'FAT: ' + (v.fats || []).map(f => f.numero + ' (' + f.status + ')').join(', ')); x.fats = v.fats || []; }
+    });
+  };
+  // processo: "Tirar da fila" guarda em "Fora da fila" (o SIAPI não o traz de volta enquanto não mudar de coluna lá); apagar de vez só quando já está fora
+  const apagar = c.tipo === 'fat' || c.coluna === 'fora';
+  $('#kc-excluir').hidden = false; $('#kc-excluir').textContent = apagar ? 'Apagar de vez' : 'Tirar da fila';
+  $('#kc-excluir').onclick = () => {
+    if (apagar) { if (confirm('Apagar este cartão de vez? Analista, etiquetas e histórico dele se perdem.')) { d.close(); kAplicar(q => { const i = q.cartoes.findIndex(x => x.id === id); if (i >= 0) q.cartoes.splice(i, 1); }, 'Cartão apagado.'); } return; }
+    d.close(); kAplicar(q => { const x = kCartao(q, id); if (x) { kMover(x, 'fora'); x.fora_manual = true; } }, 'Guardado em "Fora da fila" (marque "Mostrar fora da fila" para ver).');
+  };
+  if (!d.open) d.showModal();
+}
+function kSelect(opcoes, val, ao) {
+  const s = h('select', { onchange: e => ao(e.target.value) }, ...opcoes.map(([v, t]) => h('option', { value: v }, t))); s.value = val ?? ''; return s;
+}
+function kNovoFat() {
+  const n = prompt('Número/nome do FAT (ex.: FAT 58/26 - Empresa):'); if (!n) return;
+  const prot = prompt('Protocolo do processo (deixe em branco se não tiver):', '') || '';
+  kAplicar(q => {
+    const alvo = prot.trim() && kPorProtocolo(q, prot.trim());
+    if (alvo) { (alvo.fats ||= []).push({ numero: n.trim(), status: 'responder', criado: agora() }); kHist(alvo, 'Novo FAT: ' + n.trim()); return; }
+    q.cartoes.push({ id: kId(), tipo: 'fat', titulo: n.trim() + (prot.trim() ? ' – ' + prot.trim() : ''), coluna: 'fat', status: 'responder', criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'FAT criado' }] });
+  }, prot.trim() && kPorProtocolo(K.q, prot.trim()) ? 'FAT ligado ao processo ' + prot.trim() + '.' : 'FAT criado.');
+}
+function kNovoProcesso() {
+  const p = (prompt('Protocolo (AP0000.0000.2026-00):') || '').trim(); if (!p) return;
+  if (kPorProtocolo(K.q, p)) return aviso('Esse protocolo já está no quadro.', 'erro');
+  const n = +(prompt('Nª análise:', '1') || 1) || 1;
+  kAplicar(q => q.cartoes.push({ id: kId(), tipo: 'processo', protocolo: p, interessado: '', servico: '', coluna: 'triagem', analise_n: n, analista_id: '', prazo: '', etiquetas: [], fats: [], criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'Criado à mão na Triagem' }] }));
+}
+function kConfigFeriados() {
+  const atual = localStorage.getItem('kanban.feriados') ?? K_FERIADOS_PADRAO;
+  const novo = prompt('Feriados que não contam no prazo (AAAA-MM-DD, separados por vírgula). Vale só neste navegador:', atual);
+  if (novo != null) { localStorage.setItem('kanban.feriados', novo); aviso('Feriados salvos.', 'ok'); }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  $('#nav-fila').onclick = kAbrirTela;
+  $('#nav-revisao').onclick = () => { K.ativo = false; telaLista(); };
+  $('#k-siapi-arq').onchange = e => { if (e.target.files[0]) kArquivoSiapi(e.target.files[0]); e.target.value = ''; };
+  $('#k-colar').onclick = kColarSiapi;
+  $('#k-como').onclick = kMostrarAtalho;
+  $('#k-atalho-fechar').onclick = () => $('#dlg-atalho').close();
+  $('#k-atualizar').onclick = async () => { await kCarregar(); kSincronizar(true); };
+  $('#k-feriados').onclick = kConfigFeriados;
+  $('#k-busca').oninput = e => { K.filtro.busca = e.target.value; kDesenhar(); };
+  $('#k-so-fat').onchange = e => { K.filtro.fat = e.target.checked; kDesenhar(); };
+  $('#k-fora').onchange = e => { K.filtro.fora = e.target.checked; kDesenhar(); };
+  $('#k-copias').onclick = kMostrarCopias;
+  $('#k-copia-baixar').onclick = kBaixarCopia;
+  $('#k-copia-arq').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { kRestaurar(JSON.parse(await f.text()), 'arquivo ' + f.name); } catch (er) { aviso('Não leu: ' + er.message, 'erro'); } };
+  $('#k-copias-fechar').onclick = () => $('#dlg-copias').close();
+  const sa = $('#k-filtro-analista'); sa.append(h('option', { value: '' }, 'Todos os analistas'), ...ANALISTAS.map(a => h('option', { value: a.id }, a.posto + ' ' + a.nome_guerra)));
+  sa.onchange = e => { K.filtro.analista = e.target.value; kDesenhar(); };
+  $('#kc-cancelar').onclick = () => $('#dlg-cartao').close();
 });
 
 </script>
