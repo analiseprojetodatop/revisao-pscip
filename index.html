@@ -57,6 +57,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
 .k-prazo{font-size:12px;color:var(--mu);margin-top:6px}.k-prazo.venc{color:#fff;background:var(--er);display:inline-block;border-radius:6px;padding:1px 6px}
 .k-pegar{margin-top:6px;font-size:12px;padding:2px 10px;border-color:#1f4e79;color:#1f4e79}
 .k-campo{display:block;margin:10px 0}.k-campo>span{display:block;font-weight:600;font-size:13px;margin-bottom:4px}.k-campo input:not([type=checkbox]),.k-campo select{width:100%}
+.tg-tab{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}.tg-tab th,.tg-tab td{border-bottom:1px solid var(--bd);padding:5px 6px;text-align:left}.tg-tab tr.falta td{color:#b42318}.tg-avisos{background:#fffcf5;border:1px solid #fedf89;border-radius:8px;padding:8px 12px;font-size:14px}.tg-avisos ul{margin:4px 0;padding-left:18px}.tg-botoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .k-linha{display:flex;gap:12px;flex-wrap:wrap}.k-linha .k-campo{flex:1;min-width:140px}.k-etqs{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
 .k-siapi{display:flex;gap:10px;align-items:center;font-size:14px;padding:6px 12px;border-radius:8px;margin-bottom:10px;background:#f2f4f7}.k-siapi.ok{background:var(--okbg);color:var(--ok)}.k-siapi.erro{background:var(--erbg);color:var(--er)}.k-siapi.erro button.prim{color:#fff}
 .k-fat{display:flex;gap:8px;align-items:center;margin-bottom:4px}
@@ -168,6 +169,14 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
   <div id="k-copias-lista"></div>
   <p><button id="k-copia-baixar">Baixar cópia agora</button> <label class="filelbl">Restaurar de um arquivo<input type="file" id="k-copia-arq" accept=".json"></label></p>
   <p><button id="k-copias-fechar">Fechar</button></p>
+</dialog>
+
+<dialog id="dlg-triagem" style="max-width:860px;width:95vw">
+  <h2 id="tg-titulo" style="margin-top:0">Triagem</h2>
+  <p class="small"><span id="tg-pasta" class="muted"></span> <button id="tg-pasta-trocar" class="link">trocar pasta</button></p>
+  <div id="tg-corpo"></div>
+  <p class="tg-botoes"><button id="tg-baixar" class="prim">Baixar para a pasta</button> <button id="tg-devolver">Copiar texto para Devolver</button>
+    <span class="grow"></span> <button id="tg-finalizar" title="Abre o processo no SIAPI; o Finalizar Triagem é clicado lá, pelo analista">Abrir no SIAPI para finalizar</button> <button id="tg-fechar">Fechar</button></p>
 </dialog>
 
 <dialog id="dlg-cartao">
@@ -1544,13 +1553,13 @@ function kColarSiapi() {
 // ---------- sincronização automática (extensão "PSCIP – Ponte SIAPI") ----------
 const K_SYNC_MIN = 2; // minutos entre leituras automáticas
 const kTemExtensao = () => !!document.documentElement.dataset.pscipExt;
-function kExt(tipo, ms = 30000) {
+function kExt(tipo, ms = 30000, extra = {}) {
   return new Promise((ok, erro) => {
     const id = Math.random().toString(36).slice(2);
     const fim = setTimeout(() => { window.removeEventListener('message', ouvir); erro(new Error('a extensão não respondeu')); }, ms);
     function ouvir(ev) { const m = ev.data; if (ev.source !== window || !m || m.de !== 'pscip-ext' || m.id !== id) return; clearTimeout(fim); window.removeEventListener('message', ouvir); ok(m); }
     window.addEventListener('message', ouvir);
-    window.postMessage({ de: 'pscip-app', id, tipo }, '*');
+    window.postMessage({ de: 'pscip-app', id, tipo, ...extra }, '*');
   });
 }
 function kStatusSiapi(tipo, texto, botao) {
@@ -1657,7 +1666,9 @@ function kCartaoEl(c, hj) {
           (c.fats || []).length && !fatsAbertos ? h('span', { class: 'chip ok' }, 'FAT respondido') : null),
         c.coluna === 'fora' ? h('div', { class: 'muted small' }, c.fora_manual ? 'Tirado da fila à mão' : 'No SIAPI: ' + (c.siapi_coluna || '?')) : null,
         c.prazo && c.coluna === 'analise' ? h('div', { class: 'k-prazo' + (venc ? ' venc' : '') }, 'Entregar até ' + kDataBR(c.prazo)) : null,
-        c.coluna === 'analise' && !a ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); kPegar(c.id); } }, 'Pegar') : null]);
+        c.coluna === 'triagem' && c.triagem?.baixado_em ? h('div', { class: 'muted small' }, 'Arquivos baixados ' + hora(c.triagem.baixado_em) + (c.triagem.avisos ? ` · ⚠ ${c.triagem.avisos} problema(s)` : '')) : null,
+        c.coluna === 'analise' && !a ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); kPegar(c.id); } }, 'Pegar') : null,
+        c.coluna === 'triagem' && typeof tAbrir === 'function' ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); tAbrir(c.id); } }, 'Triar') : null]);
   el.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', c.id));
   return el;
 }
@@ -1785,6 +1796,262 @@ document.addEventListener('DOMContentLoaded', () => {
   const sa = $('#k-filtro-analista'); sa.append(h('option', { value: '' }, 'Todos os analistas'), ...ANALISTAS.map(a => h('option', { value: a.id }, a.posto + ' ' + a.nome_guerra)));
   sa.onchange = e => { K.filtro.analista = e.target.value; kDesenhar(); };
   $('#kc-cancelar').onclick = () => $('#dlg-cartao').close();
+});
+
+</script>
+<script>
+// ===== Triagem – etapa 2 =====
+// Botão "Triar" no cartão da coluna Triagem:
+//  1) lê a página do processo no SIAPI (pela extensão, com a sessão do analista);
+//  2) escolhe a versão mais recente de cada documento e confere o básico (presença, formato, tamanho, PSCIP reenviado no retorno);
+//  3) baixa os arquivos para a pasta escolhida no computador: <pasta>/<protocolo>/<Nª Análise>/;
+//  4) guarda os dados cadastrais do SIAPI (dados_siapi.json na pasta e, com Google, uma linha em _Triagem/dados_siapi.csv no Drive);
+//  5) Finalizar e Devolver são sempre feitos pelo analista NO SIAPI: o app só abre a página do processo e monta o texto do Devolver.
+
+const T_DOCS = [ // tipo no SIAPI (sem acento, minúsculo) → nome do arquivo, se é obrigatório e se é prancha
+  { chave: 'anexo b', nome: 'Anexo B', obrig: true },
+  { chave: 'declaracao do proprietario', nome: 'Declaracao do Proprietario', obrig: true },
+  { chave: 'pranchas do pscip', nome: 'PSCIP', obrig: true, prancha: true },
+  { chave: 'pranchas do arquitetonico', nome: 'ARQ', obrig: true, prancha: true },
+  { chave: 'art/rrt do pscip', nome: 'ART PSCIP', obrig: true },
+  { chave: 'art/rrt do projeto arquitetonico', nome: 'ART ARQ', obrig: false },
+];
+const T_MAX_MB = 10;
+const T_EXT_PRANCHA = ['dwf', 'dwfx', 'pdf'];
+const T = { pasta: null, proc: null, cartao: null, baixados: {} };
+
+// ---------- leitura da página do processo ----------
+function tLerProcesso(doc) {
+  const txt = el => (el?.textContent || '').replace(/\s+/g, ' ').trim();
+  const dados = {};
+  for (const b of doc.querySelectorAll('.panel p > b')) {
+    const rot = txt(b).replace(/:$/, ''); if (!rot || /^\d/.test(rot)) continue;
+    const tit = txt(b.closest('.panel')?.querySelector(':scope > .painel-titulo'));
+    const val = txt(b.parentElement).slice(txt(b).length).trim();
+    const chave = (tit && !/^(informa|dados da solicita)/i.test(tit) ? tit + ' / ' : '') + rot;
+    if (!(chave in dados)) dados[chave] = val;
+  }
+  const atividades = [...doc.querySelectorAll('.panel')].filter(p => /atividades/i.test(txt(p.querySelector('.painel-titulo'))))
+    .flatMap(p => [...p.querySelectorAll('tbody tr')].map(tr => [...tr.cells].map(txt)).filter(c => c[0]).map(c => c[0] + (c[2] ? ' (' + c[2] + ')' : '')));
+  if (atividades.length) dados['Atividades'] = atividades.join('; ');
+  // blocos "N. RELATÓRIO DE ANÁLISE DE PROJETO" e anexos de cada um
+  const anexos = []; let maxBloco = 0;
+  for (const tb of doc.querySelectorAll('tbody.js-anexo-list')) {
+    let bloco = 1;
+    for (let el = tb; el; el = el.parentElement) {
+      const t = el.querySelector?.(':scope > .box-header .title, :scope > .box-header > .title');
+      const m = t && /^(\d+)\s*\./.exec(txt(t)); if (m) { bloco = +m[1]; break; }
+    }
+    maxBloco = Math.max(maxBloco, bloco);
+    for (const tr of tb.querySelectorAll('tr')) {
+      const a = tr.querySelector('a[href*="/privace/anexos/"]'); if (!a) continue;
+      const url = a.getAttribute('href'); const ext = (/\.([a-z0-9]+)$/i.exec(url) || [])[1]?.toLowerCase() || '';
+      anexos.push({ data: txt(tr.cells[0]), tipo: txt(a), chave: kSemAcento(txt(a)), url, caminho: new URL(url, 'https://siapi.cbmac.ac.gov.br').pathname,
+        ext, status: txt(tr.cells[2]), obs: txt(tr.cells[3]), bloco });
+    }
+  }
+  return { status: dados['Status do Processo'] || '', servico: dados['Serviço'] || '', dados, anexos, blocos: maxBloco || 1 };
+}
+// versão mais recente de cada tipo de documento (o retorno só traz o que foi reenviado)
+function tMaisRecentes(anexos) {
+  const por = {};
+  for (const a of anexos) if (!por[a.chave] || a.data > por[a.chave].data) por[a.chave] = a;
+  return por;
+}
+function tDocDe(chave) { return T_DOCS.find(d => chave.startsWith(d.chave)); }
+function tConferir(proc, cartao) {
+  const rec = tMaisRecentes(proc.anexos), av = [];
+  const lista = T_DOCS.map(d => ({ doc: d, anexo: Object.values(rec).find(a => a.chave.startsWith(d.chave)) || null }));
+  for (const a of Object.values(rec)) if (!tDocDe(a.chave)) lista.push({ doc: { nome: a.tipo.replace(/[\\/:*?"<>|]/g, '-'), obrig: false }, anexo: a });
+  for (const { doc, anexo } of lista) {
+    if (!anexo) { if (doc.obrig) av.push({ grave: true, texto: `Falta o documento "${doc.nome}".` }); continue; }
+    if (doc.prancha && !T_EXT_PRANCHA.includes(anexo.ext)) av.push({ grave: true, texto: `"${anexo.tipo}" veio em .${anexo.ext} (esperado DWF ou PDF).` });
+    if (!doc.prancha && doc.chave && anexo.ext !== 'pdf') av.push({ grave: true, texto: `"${anexo.tipo}" veio em .${anexo.ext}, e não em PDF.` });
+  }
+  const n = cartao?.analise_n || proc.blocos;
+  if (n > 1 || proc.blocos > 1) {
+    const pscip = proc.anexos.filter(a => a.chave.startsWith('pranchas do pscip'));
+    if (!pscip.some(a => a.bloco === proc.blocos)) av.push({ grave: true, texto: 'Retorno sem pranchas do PSCIP novas neste envio.' });
+  }
+  if (/substitui/i.test(proc.servico) || /sim/i.test(proc.dados['Substituição'] || '')) av.push({ grave: false, texto: 'Substituição: gerar a taxa.' });
+  if (!/aguardando triagem/i.test(proc.status)) av.push({ grave: false, texto: `Status no SIAPI: "${proc.status || '?'}" (não está em Aguardando Triagem).` });
+  return { lista, avisos: av };
+}
+
+// ---------- pasta no computador (File System Access API: Chrome/Edge) ----------
+const T_DB = 'pscip-triagem';
+function tIdb(modo, f) {
+  return new Promise((ok, erro) => {
+    const r = indexedDB.open(T_DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onerror = () => erro(r.error);
+    r.onsuccess = () => { const tx = r.result.transaction('kv', modo); const q = f(tx.objectStore('kv')); tx.oncomplete = () => ok(q?.result); tx.onerror = () => erro(tx.error); };
+  });
+}
+async function tPastaSalva() { if (T.pasta) return T.pasta; try { T.pasta = await tIdb('readonly', s => s.get('pasta')) || null; } catch (e) {} return T.pasta; }
+async function tEscolherPasta() {
+  if (!window.showDirectoryPicker) { aviso('Este navegador não grava em pastas. Use o Chrome ou o Edge.', 'erro', 8000); return null; }
+  try { T.pasta = await window.showDirectoryPicker({ id: 'pscip-triagem', mode: 'readwrite' }); } catch (e) { return null; }
+  await tIdb('readwrite', s => s.put(T.pasta, 'pasta')); tDesenharPasta(); return T.pasta;
+}
+// precisa ser chamada logo no clique (o navegador só pede permissão com gesto do usuário)
+async function tPermissao() {
+  const p = await tPastaSalva(); if (!p) return tEscolherPasta();
+  const opt = { mode: 'readwrite' };
+  if (p.queryPermission && (await p.queryPermission(opt)) === 'granted') return p;
+  if (p.requestPermission && (await p.requestPermission(opt)) === 'granted') return p;
+  return tEscolherPasta();
+}
+async function tGravar(dir, nome, dados) {
+  const f = await dir.getFileHandle(nome, { create: true }); const w = await f.createWritable(); await w.write(dados); await w.close();
+}
+const tNomeAnalise = n => `${n || 1}ª Análise`;
+
+// ---------- dados cadastrais no Drive (_Triagem/dados_siapi.csv) ----------
+const T_CSV_PASTA = '_Triagem', T_CSV = 'dados_siapi.csv';
+const tCsvCampo = v => /[",;\n]/.test(v = String(v ?? '')) ? '"' + v.replace(/"/g, '""') + '"' : v;
+function tCsvLer(txt) {
+  const linhas = []; let lin = [], campo = '', aspas = false;
+  for (let i = 0; i < txt.length; i++) {
+    const ch = txt[i];
+    if (aspas) { if (ch === '"' && txt[i + 1] === '"') { campo += '"'; i++; } else if (ch === '"') aspas = false; else campo += ch; }
+    else if (ch === '"') aspas = true; else if (ch === ';') { lin.push(campo); campo = ''; }
+    else if (ch === '\n') { lin.push(campo.replace(/\r$/, '')); linhas.push(lin); lin = []; campo = ''; } else campo += ch;
+  }
+  if (campo || lin.length) { lin.push(campo); linhas.push(lin); }
+  return linhas.filter(l => l.some(Boolean));
+}
+async function tCsvDrive(linha) {
+  if (typeof kModoDrive !== 'function' || !kModoDrive()) return false;
+  const raiz = cfg().pastaRaiz;
+  let p = await G.listar(`'${raiz}' in parents and name='${T_CSV_PASTA}' and mimeType='${PASTA}' and trashed=false`);
+  if (!p.length) p = [await (await G.api('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: T_CSV_PASTA, mimeType: PASTA, parents: [raiz] }) })).json()];
+  const ex = (await G.listar(`'${p[0].id}' in parents and name='${T_CSV}' and trashed=false`))[0];
+  const tab = ex ? tCsvLer((await G.texto(ex.id)).replace(/^﻿/, '')) : [];
+  const cab = tab[0] || ['protocolo', 'analise_n', 'lido_em'];
+  for (const k of Object.keys(linha)) if (!cab.includes(k)) cab.push(k);
+  const regs = tab.slice(1).map(l => Object.fromEntries(cab.map((k, i) => [k, l[i] ?? ''])))
+    .filter(r => !(r.protocolo === linha.protocolo && String(r.analise_n) === String(linha.analise_n)));
+  regs.push(linha);
+  const txt = '﻿' + [cab, ...regs.map(r => cab.map(k => r[k] ?? ''))].map(l => l.map(tCsvCampo).join(';')).join('\n') + '\n';
+  // texto simples (CSV) com ; – abre direto no Excel/LibreOffice
+  const meta = { name: T_CSV, mimeType: 'text/csv' };
+  const b = 'csv' + Math.random().toString(36).slice(2);
+  const corpo = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(ex ? {} : Object.assign(meta, { parents: [p[0].id] }))}\r\n--${b}\r\nContent-Type: text/csv; charset=UTF-8\r\n\r\n${txt}\r\n--${b}--`;
+  await G.api(ex ? `https://www.googleapis.com/upload/drive/v3/files/${ex.id}?uploadType=multipart&supportsAllDrives=true`
+                 : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true',
+    { method: ex ? 'PATCH' : 'POST', body: corpo, headers: { 'Content-Type': 'multipart/related; boundary=' + b } });
+  return true;
+}
+
+// ---------- tela de triagem ----------
+async function tAbrir(id) {
+  const c = kCartao(K.q, id); if (!c) return;
+  T.cartao = c; T.proc = null; T.conf = null; T.baixados = {};
+  const d = $('#dlg-triagem'); $('#tg-titulo').textContent = 'Triagem – ' + c.protocolo;
+  $('#tg-corpo').innerHTML = ''; $('#tg-corpo').append(h('p', { class: 'muted' }, 'Lendo o processo no SIAPI…'));
+  tDesenharPasta(); tBotoes();
+  if (!d.open) d.showModal();
+  try {
+    if (!kTemExtensao()) throw new Error('a extensão "PSCIP – Ponte SIAPI" não está instalada neste navegador.');
+    if (!/^0\.([2-9]|\d\d)|^[1-9]/.test(document.documentElement.dataset.pscipExt || '')) throw new Error('a extensão está desatualizada: instale a versão 0.2 (LEIA-ME).');
+    const caminho = new URL(c.siapi_url || ('/analise-projeto/processo/ver/' + c.protocolo), 'https://siapi.cbmac.ac.gov.br').pathname;
+    const r = await kExt('processo', 30000, { caminho });
+    if (!r.ok) throw new Error(r.motivo === 'sem_aba' || r.motivo === 'sem_login' ? 'abra o SIAPI (logado) numa aba deste navegador e clique em Triar de novo.' : (r.erro || r.motivo));
+    T.proc = tLerProcesso(new DOMParser().parseFromString(r.html, 'text/html'));
+    T.conf = tConferir(T.proc, c);
+    tDesenhar();
+  } catch (e) { $('#tg-corpo').innerHTML = ''; $('#tg-corpo').append(h('p', { class: 'erro' }, 'Não leu o processo: ' + e.message)); }
+  tBotoes();
+}
+function tDesenharPasta() {
+  const el = $('#tg-pasta'); if (!el) return;
+  tPastaSalva().then(p => { el.textContent = p ? 'Pasta: ' + p.name : 'Nenhuma pasta escolhida'; });
+}
+function tBotoes() {
+  const ok = !!T.proc;
+  $('#tg-baixar').disabled = !ok; $('#tg-devolver').disabled = !ok || !T.conf?.avisos.some(a => a.grave);
+  $('#tg-finalizar').disabled = !T.cartao;
+}
+function tDesenhar() {
+  const p = T.proc, c = T.cartao, corpo = $('#tg-corpo'); corpo.innerHTML = '';
+  const dd = p.dados;
+  const end = ['Logradouro', 'Número', 'Complemento', 'Bairro', 'Cidade', 'Estado', 'CEP'].map(k => dd['ENDEREÇO DO ESTABELECIMENTO / ' + k]).filter(v => v && v !== '-').join(', ');
+  corpo.append(
+    h('p', { class: 'small' }, h('b', {}, 'Status: '), p.status, ' · ', h('b', {}, 'Serviço: '), p.servico, ' · ', h('b', {}, 'Análise: '), String(c.analise_n || p.blocos) + 'ª'),
+    h('p', { class: 'small' }, h('b', {}, 'Endereço no SIAPI: '), end || '—'),
+    h('p', { class: 'small' }, h('b', {}, 'Solicitante: '), [dd['DADOS DO SOLICITANTE / Tipo de Solicitante'], dd['DADOS DO SOLICITANTE / Nome'], dd['DADOS DO SOLICITANTE / CREA'] ? 'CREA/CAU ' + dd['DADOS DO SOLICITANTE / CREA'] : ''].filter(Boolean).join(' · ') || '—'));
+  const tab = h('table', { class: 'tg-tab' }, h('tr', {}, ...['Documento', 'Enviado em', 'Formato', 'Arquivo', ''].map(x => h('th', {}, x))));
+  for (const { doc, anexo } of T.conf.lista) {
+    const b = anexo && T.baixados[anexo.url];
+    tab.append(h('tr', { class: !anexo && doc.obrig ? 'falta' : '' },
+      h('td', {}, anexo ? anexo.tipo : doc.nome + (doc.obrig ? ' (obrigatório)' : '')),
+      h('td', {}, anexo ? anexo.data.slice(8, 10) + '/' + anexo.data.slice(5, 7) + ' ' + anexo.data.slice(11, 16) + (anexo.bloco > 1 ? ` (envio ${anexo.bloco})` : '') : '—'),
+      h('td', {}, anexo ? anexo.ext.toUpperCase() : '—'),
+      h('td', {}, b ? (b.erro ? h('span', { class: 'erro' }, b.erro) : `${b.nome} · ${(b.tamanho / 1048576).toFixed(1)} MB`) : ''),
+      h('td', {}, anexo ? h('a', { href: anexo.url, target: '_blank' }, 'ver') : '')));
+  }
+  corpo.append(tab);
+  const av = T.conf.avisos;
+  corpo.append(h('div', { class: 'tg-avisos' }, h('b', {}, av.length ? 'Conferência automática' : 'Conferência automática: nada encontrado'),
+    h('ul', {}, ...av.map(a => h('li', { class: a.grave ? 'erro' : '' }, (a.grave ? '⚠ ' : 'ℹ ') + a.texto)))),
+    h('p', { class: 'muted small' }, 'Ainda não conferido pelo app: modelo do Anexo B, texto e assinatura da Declaração, endereço e RT do Anexo B × SIAPI, plantas legíveis. Isso é a etapa 3; por enquanto confira abrindo os arquivos.'));
+}
+async function tBaixar() {
+  const raiz = await tPermissao(); if (!raiz) return aviso('Escolha a pasta onde salvar os processos.', 'erro');
+  const c = T.cartao, p = T.proc; const n = c.analise_n || p.blocos;
+  T.conf = tConferir(p, c); T.baixados = {}; // conferência de novo (não repete avisos ao baixar 2 vezes)
+  const btn = $('#tg-baixar'); btn.disabled = true;
+  try {
+    const dirProt = await raiz.getDirectoryHandle(c.protocolo, { create: true });
+    const dir = await dirProt.getDirectoryHandle(tNomeAnalise(n), { create: true });
+    let i = 0; const itens = T.conf.lista.filter(x => x.anexo);
+    for (const { doc, anexo } of itens) {
+      btn.textContent = `Baixando ${++i}/${itens.length}…`;
+      const r = await kExt('anexo', 180000, { caminho: anexo.caminho });
+      if (!r.ok) { T.baixados[anexo.url] = { erro: 'não baixou (' + (r.erro || r.motivo || r.status) + ')' }; tDesenhar(); continue; }
+      const bytes = await (await fetch(r.dados)).blob();
+      const nome = doc.nome + '.' + anexo.ext;
+      await tGravar(dir, nome, bytes);
+      T.baixados[anexo.url] = { nome, tamanho: bytes.size };
+      if (bytes.size > T_MAX_MB * 1048576) T.conf.avisos.push({ grave: true, texto: `"${anexo.tipo}" tem ${(bytes.size / 1048576).toFixed(1)} MB (limite ${T_MAX_MB} MB).` });
+      if (bytes.size < 200) T.conf.avisos.push({ grave: true, texto: `"${anexo.tipo}" veio vazio ou corrompido.` });
+      tDesenhar();
+    }
+    const lido = agora();
+    const registro = { formato: 'triagem-pscip/1', protocolo: c.protocolo, analise_n: n, lido_em: lido, por: kQuem(), status_siapi: p.status, servico: p.servico,
+      dados_siapi: p.dados, anexos: p.anexos.map(({ data, tipo, url, ext, bloco }) => ({ data, tipo, url, ext, bloco })),
+      arquivos: Object.values(T.baixados), avisos: T.conf.avisos };
+    await tGravar(dir, 'triagem.json', JSON.stringify(registro, null, 2));
+    let drive = false;
+    try { drive = await tCsvDrive({ protocolo: c.protocolo, analise_n: n, lido_em: lido, ...p.dados }); } catch (e) { aviso('Dados do SIAPI não foram ao Drive: ' + e.message, 'erro', 8000); }
+    kAplicar(q => { const x = kCartao(q, c.id); if (x) { x.triagem = { baixado_em: lido, por: kQuem(), pasta: `${raiz.name}/${c.protocolo}/${tNomeAnalise(n)}`, avisos: T.conf.avisos.filter(a => a.grave).length }; kHist(x, 'Triagem: arquivos baixados para ' + x.triagem.pasta); } });
+    aviso(`Arquivos salvos em ${raiz.name}/${c.protocolo}/${tNomeAnalise(n)}` + (drive ? ' e dados do SIAPI no Drive.' : '.'), 'ok', 7000);
+  } catch (e) { aviso('Triagem: ' + e.message, 'erro', 10000); }
+  btn.textContent = 'Baixar para a pasta'; tBotoes();
+}
+function tTextoDevolver() {
+  const g = T.conf.avisos.filter(a => a.grave).map(a => '- ' + a.texto.replace(/^"([^"]+)"/, '$1'));
+  return `Processo ${T.cartao.protocolo} devolvido na triagem pelos seguintes motivos:\n${g.join('\n')}\n\nCorrija e reenvie os documentos pelo SIAPI.`;
+}
+async function tCopiarDevolver() {
+  const t = tTextoDevolver();
+  try { await navigator.clipboard.writeText(t); aviso('Texto copiado. No SIAPI, clique em Devolver e cole (Ctrl+V).', 'ok', 7000); }
+  catch (e) { prompt('Copie o texto (Ctrl+C):', t); }
+}
+// O app NUNCA aciona o Finalizar Triagem (decisão do Datop): só abre a página do processo no SIAPI,
+// e o analista clica no botão "Finalizar Triagem" lá. A fila percebe a mudança na próxima leitura do SIAPI.
+function tAbrirNoSiapi() {
+  const c = T.cartao; if (!c) return;
+  window.open(c.siapi_url || ('https://siapi.cbmac.ac.gov.br/analise-projeto/processo/ver/' + c.protocolo), '_blank');
+}
+document.addEventListener('DOMContentLoaded', () => {
+  $('#tg-pasta-trocar').onclick = tEscolherPasta;
+  $('#tg-baixar').onclick = tBaixar;
+  $('#tg-devolver').onclick = tCopiarDevolver;
+  $('#tg-finalizar').onclick = tAbrirNoSiapi;
+  $('#tg-fechar').onclick = () => $('#dlg-triagem').close();
 });
 
 </script>
