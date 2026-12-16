@@ -493,6 +493,29 @@ function baixar(nome, blob) {
   const a = h('a', { href: URL.createObjectURL(blob), download: nome });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
+// Relatório .docx: grava na pasta do processo (<destino>/<protocolo>/<Nª Análise>) se ela existir neste computador; senão, vai para Downloads.
+// Chamar logo no clique (o navegador só libera a pasta com um clique recente).
+async function pastaDoProcesso(protocolo, n) {
+  try {
+    if (typeof tPastaSalva !== 'function') return null;
+    const dest = await tPastaSalva('destino'); if (!dest) return null;
+    const opt = { mode: 'readwrite' };
+    if ((await dest.queryPermission(opt)) !== 'granted' && (await dest.requestPermission(opt)) !== 'granted') return null;
+    const prot = await dest.getDirectoryHandle(protocolo); // sem criar: só se a pasta já existir
+    let dir = prot, caminho = `${dest.name}/${protocolo}`;
+    try { dir = await prot.getDirectoryHandle(`${n || 1}ª Análise`); caminho += `/${n || 1}ª Análise`; } catch (e) {}
+    return { dir, caminho };
+  } catch (e) { return null; }
+}
+async function salvarRelatorio(nome, blob, pasta) {
+  if (pasta) {
+    try {
+      const f = await pasta.dir.getFileHandle(nome, { create: true }); const w = await f.createWritable(); await w.write(blob); await w.close();
+      return 'salvo em ' + pasta.caminho;
+    } catch (e) { /* cai no download */ }
+  }
+  baixar(nome, blob); return 'baixado';
+}
 const jsonBlob = o => new Blob([JSON.stringify(o, null, 2)], { type: 'application/json' });
 
 // ---------- Google: login e Drive ----------
@@ -809,6 +832,7 @@ async function reabrir(x) {
 
 // baixa de novo o relatório de uma análise finalizada, sem mudar nada no Drive
 async function baixarRelatorioFinalizado(x) {
+  const pasta = await pastaDoProcesso(x.protocolo, x.n);
   try {
     aviso('Gerando relatório de ' + x.protocolo + '…', 'info', 3000);
     const p2 = JSON.parse(await G.texto(x.p2.id));
@@ -818,7 +842,9 @@ async function baixarRelatorioFinalizado(x) {
     const modelo = (await obterModelo()) || modeloReserva();
     const { blob } = await Logica.gerarDocx(modelo.buf, { relatorio: p2.relatorio, protocolo: p2.protocolo, data: p2.data_relatorio || hoje(), edificacao: est.processo?.edificacao || '', interessado: est.processo?.interessado || '', analise_n: p2.analise_n || '', analista: a },
       (p2.relatorio_pendencias || []).map(f => f.texto), p2.observacoes_relatorio || [], window);
-    baixar(`Relatorio_${p2.relatorio}_${p2.protocolo}.docx`, new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    const nome = `Relatorio_${p2.relatorio}_${p2.protocolo}.docx`;
+    const onde = await salvarRelatorio(nome, new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), pasta);
+    aviso(`Relatório "${nome}" ${onde}.`, 'ok', 10000);
   } catch (e) { aviso('Não gerou: ' + e.message, 'erro', 12000); }
 }
 
@@ -1164,6 +1190,7 @@ function arquivo2(fin, modeloNome) {
 
 async function finalizar() {
   const btn = $('#prev-ok'); btn.disabled = true;
+  const pasta = await pastaDoProcesso(S.protocolo, S.analise_n);
   try {
     S.relatorio = $('#prev-rel').value.trim() || S.relatorio;
     const fin = pendenciasFinais();
@@ -1175,7 +1202,7 @@ async function finalizar() {
     const { blob, achou } = await Logica.gerarDocx(modelo.buf, { relatorio: S.relatorio, protocolo: S.protocolo, data: hoje(), edificacao: S.processo?.edificacao || '', interessado: S.processo?.interessado || '', analise_n: S.analise_n || '', analista: a },
       fin.map(f => f.texto), obsRel, window);
     const nomeDocx = `Relatorio_${S.relatorio}_${S.protocolo}.docx`;
-    baixar(nomeDocx, new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    const onde = await salvarRelatorio(nomeDocx, new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), pasta);
     S.finalizacoes = (S.finalizacoes || []).concat({ em: agora(), analista: a.id, pendencias: fin.length });
     const a2 = arquivo2(fin, modelo.nome);
     if (G.modoTeste || !S.subpasta_id) {
@@ -1185,7 +1212,7 @@ async function finalizar() {
       clearTimeout(salvarTimer); sujo = false;
       await G.gravarDoApp(ARQ.p2, S.subpasta_id, a2, { analista: a.id, estado: 'finalizada' });
       await G.gravarDoApp(ARQ.status, S.subpasta_id, { formato: 'status-revisao-pscip/1', estado: 'finalizada', protocolo: S.protocolo, analise_n: S.analise_n, analista: nomeAnalista(a), finalizada_em: agora() }, { analista: a.id, estado: 'finalizada' });
-      aviso(`Finalizada. Relatório "${nomeDocx}" baixado; arquivo 2 e estado gravados no Drive.`, 'ok', 12000);
+      aviso(`Finalizada. Relatório "${nomeDocx}" ${onde}; arquivo 2 e estado gravados no Drive.`, 'ok', 12000);
     }
     if (!achou.includes('PROTOCOLO')) aviso('Aviso: o modelo não tem o marcador {{PROTOCOLO}}.', 'erro', 10000);
     localStorage.removeItem(chaveLocal(S.protocolo, S.subpasta_id)); esquecerAberta();
@@ -2198,7 +2225,18 @@ function tLerProcesso(doc) {
         ext, status: txt(tr.cells[2]), obs: txt(tr.cells[3]), bloco });
     }
   }
-  return { status: dados['Status do Processo'] || '', servico: dados['Serviço'] || '', dados, anexos, blocos: maxBloco || 1 };
+  // caixa "RELATÓRIO": relatórios que o analista anexou (DATA | DESCRIÇÃO "Nº Relatório de análise" | link "Ver")
+  const relatorios = [];
+  for (const box of doc.querySelectorAll('.box')) {
+    if (!/^relat[óo]rio$/i.test(txt(box.querySelector(':scope > .box-header .box-title')))) continue;
+    for (const tr of box.querySelectorAll('tbody tr')) {
+      const a = tr.querySelector('a[href*="/privace/anexos/"]'); if (!a || tr.cells.length < 3) continue;
+      const url = a.getAttribute('href'); const ext = (/\.([a-z0-9]+)$/i.exec(url) || [])[1]?.toLowerCase() || '';
+      const tipo = txt(tr.cells[1]);
+      relatorios.push({ data: txt(tr.cells[0]), tipo, chave: kSemAcento(tipo), url, caminho: new URL(url, 'https://siapi.cbmac.ac.gov.br').pathname, ext });
+    }
+  }
+  return { status: dados['Status do Processo'] || '', servico: dados['Serviço'] || '', dados, anexos, relatorios, blocos: maxBloco || 1 };
 }
 // versão mais recente de cada tipo de documento (o retorno só traz o que foi reenviado)
 function tMaisRecentes(anexos) {
@@ -2207,23 +2245,35 @@ function tMaisRecentes(anexos) {
   return por;
 }
 function tDocDe(chave) { return T_DOCS.find(d => chave.startsWith(d.chave)); }
+// "1º Relatório de análise", "2º Relatório de análise"... (relatórios que o analista anexou). Não entram na lista da triagem.
+const T_RE_REL = /^(\d+)\s*[ºo°ª]?\s*relatorio de analise/;
+const T_REL_ANTERIOR = 'relatorio_pendencias_analise_anterior';
+// relatório da análise anterior: o "(N−1)º Relatório de análise"; se não houver esse número, o de maior número abaixo de N
+function tRelAnterior(anexos, n) {
+  const rels = anexos.map(a => ({ a, num: +((T_RE_REL.exec(a.chave) || [])[1] || 0) })).filter(x => x.num && x.num < n);
+  if (!rels.length) return null;
+  rels.sort((x, y) => (y.num - x.num) || y.a.data.localeCompare(x.a.data));
+  return rels[0].a;
+}
 function tConferir(proc, cartao) {
   const rec = tMaisRecentes(proc.anexos), av = [];
   const lista = T_DOCS.map(d => ({ doc: d, anexo: Object.values(rec).find(a => a.chave.startsWith(d.chave)) || null }));
-  for (const a of Object.values(rec)) if (!tDocDe(a.chave)) lista.push({ doc: { nome: a.tipo.replace(/[\\/:*?"<>|]/g, '-'), obrig: false }, anexo: a });
+  for (const a of Object.values(rec)) if (!tDocDe(a.chave) && !T_RE_REL.test(a.chave)) lista.push({ doc: { nome: a.tipo.replace(/[\\/:*?"<>|]/g, '-'), obrig: false }, anexo: a });
   for (const { doc, anexo } of lista) {
     if (!anexo) { if (doc.obrig) av.push({ grave: true, texto: `Falta o documento "${doc.nome}".` }); continue; }
     if (doc.prancha && !T_EXT_PRANCHA.includes(anexo.ext)) av.push({ grave: true, texto: `"${anexo.tipo}" veio em .${anexo.ext} (esperado DWF ou PDF).` });
     if (!doc.prancha && doc.chave && anexo.ext !== 'pdf') av.push({ grave: true, texto: `"${anexo.tipo}" veio em .${anexo.ext}, e não em PDF.` });
   }
   const n = cartao?.analise_n || proc.blocos;
+  const relAnterior = n > 1 ? tRelAnterior((proc.relatorios || []).concat(proc.anexos), n) : null;
+  if (n > 1 && !relAnterior) av.push({ grave: false, texto: `Retorno sem o ${n - 1}º Relatório de análise no SIAPI: o Claude vai usar só o que estiver no Drive.` });
   if (n > 1 || proc.blocos > 1) {
     const pscip = proc.anexos.filter(a => a.chave.startsWith('pranchas do pscip'));
     if (!pscip.some(a => a.bloco === proc.blocos)) av.push({ grave: true, texto: 'Retorno sem pranchas do PSCIP novas neste envio.' });
   }
   if (/substitui/i.test(proc.servico) || /sim/i.test(proc.dados['Substituição'] || '')) av.push({ grave: false, texto: 'Substituição: gerar a taxa.' });
   if (!/aguardando triagem/i.test(proc.status)) av.push({ grave: false, texto: `Status no SIAPI: "${proc.status || '?'}" (não está em Aguardando Triagem).` });
-  return { lista, avisos: av };
+  return { lista, avisos: av, relAnterior };
 }
 
 // ---------- pasta no computador (File System Access API: Chrome/Edge) ----------
@@ -2362,13 +2412,14 @@ function tDesenhar() {
   corpo.append(h('div', { class: 'tg-avisos' }, h('b', {}, av.length ? 'Conferência automática' : 'Conferência automática: nada encontrado'),
     h('ul', {}, ...av.map(a => h('li', { class: a.grave ? 'erro' : '' }, (a.grave ? '⚠ ' : 'ℹ ') + a.texto)))),
     tRegrasEl() || h('p', { class: 'muted small' }, 'Depois de baixar, o app lê o Anexo B e a Declaração: modelo do Anexo B, endereço e RT × SIAPI, texto e assinatura da Declaração e se as pranchas têm planta.'),
+    T.relBaixado ? h('p', { class: 'muted small' }, `Para o Claude (retorno): ${T.relBaixado.tipo} salvo como ${T.relBaixado.nome}.`) : '',
     T.claude ? tClaudeEl() : '', T.movido ? h('p', { class: 'small ok' }, 'Arquivos em ' + T.movido + '.') : '');
 }
 // Triar: limpa Downloads\triagem → baixa tudo lá → confere → se passou, recorta para <destino>/<protocolo>/<Nª Análise>/
 async function tBaixar() {
   const tri = await tPermissao('triagem'); if (!tri) return aviso('Escolha a pasta Downloads (a subpasta "triagem" é criada sozinha).', 'erro', 8000);
   const c = T.cartao, p = T.proc; const n = c.analise_n || p.blocos;
-  T.conf = tConferir(p, c); T.baixados = {}; T.movido = null; T.claude = null; T.regras = null; T.dirAtual = null; clearInterval(T.espera); // conferência de novo (não repete avisos ao baixar 2 vezes)
+  T.conf = tConferir(p, c); T.baixados = {}; T.relBaixado = null; T.movido = null; T.claude = null; T.regras = null; T.dirAtual = null; clearInterval(T.espera); // conferência de novo (não repete avisos ao baixar 2 vezes)
   const btn = $('#tg-baixar'); btn.disabled = true;
   try {
     btn.textContent = 'Limpando a pasta triagem…'; await tLimpar(tri);
@@ -2384,6 +2435,16 @@ async function tBaixar() {
       if (bytes.size > T_MAX_MB * 1048576) T.conf.avisos.push({ grave: true, texto: `"${anexo.tipo}" tem ${(bytes.size / 1048576).toFixed(1)} MB (limite ${T_MAX_MB} MB).` });
       if (bytes.size < 200) T.conf.avisos.push({ grave: true, texto: `"${anexo.tipo}" veio vazio ou corrompido.` });
       tDesenhar();
+    }
+    // relatório da análise anterior: só para o Claude saber que é retorno (não entra na lista nem na conferência)
+    const rel = T.conf.relAnterior;
+    if (rel) {
+      btn.textContent = 'Baixando o relatório anterior…';
+      const r = await kExt('anexo', 180000, { caminho: rel.caminho });
+      if (r.ok) {
+        const bytes = await (await fetch(r.dados)).blob(); const nome = T_REL_ANTERIOR + '.' + (rel.ext || 'pdf');
+        await tGravar(tri, nome, bytes); T.relBaixado = { nome, tipo: rel.tipo, tamanho: bytes.size };
+      } else T.conf.avisos.push({ grave: false, texto: `"${rel.tipo}" (relatório anterior) não baixou do SIAPI: o Claude vai usar só o que estiver no Drive.` });
     }
     // todo DWF → PDF (o analista confere no navegador e a análise automática lê os PDFs). Fica junto na pasta e vai para o destino com os outros.
     for (const { doc, anexo } of itens) {
@@ -2401,7 +2462,7 @@ async function tBaixar() {
     const lido = agora();
     T.registro = { formato: 'triagem-pscip/1', protocolo: c.protocolo, analise_n: n, lido_em: lido, por: kQuem(), status_siapi: p.status, servico: p.servico,
       dados_siapi: p.dados, anexos: p.anexos.map(({ data, tipo, url, ext, bloco }) => ({ data, tipo, url, ext, bloco })),
-      arquivos: Object.values(T.baixados), avisos: T.conf.avisos };
+      arquivos: Object.values(T.baixados), relatorio_anterior: T.relBaixado || null, avisos: T.conf.avisos };
     await tGravar(tri, 'triagem.json', JSON.stringify(T.registro, null, 2));
     let drive = false;
     try { drive = await tCsvDrive({ protocolo: c.protocolo, analise_n: n, lido_em: lido, ...p.dados }); } catch (e) { aviso('Dados do SIAPI não foram ao Drive: ' + e.message, 'erro', 8000); }
