@@ -77,6 +77,8 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
 <main>
   <section id="t-config" class="cfg box" hidden>
     <h2>Configuração (fica salva neste navegador)</h2>
+    <label for="cfg-ponte">Endereço da ponte de login (Apps Script) – com ele, entra com a senha da equipe e fica conectado</label>
+    <input id="cfg-ponte" placeholder="https://script.google.com/macros/s/…/exec">
     <label for="cfg-client">ID do cliente OAuth do Google</label>
     <input id="cfg-client" placeholder="000000000000-xxxxxxxx.apps.googleusercontent.com">
     <p class="muted small">Endereço desta página (para cadastrar em "Origens JavaScript autorizadas"): <b id="cfg-origem"></b></p>
@@ -136,6 +138,12 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
   <button id="b-finalizar" class="prim">Finalizar e gerar relatório</button>
 </div>
 
+<dialog id="dlg-senha" style="max-width:420px">
+  <h2 style="margin-top:0">Senha da equipe</h2>
+  <p class="small">Digite uma vez neste computador. Depois o app entra sozinho, todo dia.</p>
+  <p><input id="senha-equipe" type="password" autocomplete="current-password" style="width:100%"></p>
+  <p><button id="senha-ok" class="prim">Entrar</button> <button id="senha-cancelar">Cancelar</button></p>
+</dialog>
 <dialog id="dlg-prev">
   <h2 style="margin-top:0">Conferir antes de finalizar</h2>
   <p id="prev-resumo"></p>
@@ -431,6 +439,7 @@ if (typeof module !== 'undefined') module.exports = Logica;
 // ---------- configuração (pode ser fixada aqui antes de hospedar; a tela de configuração sobrescreve) ----------
 const CONFIG_PADRAO = {
   clientId: '95204173882-57uqlogl2rvb2t5es7fuioe8a5b96jjm.apps.googleusercontent.com',                                 // ID do cliente OAuth (Google Cloud) – ver passo a passo
+  ponte: 'https://script.google.com/macros/s/AKfycbwJCrAtEWJSzv3GzAe0yMO5v1wnoQtrcqQbBD1BL-GUevtlrJhqKQF8roHG936XNGp15g/exec',                                      // endereço da ponte no Apps Script (login permanente com senha da equipe); vazio = login Google comum
   pastaRaiz: '1Tjkus7bqlmp-Z01Hrwh2o9wDmqxj0V3j', // "Análises PSCIP"
   modelos: 'modelo_relatorio.docx, modelo_provisorio.docx', // procurados no Drive, nesta ordem
 };
@@ -505,6 +514,7 @@ const G = {
   esquecer() { this.token = null; this.exp = 0; const s = JSON.parse(localStorage.getItem('rev.sessao') || '{}'); delete s.token; delete s.exp; localStorage.setItem('rev.sessao', JSON.stringify(s)); },
   // modo: 'silencioso' (renova sem perguntar), 'rapido' (mesma conta de antes, sem escolher), 'trocar' (escolher conta)
   entrar(modo) {
+    if (cfg().ponte) return this.entrarPonte(modo);
     if (!this.cliente) this.iniciar();
     const trocar = modo === 'trocar' || (!this.email && modo !== 'silencioso');
     return new Promise((ok, erro) => {
@@ -517,6 +527,22 @@ const G = {
       this.cliente.error_callback = e => erro(new Error(e.type === 'popup_failed_to_open' ? 'O navegador bloqueou a janela do Google. Clique em "Entrar com Google".' : 'Login Google: ' + (e.message || e.type)));
       this.cliente.requestAccessToken(Object.assign({ prompt: trocar ? 'select_account' : '' }, !trocar && this.email ? { login_hint: this.email } : {}));
     });
+  },
+  // Ponte (Apps Script da conta do sistema): a senha da equipe fica neste navegador e o acesso é renovado sem janela do Google.
+  async entrarPonte(modo) {
+    let senha = localStorage.getItem('rev.ponte.senha') || '';
+    if (!senha || modo === 'trocar') {
+      if (modo === 'silencioso') throw new Error('Falta a senha da equipe. Clique em "Entrar".');
+      senha = await pedirSenhaEquipe(); if (!senha) throw new Error('Entrada cancelada.');
+    }
+    let r;
+    try { r = await (await fetch(cfg().ponte, { method: 'POST', body: JSON.stringify({ senha }) })).json(); }
+    catch (e) { throw new Error('Não consegui falar com a ponte de login (confira a internet ou o endereço da ponte na ⚙ Configuração).'); }
+    if (r.erro === 'senha') { localStorage.removeItem('rev.ponte.senha'); throw new Error('Senha da equipe incorreta. Clique em "Entrar" e digite de novo.'); }
+    if (!r.token) throw new Error('Ponte de login: ' + (r.erro || 'resposta inesperada'));
+    localStorage.setItem('rev.ponte.senha', senha);
+    this.token = r.token; this.exp = Date.now() + ((r.expira_em || 3000) - 120) * 1000; this.email = r.email || this.email;
+    this.lembrar();
   },
   async api(url, op = {}, tentou) {
     if (!this.token || Date.now() > this.exp) { try { await this.entrar('silencioso'); marcarConectado(); } catch (e) { this.esquecer(); marcarDesconectado('A conexão com o Google expirou.'); throw e; } }
@@ -647,23 +673,34 @@ function montarCabecalho() {
 
 function telaConfig() {
   const c = cfg();
-  $('#cfg-client').value = c.clientId; $('#cfg-raiz').value = c.pastaRaiz; $('#cfg-modelos').value = c.modelos;
+  $('#cfg-ponte').value = c.ponte || ''; $('#cfg-client').value = c.clientId; $('#cfg-raiz').value = c.pastaRaiz; $('#cfg-modelos').value = c.modelos;
   $('#cfg-origem').textContent = location.origin;
   tela('config');
 }
 function salvarConfig() {
-  localStorage.setItem('rev.cfg', JSON.stringify({ clientId: $('#cfg-client').value.trim(), pastaRaiz: $('#cfg-raiz').value.trim(), modelos: $('#cfg-modelos').value.trim() }));
+  localStorage.setItem('rev.cfg', JSON.stringify({ ponte: $('#cfg-ponte').value.trim(), clientId: $('#cfg-client').value.trim(), pastaRaiz: $('#cfg-raiz').value.trim(), modelos: $('#cfg-modelos').value.trim() }));
   G.cliente = null; G.token = null;
   aviso('Configuração salva neste navegador.', 'ok'); telaLista();
 }
 
+function pedirSenhaEquipe() {
+  const d = $('#dlg-senha'), inp = $('#senha-equipe'); inp.value = '';
+  return new Promise(ok => {
+    const fim = v => { d.close(); ok(v); };
+    $('#senha-ok').onclick = () => fim(inp.value.trim());
+    $('#senha-cancelar').onclick = () => fim('');
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); fim(inp.value.trim()); } };
+    d.oncancel = () => ok('');
+    d.showModal(); inp.focus();
+  });
+}
 function marcarConectado() {
   $('#estado-login').textContent = 'Conectado ao Drive' + (G.email ? ' (' + G.email + ')' : '');
-  $('#b-entrar').textContent = 'Trocar conta'; $('#b-entrar').classList.remove('prim');
+  $('#b-entrar').textContent = cfg().ponte ? 'Trocar senha' : 'Trocar conta'; $('#b-entrar').classList.remove('prim');
 }
 function marcarDesconectado(msg) {
-  $('#estado-login').textContent = (msg ? msg + ' ' : '') + (G.email ? 'Clique em "Entrar com Google" (não precisa escolher a conta de novo).' : '');
-  $('#b-entrar').textContent = 'Entrar com Google'; $('#b-entrar').classList.add('prim');
+  $('#estado-login').textContent = (msg ? msg + ' ' : '') + (cfg().ponte ? 'Clique em "Entrar" e digite a senha da equipe.' : G.email ? 'Clique em "Entrar com Google" (não precisa escolher a conta de novo).' : '');
+  $('#b-entrar').textContent = cfg().ponte ? 'Entrar' : 'Entrar com Google'; $('#b-entrar').classList.add('prim');
 }
 async function aposConectar() {
   G.modoTeste = false; marcarConectado();
@@ -1172,10 +1209,16 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#obs-rel').oninput = e => { S.obs_relatorio = e.target.value; marcarSujo(); };
   $('#b-finalizar').onclick = previa; $('#prev-ok').onclick = finalizar; $('#prev-cancelar').onclick = () => $('#dlg-prev').close();
   $('#prev-rel').oninput = e => { S.relatorio = e.target.value.trim(); };
-  if (!cfg().clientId) $('#estado-login').textContent = 'Falta configurar o ID do cliente Google (⚙). Dá para testar com "Abrir arquivo do computador".';
+  if (cfg().ponte) $('#b-entrar').textContent = 'Entrar';
+  if (!cfg().clientId && !cfg().ponte) $('#estado-login').textContent = 'Falta configurar o ID do cliente Google (⚙). Dá para testar com "Abrir arquivo do computador".';
   tela('lista');
   restaurarAberta();
-  if (cfg().clientId) {
+  if (cfg().ponte) {
+    // Login permanente: com a senha guardada, entra sozinho (e renova sozinho a cada hora, sem janela do Google).
+    if (G.restaurar()) aposConectar().catch(e => aviso(e.message, 'erro', 10000));
+    else if (localStorage.getItem('rev.ponte.senha')) G.entrar('silencioso').then(aposConectar).catch(e => marcarDesconectado(e.message));
+    else marcarDesconectado('');
+  } else if (cfg().clientId) {
     if (G.restaurar()) aposConectar().catch(e => aviso(e.message, 'erro', 10000));
     else if (G.email) marcarDesconectado('A conexão com o Google expirou.');
   }
