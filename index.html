@@ -458,7 +458,7 @@ function modeloReserva() {
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   return { nome: 'modelo_relatorio.docx (oficial, embutido no app)', buf: u.buffer };
 }
-const ARQ = { p1: 'pendencias.json', rasc: 'rascunho_revisao.json', p2: 'revisao_analista.json', status: 'status.json' };
+const ARQ = { p1: 'pendencias.json', rasc: 'rascunho_revisao.json', p2: 'revisao_analista.json', status: 'status.json', auto: 'analise_auto.json' };
 const ESCOPO = 'https://www.googleapis.com/auth/drive';
 const PASTA = 'application/vnd.google-apps.folder';
 const RE_ANALISE = /^(\d+)\s*ª\s*An[áa]lise$/i;
@@ -743,7 +743,7 @@ async function carregarLista() {
       const u = ultima[p.id]; if (!u) return null;
       const f = porSub[u.id] || {};
       const fin = f[ARQ.status] ? f[ARQ.status].properties?.estado === 'finalizada' : !!f[ARQ.p2];
-      return { protocolo: p.name, n: u.n, subId: u.id, subNome: u.nome, arq1: f[ARQ.p1], rasc: f[ARQ.rasc], p2: f[ARQ.p2], status: f[ARQ.status], finalizada: fin,
+      return { protocolo: p.name, n: u.n, subId: u.id, subNome: u.nome, arq1: f[ARQ.p1], auto: f[ARQ.auto], rasc: f[ARQ.rasc], p2: f[ARQ.p2], status: f[ARQ.status], finalizada: fin,
         data: f[ARQ.p1]?.modifiedTime || '' };
     }).filter(Boolean).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
     desenharLista();
@@ -765,7 +765,7 @@ function linhaLista(x) {
       x.p2 ? h('button', { onclick: () => baixarRelatorioFinalizado(x) }, 'Baixar relatório') : null,
       x.p2 ? h('button', { class: 'prim', onclick: () => reabrir(x) }, 'Reabrir para editar') : null);
   }
-  const estado = !x.arq1 ? h('span', { class: 'chip' }, 'Sem pendencias.json')
+  const estado = !x.arq1 ? (x.auto ? h('span', { class: 'chip novo' }, x.auto.properties?.estado === 'erro' ? 'Análise automática com erro' : 'Análise automática em andamento') : h('span', { class: 'chip' }, 'Sem pendencias.json'))
     : x.rasc ? h('span', { class: 'chip warn' }, `${reaberta ? 'Reaberta' : 'Em revisão'}${quem ? ' – ' + quem.posto + ' ' + (quem.nome_guerra || quem.nome_completo) : ''} ${x.rasc.modifiedTime ? '(salvo ' + hora(x.rasc.modifiedTime) + ')' : ''}`)
     : h('span', { class: 'chip novo' }, 'Não iniciada');
   return h('div', { class: 'linha' },
@@ -1711,6 +1711,7 @@ function kCartaoEl(c, hj) {
         c.coluna === 'fora' ? h('div', { class: 'muted small' }, c.fora_manual ? 'Tirado da fila à mão' : 'No SIAPI: ' + (c.siapi_coluna || '?')) : null,
         c.prazo && c.coluna === 'analise' ? h('div', { class: 'k-prazo' + (venc ? ' venc' : '') }, 'Entregar até ' + kDataBR(c.prazo)) : null,
         c.coluna === 'triagem' && c.triagem?.baixado_em ? h('div', { class: 'muted small' }, 'Arquivos baixados ' + hora(c.triagem.baixado_em) + (c.triagem.avisos ? ` · ⚠ ${c.triagem.avisos} problema(s)` : '')) : null,
+        typeof aChip === 'function' ? aChip(c) : null,
         c.coluna === 'analise' && !a ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); kPegar(c.id); } }, 'Pegar') : null,
         c.coluna === 'triagem' && typeof tAbrir === 'function' ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); tAbrir(c.id); } }, 'Triar') : null]);
   el.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', c.id));
@@ -2427,6 +2428,7 @@ async function tMover(automatico) {
     const pasta = `${dest.name}/${c.protocolo}/${tNomeAnalise(n)}`; T.movido = pasta; T.dirAtual = dir;
     kAplicar(q => { const x = kCartao(q, c.id); if (x) { (x.triagem ||= {}).pasta = pasta; x.triagem.movido_em = agora(); kHist(x, `Triagem: ${qt} arquivos recortados para ${pasta}`); } });
     aviso(`Triagem ${automatico ? 'passou: ' : ''}${qt} arquivos recortados para ${pasta}. Agora finalize no SIAPI.`, 'ok', 10000);
+    if (typeof aAnalisar === 'function') aAnalisar(c, dir, n); // sobe ao Drive e dispara a análise do Claude (sem esperar)
   } catch (e) { aviso('Não moveu: ' + e.message, 'erro', 10000); }
   tBotoes(); tDesenhar();
 }
@@ -2621,6 +2623,116 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#tg-finalizar').onclick = tAbrirNoSiapi;
   $('#tg-fechar').onclick = () => $('#dlg-triagem').close();
 });
+
+</script>
+<script>
+// ===== Análise automática (etapa 4) =====
+// Quando a triagem recorta os arquivos para o destino, o app:
+//  1) cria no Drive Análises PSCIP/<protocolo>/<Nª Análise>/entrada/ e sobe ali os PDFs, os DWF e o triagem.json;
+//  2) grava analise_auto.json (estado) na subpasta "Nª Análise";
+//  3) pede à ponte (Apps Script) que dispare a tarefa do Claude Code na nuvem (API trigger). O token da tarefa fica só na ponte.
+// A tarefa grava pendencias.json na mesma subpasta e muda analise_auto.json para "pronta" (ou "erro").
+// O app confere essas subpastas a cada minuto e mostra o estado no cartão.
+
+const A_AUTO = 'analise_auto.json', A_ENTRADA = 'entrada';
+const A_ROTULO = { enviando: 'Análise: enviando arquivos', na_fila: 'Análise: disparando', disparada: 'Análise: rodando', rodando: 'Análise: rodando', pronta: 'Análise pronta', erro: 'Análise: erro' };
+
+async function aPasta(nome, pai) {
+  const q = `'${pai}' in parents and name='${nome.replace(/'/g, "\\'")}' and mimeType='${PASTA}' and trashed=false`;
+  const ex = await G.listar(q, 'id,name');
+  if (ex.length) return ex[0].id;
+  return (await (await G.api('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nome, parents: [pai], mimeType: PASTA }) })).json()).id;
+}
+// envio em duas etapas (resumable): serve para arquivos acima de 5 MB
+async function aSubir(nome, pai, blob, tipo) {
+  const ex = (await G.listar(`'${pai}' in parents and name='${nome.replace(/'/g, "\\'")}' and trashed=false`, 'id'))[0];
+  const meta = ex ? {} : { name: nome, parents: [pai] };
+  const ini = await G.api(`https://www.googleapis.com/upload/drive/v3/files${ex ? '/' + ex.id : ''}?uploadType=resumable&supportsAllDrives=true&fields=id`, {
+    method: ex ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': tipo }, body: JSON.stringify(meta) });
+  const loc = ini.headers.get('Location'); if (!loc) throw new Error('Drive não devolveu o endereço de envio');
+  const r = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': tipo }, body: blob });
+  if (!r.ok) throw new Error(`Drive: envio de ${nome} falhou (${r.status})`);
+  return (await r.json()).id;
+}
+async function aGravarEstado(sub, obj) {
+  const ex = (await G.listar(`'${sub}' in parents and name='${A_AUTO}' and trashed=false`, 'id'))[0];
+  const conteudo = JSON.stringify(obj, null, 2);
+  return ex ? G.atualizar(ex.id, conteudo, { estado: obj.estado }) : G.criar(A_AUTO, sub, conteudo, { estado: obj.estado });
+}
+function aMarcar(id, est, extra, hist) {
+  kAplicar(q => { const x = kCartao(q, id); if (x) { x.analise_auto = Object.assign({}, x.analise_auto, { estado: est, em: agora() }, extra || {}); if (hist) kHist(x, hist); } });
+}
+async function aPonte(corpo) {
+  const senha = localStorage.getItem('rev.ponte.senha') || '';
+  const r = await fetch(cfg().ponte, { method: 'POST', body: JSON.stringify(Object.assign({ senha, ponte_url: cfg().ponte }, corpo)) });
+  return r.json();
+}
+// sobe os arquivos de dir (pasta do processo no destino) e dispara a análise
+async function aAnalisar(c, dir, n) {
+  if (!kModoDrive()) { aviso('Análise automática não disparada: o app não está conectado ao Drive.', 'erro', 8000); return; }
+  if (!cfg().ponte) { aviso('Análise automática não disparada: falta o endereço da ponte (⚙).', 'erro', 8000); return; }
+  const nomeSub = tNomeAnalise(n);
+  try {
+    aMarcar(c.id, 'enviando');
+    const prot = await aPasta(c.protocolo, cfg().pastaRaiz), sub = await aPasta(nomeSub, prot), ent = await aPasta(A_ENTRADA, sub);
+    const estado = { formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: n, estado: 'enviando', pedido_em: agora(), por: kQuem(), arquivos: [] };
+    await aGravarEstado(sub, estado);
+    const nomes = []; for await (const [nome, x] of dir.entries()) if (x.kind === 'file' && /\.(pdf|dwf|dwfx|json)$/i.test(nome) && nome !== 'triagem_claude.json') nomes.push(nome);
+    let i = 0;
+    for (const nome of nomes) {
+      aviso(`Análise automática: enviando ${++i}/${nomes.length} (${nome})…`, 'info', 4000);
+      const f = await (await dir.getFileHandle(nome)).getFile();
+      await aSubir(nome, ent, f, /\.pdf$/i.test(nome) ? 'application/pdf' : /\.json$/i.test(nome) ? 'application/json' : 'application/octet-stream');
+      estado.arquivos.push(nome);
+    }
+    estado.estado = 'na_fila'; await aGravarEstado(sub, estado);
+    const r = await aPonte({ acao: 'analisar', protocolo: c.protocolo, analise_n: n, pasta_id: sub, entrada_id: ent });
+    if (!r.ok) throw new Error(r.erro === 'senha' ? 'senha da equipe recusada pela ponte' : (r.erro || 'a ponte não respondeu'));
+    estado.estado = 'disparada'; estado.sessao_url = r.sessao_url || ''; estado.disparada_em = agora(); await aGravarEstado(sub, estado);
+    aMarcar(c.id, 'disparada', { pasta_id: sub, entrada_id: ent, sessao_url: estado.sessao_url }, `Análise automática disparada (${nomes.length} arquivos no Drive)`);
+    aviso('Análise automática disparada. O cartão mostra "Análise pronta" quando o Claude terminar.', 'ok', 10000);
+  } catch (e) {
+    aMarcar(c.id, 'erro', { motivo: e.message }, 'Análise automática não disparada: ' + e.message);
+    aviso('Análise automática não disparada: ' + e.message, 'erro', 12000);
+  }
+}
+// dispara de novo, com os arquivos que já estão no Drive (botão no cartão)
+async function aDispararDeNovo(id) {
+  const c = kCartao(K.q, id); const a = c?.analise_auto; if (!a?.pasta_id) return aviso('Ainda não há arquivos no Drive para este processo: use a triagem.', 'erro');
+  if (!confirm(`Disparar a análise automática de ${c.protocolo} de novo?`)) return;
+  try {
+    const r = await aPonte({ acao: 'analisar', protocolo: c.protocolo, analise_n: c.analise_n || 1, pasta_id: a.pasta_id, entrada_id: a.entrada_id });
+    if (!r.ok) throw new Error(r.erro || 'a ponte não respondeu');
+    aMarcar(id, 'disparada', { sessao_url: r.sessao_url || '', motivo: '' }, 'Análise automática disparada de novo');
+    aviso('Análise disparada de novo.', 'ok');
+  } catch (e) { aviso('Não disparou: ' + e.message, 'erro', 10000); }
+}
+// confere as análises em andamento (a cada minuto, com a fila aberta)
+async function aConferir() {
+  if (!K.ativo || !kModoDrive() || !K.q || document.hidden) return;
+  const abertos = K.q.cartoes.filter(c => c.analise_auto?.pasta_id && ['disparada', 'rodando', 'na_fila'].includes(c.analise_auto.estado));
+  for (const c of abertos) {
+    try {
+      const fs = await G.listar(`'${c.analise_auto.pasta_id}' in parents and (name='${A_AUTO}' or name='${ARQ.p1}') and trashed=false`, 'id,name,properties,modifiedTime');
+      const p1 = fs.find(f => f.name === ARQ.p1), est = fs.find(f => f.name === A_AUTO);
+      let j = null; if (est) try { j = JSON.parse(await G.texto(est.id)); } catch (e) {}
+      if (j?.estado === 'erro') aMarcar(c.id, 'erro', { motivo: j.motivo || '' }, 'Análise automática com erro: ' + (j.motivo || '?'));
+      else if (p1 && (!j || j.estado === 'pronta')) aMarcar(c.id, 'pronta', { pendencias: j?.pendencias ?? null, observacoes: j?.observacoes ?? null }, 'Análise automática pronta' + (j?.pendencias != null ? ` (${j.pendencias} pendências)` : ''));
+      else if (j?.estado === 'rodando' && c.analise_auto.estado !== 'rodando') aMarcar(c.id, 'rodando');
+    } catch (e) { /* tenta no próximo minuto */ }
+  }
+}
+setInterval(aConferir, 60000);
+function aChip(c) {
+  const a = c.analise_auto; if (!a) return null;
+  const cls = a.estado === 'pronta' ? 'ok' : a.estado === 'erro' ? 'warn' : 'novo';
+  const txt = A_ROTULO[a.estado] || 'Análise: ' + a.estado;
+  return h('div', { class: 'small', onclick: e => e.stopPropagation() },
+    h('span', { class: 'chip ' + cls, title: a.motivo || (a.em ? 'desde ' + hora(a.em) : '') }, txt + (a.estado === 'pronta' && a.pendencias != null ? ` · ${a.pendencias} pend.` : '')),
+    a.sessao_url && a.estado !== 'pronta' ? [' ', h('a', { href: a.sessao_url, target: '_blank', class: 'small' }, 'acompanhar')] : null,
+    a.estado === 'erro' && a.pasta_id ? [' ', h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, 'disparar de novo')] : null);
+}
 
 </script>
 </body>
