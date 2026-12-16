@@ -57,7 +57,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
 .k-prazo{font-size:12px;color:var(--mu);margin-top:6px}.k-prazo.venc{color:#fff;background:var(--er);display:inline-block;border-radius:6px;padding:1px 6px}
 .k-pegar{margin-top:6px;font-size:12px;padding:2px 10px;border-color:#1f4e79;color:#1f4e79}
 .k-campo{display:block;margin:10px 0}.k-campo>span{display:block;font-weight:600;font-size:13px;margin-bottom:4px}.k-campo input:not([type=checkbox]),.k-campo select{width:100%}
-.tg-tab{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}.tg-tab th,.tg-tab td{border-bottom:1px solid var(--bd);padding:5px 6px;text-align:left}.tg-tab tr.falta td{color:#b42318}.tg-avisos{background:#fffcf5;border:1px solid #fedf89;border-radius:8px;padding:8px 12px;font-size:14px}.tg-avisos ul{margin:4px 0;padding-left:18px}.tg-botoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tg-tab{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}.tg-tab th,.tg-tab td{border-bottom:1px solid var(--bd);padding:5px 6px;text-align:left}.tg-tab tr.falta td{color:#b42318}.tg-avisos{background:#fffcf5;border:1px solid #fedf89;border-radius:8px;padding:8px 12px;font-size:14px}.tg-avisos ul{margin:4px 0;padding-left:18px}span.ok,p.ok{color:var(--ok)}.tg-botoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .k-linha{display:flex;gap:12px;flex-wrap:wrap}.k-linha .k-campo{flex:1;min-width:140px}.k-etqs{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
 .k-siapi{display:flex;gap:10px;align-items:center;font-size:14px;padding:6px 12px;border-radius:8px;margin-bottom:10px;background:#f2f4f7}.k-siapi.ok{background:var(--okbg);color:var(--ok)}.k-siapi.erro{background:var(--erbg);color:var(--er)}.k-siapi.erro button.prim{color:#fff}
 .k-fat{display:flex;gap:8px;align-items:center;margin-bottom:4px}
@@ -1844,18 +1844,8 @@ const DWF = (() => {
   }
 
   // ---------- paleta padrão (cores indexadas do AutoCAD) ----------
-  const ACI = (() => {
-    const p = [[0, 0, 0], [255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 255, 255], [0, 0, 255], [255, 0, 255], [255, 255, 255], [128, 128, 128], [192, 192, 192]];
-    const fat = [1, 0.65, 0.5, 0.3, 0.15], sat = [1, 0.5];
-    for (let i = 10; i < 250; i++) {
-      const h = Math.floor((i - 10) / 10) * 15, v = fat[Math.floor(((i - 10) % 10) / 2)], s = ((i - 10) % 2) ? 0.5 : 1;
-      const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
-      const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
-      p.push([r + m, g + m, b + m].map(z => Math.round(z * 255)));
-    }
-    for (const g of [51, 91, 132, 173, 214, 255]) p.push([g, g, g]);
-    return p;
-  })();
+  // paleta padrão do WHIP! (DWF 0.55+), a mesma que o Design Review usa quando o arquivo não traz ColorMap
+  const ACI = (() => { const v = [0,0,0,128,0,0,0,128,0,128,128,0,0,0,128,128,0,128,0,128,128,192,192,192,192,220,192,166,202,240,0,0,0,0,0,51,0,0,102,0,0,153,0,0,204,0,0,255,0,51,0,0,51,51,0,51,102,0,51,153,0,51,204,0,51,255,0,102,0,0,102,51,0,102,102,0,102,153,0,102,204,0,102,255,0,153,0,0,153,51,0,153,102,0,153,153,0,153,204,0,153,255,0,204,0,0,204,51,0,204,102,0,204,153,0,204,204,0,204,255,0,255,0,0,255,51,0,255,102,0,255,153,0,255,204,0,255,255,51,0,0,51,0,51,51,0,102,51,0,153,51,0,204,51,0,255,51,51,0,51,51,51,51,51,102,51,51,153,51,51,204,51,51,255,51,102,0,51,102,51,51,102,102,51,102,153,51,102,204,51,102,255,51,153,0,51,153,51,51,153,102,51,153,153,51,153,204,51,153,255,51,204,0,51,204,51,51,204,102,51,204,153,51,204,204,51,204,255,51,255,0,51,255,51,51,255,102,51,255,153,51,255,204,51,255,255,102,0,0,102,0,51,102,0,102,102,0,153,102,0,204,102,0,255,102,51,0,102,51,51,102,51,102,102,51,153,102,51,204,102,51,255,102,102,0,102,102,51,102,102,102,102,102,153,102,102,204,102,102,255,102,153,0,102,153,51,102,153,102,102,153,153,102,153,204,102,153,255,102,204,0,102,204,51,102,204,102,102,204,153,102,204,204,102,204,255,102,255,0,102,255,51,102,255,102,102,255,153,102,255,204,102,255,255,153,0,0,153,0,51,153,0,102,153,0,153,153,0,204,153,0,255,153,51,0,153,51,51,153,51,102,153,51,153,153,51,204,153,51,255,153,102,0,153,102,51,153,102,102,153,102,153,153,102,204,153,102,255,153,153,0,153,153,51,153,153,102,153,153,153,153,153,204,153,153,255,153,204,0,153,204,51,153,204,102,153,204,153,153,204,204,153,204,255,153,255,0,153,255,51,153,255,102,153,255,153,153,255,204,153,255,255,204,0,0,204,0,51,204,0,102,204,0,153,204,0,204,204,0,255,204,51,0,204,51,51,204,51,102,204,51,153,204,51,204,204,51,255,204,102,0,204,102,51,204,102,102,204,102,153,204,102,204,204,102,255,204,153,0,204,153,51,204,153,102,204,153,153,204,153,204,204,153,255,204,204,0,204,204,51,204,204,102,204,204,153,204,204,204,204,204,255,204,255,0,204,255,51,204,255,102,204,255,153,204,255,204,204,255,255,255,0,0,255,0,51,255,0,102,255,0,153,255,0,204,255,0,255,255,51,0,255,51,51,255,51,102,255,51,153,255,51,204,255,51,255,255,102,0,255,102,51,255,102,102,255,102,153,255,102,204,255,102,255,255,153,0,255,153,51,255,153,102,255,153,153,255,153,204,255,153,255,255,204,0,255,204,51,255,204,102,255,204,153,255,204,204,255,204,255,255,255,0,255,255,51,255,255,102,255,255,153,255,255,204,255,255,255,0,0,0,13,13,13,26,26,26,40,40,40,53,53,53,67,67,67,80,80,80,93,93,93,107,107,107,120,120,120,134,134,134,147,147,147,161,161,161,174,174,174,187,187,187,201,201,201,214,214,214,228,228,228,241,241,241,255,255,255,255,251,240,160,160,164,128,128,128,255,0,0,0,255,0,255,255,0,0,0,255,255,0,255,0,255,255,255,255,255]; const p = []; for (let i = 0; i < 768; i += 3) p.push([v[i], v[i + 1], v[i + 2]]); return p; })();
 
   // ---------- W2D ----------
   function lerW2D(u) {
@@ -2018,14 +2008,14 @@ const DWF = (() => {
     const cor = (c, f) => { const t = c.map(z => n2(z / 255)).join(' ') + (f ? ' rg' : ' RG'); return t; };
     for (const o of ops) {
       if (o.t === 'I') { if (o.nome) s += `q ${n2((o.b[0] - o.a[0]) * k)} 0 0 ${n2((o.b[1] - o.a[1]) * k)} ${X(o.a)} ${Y(o.a)} cm /${o.nome} Do Q\n`; continue; }
-      const c = o.cor[0] > 240 && o.cor[1] > 240 && o.cor[2] > 240 ? [0, 0, 0] : o.cor; // branco em papel branco → preto
+      const c = o.cor; // cores como no Design Review (sem trocar branco por preto)
       const sc = cor(c, false) + ' ' + cor(c, true);
       if (sc !== corAtual) { s += sc + '\n'; corAtual = sc; }
       const e = Math.max(0.15, o.esp * k);
       if (o.t !== 'X' && e !== espAtual) { s += n2(e) + ' w\n'; espAtual = e; }
       if (o.t === 'L' || o.t === 'G') { s += o.p.map((p, j) => `${X(p)} ${Y(p)} ${j ? 'l' : 'm'}`).join(' ') + (o.t === 'G' ? ' h f\n' : ' S\n'); }
       else if (o.t === 'K') { s += o.cs.map(p => p.map((q, j) => `${X(q)} ${Y(q)} ${j ? 'l' : 'm'}`).join(' ') + ' h').join(' ') + ' f*\n'; }
-      else if (o.t === 'T') { for (let j = 0; j + 2 < o.p.length; j++) { const [a, b, d] = [o.p[j], o.p[j + 1], o.p[j + 2]]; s += `${X(a)} ${Y(a)} m ${X(b)} ${Y(b)} l ${X(d)} ${Y(d)} l h f\n`; } }
+      else if (o.t === 'T') { let t = ''; for (let j = 0; j + 2 < o.p.length; j++) { const [a, b, d] = [o.p[j], o.p[j + 1], o.p[j + 2]]; t += `${X(a)} ${Y(a)} m ${X(b)} ${Y(b)} l ${X(d)} ${Y(d)} l h `; } if (t) s += t + 'f\n'; } // faixa inteira num só preenchimento: sem emendas
       else if (o.t === 'C' || o.t === 'E') {
         const ra = (o.t === 'C' ? o.r : o.ra) * k, rb = (o.t === 'C' ? o.r : o.rb) * k, rot = o.t === 'E' ? o.rot / 65536 * 2 * Math.PI : 0;
         const cx = o.c[0] * k + ox, cy = o.c[1] * k + oy;
@@ -2280,7 +2270,7 @@ async function tCsvDrive(linha) {
 // ---------- tela de triagem ----------
 async function tAbrir(id) {
   const c = kCartao(K.q, id); if (!c) return;
-  clearInterval(T.espera); T.cartao = c; T.proc = null; T.conf = null; T.baixados = {}; T.registro = null; T.movido = null; T.claude = null;
+  clearInterval(T.espera); T.cartao = c; T.regras = null; T.dirAtual = null; T.proc = null; T.conf = null; T.baixados = {}; T.registro = null; T.movido = null; T.claude = null;
   const d = $('#dlg-triagem'); $('#tg-titulo').textContent = 'Triagem – ' + c.protocolo;
   $('#tg-corpo').innerHTML = ''; $('#tg-corpo').append(h('p', { class: 'muted' }, 'Lendo o processo no SIAPI…'));
   tDesenharPasta(); tBotoes();
@@ -2319,20 +2309,22 @@ function tDesenhar() {
       h('td', {}, anexo ? anexo.tipo : doc.nome + (doc.obrig ? ' (obrigatório)' : '')),
       h('td', {}, anexo ? anexo.data.slice(8, 10) + '/' + anexo.data.slice(5, 7) + ' ' + anexo.data.slice(11, 16) + (anexo.bloco > 1 ? ` (envio ${anexo.bloco})` : '') : '—'),
       h('td', {}, anexo ? anexo.ext.toUpperCase() : '—'),
-      h('td', {}, b ? (b.erro ? h('span', { class: 'erro' }, b.erro) : `${b.nome} · ${(b.tamanho / 1048576).toFixed(1)} MB` + (anexo && T.baixados[anexo.url + '#pdf'] ? ` + ${T.baixados[anexo.url + '#pdf'].nome} (${T.baixados[anexo.url + '#pdf'].paginas} pág.)` : '')) : ''),
+      h('td', {}, b ? (b.erro ? h('span', { class: 'erro' }, b.erro) : h('span', {}, tLinkArq(b.nome), ` · ${(b.tamanho / 1048576).toFixed(1)} MB`,
+        ...(anexo && T.baixados[anexo.url + '#pdf'] ? [' + ', tLinkArq(T.baixados[anexo.url + '#pdf'].nome), ` (${T.baixados[anexo.url + '#pdf'].paginas} pág.)`] : []))) : ''),
       h('td', {}, anexo ? h('a', { href: anexo.url, target: '_blank' }, 'ver') : '')));
   }
   corpo.append(tab);
   const av = T.conf.avisos;
   corpo.append(h('div', { class: 'tg-avisos' }, h('b', {}, av.length ? 'Conferência automática' : 'Conferência automática: nada encontrado'),
     h('ul', {}, ...av.map(a => h('li', { class: a.grave ? 'erro' : '' }, (a.grave ? '⚠ ' : 'ℹ ') + a.texto)))),
-    tClaudeEl() || h('p', { class: 'muted small' }, 'Depois de baixar, o Claude confere o modelo do Anexo B, o texto e a assinatura da Declaração, o endereço e o RT do Anexo B × SIAPI e se as plantas são analisáveis.'));
+    tRegrasEl() || h('p', { class: 'muted small' }, 'Depois de baixar, o app lê o Anexo B e a Declaração: modelo do Anexo B, endereço e RT × SIAPI, texto e assinatura da Declaração e se as pranchas têm planta.'),
+    T.claude ? tClaudeEl() : '', T.movido ? h('p', { class: 'small ok' }, 'Arquivos em ' + T.movido + '.') : '');
 }
 // Triar: limpa Downloads\triagem → baixa tudo lá → confere → se passou, recorta para <destino>/<protocolo>/<Nª Análise>/
 async function tBaixar() {
   const tri = await tPermissao('triagem'); if (!tri) return aviso('Escolha a pasta Downloads (a subpasta "triagem" é criada sozinha).', 'erro', 8000);
   const c = T.cartao, p = T.proc; const n = c.analise_n || p.blocos;
-  T.conf = tConferir(p, c); T.baixados = {}; T.movido = null; T.claude = null; clearInterval(T.espera); // conferência de novo (não repete avisos ao baixar 2 vezes)
+  T.conf = tConferir(p, c); T.baixados = {}; T.movido = null; T.claude = null; T.regras = null; T.dirAtual = null; clearInterval(T.espera); // conferência de novo (não repete avisos ao baixar 2 vezes)
   const btn = $('#tg-baixar'); btn.disabled = true;
   try {
     btn.textContent = 'Limpando a pasta triagem…'; await tLimpar(tri);
@@ -2349,9 +2341,9 @@ async function tBaixar() {
       if (bytes.size < 200) T.conf.avisos.push({ grave: true, texto: `"${anexo.tipo}" veio vazio ou corrompido.` });
       tDesenhar();
     }
-    // pranchas em DWF → PDF (a análise automática lê os PDFs). Fica junto na pasta e vai para o destino com os outros.
+    // todo DWF → PDF (o analista confere no navegador e a análise automática lê os PDFs). Fica junto na pasta e vai para o destino com os outros.
     for (const { doc, anexo } of itens) {
-      if (!doc.prancha || !/^dwf$/.test(anexo.ext) || !T.baixados[anexo.url]?.nome) continue;
+      if (anexo.ext !== 'dwf' || !T.baixados[anexo.url]?.nome) continue;
       btn.textContent = `Gerando ${doc.nome}.pdf…`;
       try {
         const arq = await (await tri.getFileHandle(T.baixados[anexo.url].nome)).getFile();
@@ -2371,9 +2363,13 @@ async function tBaixar() {
     try { drive = await tCsvDrive({ protocolo: c.protocolo, analise_n: n, lido_em: lido, ...p.dados }); } catch (e) { aviso('Dados do SIAPI não foram ao Drive: ' + e.message, 'erro', 8000); }
     const graves = T.conf.avisos.filter(a => a.grave).length;
     kAplicar(q => { const x = kCartao(q, c.id); if (x) { x.triagem = { baixado_em: lido, por: kQuem(), avisos: graves }; kHist(x, `Triagem: arquivos baixados em triagem (${graves ? graves + ' problema(s)' : 'passou'})`); } });
-    if (graves) aviso(`A conferência automática achou ${graves} problema(s). Os arquivos ficaram em ${tri.name}.` + (drive ? ' Dados do SIAPI foram ao Drive.' : ''), 'erro', 10000);
-    else aviso('Conferência automática OK. Agora peça ao Claude: "faça a triagem". O app espera o resultado dele.', 'ok', 10000);
-    tEsperarClaude();
+    btn.textContent = 'Lendo Anexo B e Declaração…'; tDesenhar();
+    T.regras = await tRegras(tri, p);
+    T.registro.leitura = T.regras; await tGravar(tri, 'triagem.json', JSON.stringify(T.registro, null, 2));
+    kAplicar(q => { const x = kCartao(q, c.id); if (x) { (x.triagem ||= {}).leitura = T.regras.resultado; kHist(x, 'Triagem, leitura dos documentos: ' + T.regras.resultado); } });
+    if (!graves && T.regras.resultado === 'passou') await tMover(true);
+    else aviso(graves || T.regras.resultado === 'devolver' ? `A triagem achou problema. Os arquivos ficaram em ${tri.name}: confira (clique no PDF) e copie o texto para Devolver, ou mova para o destino.`
+      : `Falta conferir à mão os itens com "?". Abra os PDFs pela janela e, se estiver tudo certo, clique em "Mover para o destino".`, 'erro', 12000);
   } catch (e) { aviso('Triagem: ' + e.message, 'erro', 10000); }
   btn.textContent = 'Baixar e conferir'; tBotoes(); tDesenhar();
 }
@@ -2385,13 +2381,151 @@ async function tMover(automatico) {
   try {
     const dir = await (await dest.getDirectoryHandle(c.protocolo, { create: true })).getDirectoryHandle(tNomeAnalise(n), { create: true });
     const qt = await tMoverTudo(tri, dir);
-    const pasta = `${dest.name}/${c.protocolo}/${tNomeAnalise(n)}`; T.movido = pasta;
+    const pasta = `${dest.name}/${c.protocolo}/${tNomeAnalise(n)}`; T.movido = pasta; T.dirAtual = dir;
     kAplicar(q => { const x = kCartao(q, c.id); if (x) { (x.triagem ||= {}).pasta = pasta; x.triagem.movido_em = agora(); kHist(x, `Triagem: ${qt} arquivos recortados para ${pasta}`); } });
     aviso(`Triagem ${automatico ? 'passou: ' : ''}${qt} arquivos recortados para ${pasta}. Agora finalize no SIAPI.`, 'ok', 10000);
   } catch (e) { aviso('Não moveu: ' + e.message, 'erro', 10000); }
   tBotoes(); tDesenhar();
 }
-// ---------- resultado do Claude (skill triagem-pscip no Claude desktop) ----------
+// ---------- leitura dos documentos por regras (opção 3: sem o Claude) ----------
+// Lê os PDFs baixados com o pdf.js (lib/pdfjs, junto do site) e confere:
+//  Anexo B: modelo da NT-01/2025; endereço da obra e RT (nome, CREA/CAU) × SIAPI.
+//  Declaração: texto igual ao modelo e assinatura digital (campo /Sig assinado). Sem assinatura digital → conferir firma em cartório.
+//  Pranchas: há a palavra "planta" no PDF (a legibilidade o analista vê abrindo o PDF pela janela).
+// Cada item: ok true (passou) | false (motivo de devolução) | null (conferir à mão).
+let T_PDFJS = null;
+async function tPdfjs() {
+  if (!T_PDFJS) {
+    const base = new URL('lib/pdfjs/', location.href).href;
+    T_PDFJS = await import(base + 'pdf.min.mjs');
+    T_PDFJS.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
+  }
+  return T_PDFJS;
+}
+async function tTextoPdf(buf, maxPag = 12) {
+  const pdfjs = await tPdfjs();
+  const d = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
+  let s = '';
+  for (let i = 1; i <= Math.min(d.numPages, maxPag); i++) {
+    const tc = await (await d.getPage(i)).getTextContent();
+    s += tc.items.map(t => (t.str || '') + (t.hasEOL ? '\n' : '')).join('') + '\n';
+  }
+  await d.destroy();
+  return s;
+}
+const tNorm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const tColado = s => tNorm(s).replace(/ /g, '');
+const T_VAZIAS = new Set('rua r avenida av travessa tv tr estrada est rodovia rod ramal alameda al via beco quadra qd lote lt de da do das dos e n no nº numero s sn'.split(' '));
+// todas as palavras de a aparecem em b (aceita abreviação: "gov" × "governador")
+function tPalavrasEm(a, b) {
+  const pa = tNorm(a).split(' ').filter(w => w && !T_VAZIAS.has(w)), pb = tNorm(b).split(' ').filter(Boolean);
+  if (!pa.length) return null;
+  const falta = pa.filter(w => !pb.some(x => x === w || (x.length >= 2 && w.length >= 2 && (x.startsWith(w) || w.startsWith(x)))));
+  return { total: pa.length, falta };
+}
+const tDigitos = s => (s || '').replace(/\D/g, '').replace(/^0+/, '');
+function tCampo(txt, re) { const m = re.exec(txt); return m ? m[1].replace(/[ \t\u00a0]+/g, ' ').trim() : ''; }
+
+function tRegrasAnexoB(txt, dados) {
+  const itens = [], doc = 'Anexo B', c = tColado(txt);
+  if (c.length < 100) return [{ documento: doc, verificacao: 'leitura', ok: null, detalhe: 'sem texto (digitalizado?): conferir modelo, endereço e RT à mão' }];
+  const novo = c.includes('normatecnica012025') && c.includes('arearegularizada') && c.includes('ademolir') && c.includes('aregularizar');
+  itens.push({ documento: doc, verificacao: 'modelo da NT-01/2025', ok: novo, detalhe: novo ? '' : 'não tem "NORMA TÉCNICA 01/2025" e os campos Área regularizada / A demolir / A regularizar',
+    motivo_devolucao: 'Anexo B fora do modelo vigente (NT-01/2025). Utilize o modelo atual do Anexo B.' });
+  // 1) Obra
+  const obra = tCampo(txt, /1\)\s*Obra([\s\S]*?)2\)\s*Propriet/i) || '';
+  const end = tCampo(obra, /Endere[çc]o\s*:\s*([^\n]*?)\s*(?:Bairro\s*:|\n|$)/i), bai = tCampo(obra, /Bairro\s*:\s*([^\n]*?)\s*(?:Munic[ií]pio\s*:|\n|$)/i), mun = tCampo(obra, /Munic[ií]pio\s*:\s*([^\n]*)/i);
+  const g = k => { const v = dados['ENDEREÇO DO ESTABELECIMENTO / ' + k] || ''; return v === '-' ? '' : v; };
+  const sLog = g('Logradouro'), sNum = g('Número'), sBai = g('Bairro'), sCid = g('Cidade');
+  const siapi = [sLog, sNum, sBai, sCid].filter(Boolean).join(', '), anexo = [end, bai, mun].filter(Boolean).join(', ');
+  if (!end) itens.push({ documento: doc, verificacao: 'endereço × SIAPI', ok: null, detalhe: 'não achei o endereço no item "1) Obra"; SIAPI: ' + siapi });
+  else if (!siapi) itens.push({ documento: doc, verificacao: 'endereço × SIAPI', ok: null, detalhe: 'SIAPI sem endereço; Anexo B: ' + anexo });
+  else {
+    const dif = [];
+    const l = tPalavrasEm(sLog, end); if (l && l.falta.length) dif.push('logradouro');
+    const nd = tDigitos(sNum); if (nd && !tNorm(end).split(' ').some(w => w.replace(/^0+/, '') === nd)) dif.push('número');
+    const b = tPalavrasEm(sBai, bai || end); if (b && b.falta.length) dif.push('bairro');
+    if (sCid && !(mun ? tColado(mun).includes(tColado(sCid)) || tColado(sCid).includes(tColado(mun)) : tColado(anexo).includes(tColado(sCid)))) dif.push('município');
+    itens.push({ documento: doc, verificacao: 'endereço × SIAPI', ok: !dif.length, detalhe: (dif.length ? 'diferente: ' + dif.join(', ') + '. ' : '') + `Anexo B: ${anexo} | SIAPI: ${siapi}`,
+      motivo_devolucao: `Endereço da obra no Anexo B (${anexo}) diferente do cadastrado no SIAPI (${siapi}).` });
+  }
+  // 3) Autor do Projeto = RT (solicitante)
+  const aut = tCampo(txt, /3\)\s*Autor do Projeto([\s\S]*?)4\)/i) || '';
+  const nome = tCampo(aut, /Nome\s*:\s*([^\n]*?)\s*(?:CREA|CAU|\n|$)/i), crea = tCampo(aut, /CREA\s*\/?\s*(?:CAU)?\s*:\s*([^\n]*?)\s*(?:Contato|\n|$)/i);
+  const sNome = dados['DADOS DO SOLICITANTE / Nome'] || '', sCrea = dados['DADOS DO SOLICITANTE / CREA'] || dados['DADOS DO SOLICITANTE / CAU'] || '';
+  if (!nome) itens.push({ documento: doc, verificacao: 'RT × SIAPI', ok: null, detalhe: 'não achei o nome no item "3) Autor do Projeto"; SIAPI: ' + sNome });
+  else if (!sNome) itens.push({ documento: doc, verificacao: 'RT × SIAPI', ok: null, detalhe: 'SIAPI sem nome do solicitante; Anexo B: ' + nome });
+  else {
+    const a1 = tPalavrasEm(sNome, nome), a2 = tPalavrasEm(nome, sNome);
+    const nomeOk = (a1 && !a1.falta.length) || (a2 && !a2.falta.length);
+    const nomeParcial = a1 && a1.total - a1.falta.length >= 2;
+    const d1 = tDigitos(crea), d2 = tDigitos(sCrea);
+    const creaOk = !d2 ? null : !d1 ? false : (d1.length >= 5 && d2.length >= 5 && (d1.includes(d2) || d2.includes(d1) || d1.slice(0, -1) === d2.slice(0, -1)));
+    const ok = nomeOk && creaOk !== false ? true : (!nomeOk && nomeParcial && creaOk) ? null : false;
+    itens.push({ documento: doc, verificacao: 'RT × SIAPI', ok, detalhe: `Anexo B: ${nome}${crea ? ' · CREA/CAU ' + crea : ' · sem CREA/CAU'} | SIAPI: ${sNome}${sCrea ? ' · ' + sCrea : ''}`,
+      motivo_devolucao: `Responsável técnico no Anexo B (${nome}${crea ? ', CREA/CAU ' + crea : ''}) diferente do solicitante cadastrado no SIAPI (${sNome}${sCrea ? ', ' + sCrea : ''}).` });
+  }
+  return itens;
+}
+const T_DECL_TRECHOS = [ // texto fixo do modelo (Anexo K da NT-01/2025), comparado sem acento, pontuação e espaços
+  'declaracao do proprietario', 'inscrit[oa] no cpf', 'representando a empresa', 'autorizo o responsavel tecnico',
+  'a tramitar e assinar tod[oa]s as documentacoes relativas ao projeto de protecao contra incendio e panico junto ao corpo de bombeiros militar do estado do acre da edificacao localizada n[oa]',
+  'no municipio de',
+  'dessa maneira assumo toda a responsabilidade civil inclusive solidaria pelos atos praticados em decorrencia do presente projeto e a responsabilidade criminal limitada aos casos de dolo como falsidade ideologica ou fornecimento intencional de informacoes falsas por exemplo',
+];
+function tRegrasDeclaracao(txt, bruto) {
+  const doc = 'Declaração do Proprietário', itens = [], c = tColado(txt);
+  if (c.length < 100) itens.push({ documento: doc, verificacao: 'texto do modelo', ok: null, detalhe: 'sem texto (digitalizada?): conferir o texto à mão' });
+  else {
+    const falta = T_DECL_TRECHOS.filter(t => !new RegExp(t.replace(/ /g, '')).test(c));
+    itens.push({ documento: doc, verificacao: 'texto do modelo', ok: !falta.length,
+      detalhe: falta.length ? 'trecho diferente do modelo: ' + falta.map(t => '"' + t.replace(/\[oa\]/g, 'o').split(' ').slice(0, 7).join(' ') + '…"').join('; ') : '',
+      motivo_devolucao: 'Declaração do Proprietário com texto diferente do modelo do Anexo K da NT-01/2025. Utilize o modelo atual, sem alterar o texto.' });
+  }
+  // assinatura digital: dicionário de assinatura com /ByteRange (a assinatura colada como imagem não tem)
+  const assin = /\/ByteRange\s*\[/.test(bruto) && /\/Type\s*\/Sig\b|\/SubFilter\s*\/(adbe|ETSI)/i.test(bruto);
+  itens.push({ documento: doc, verificacao: 'assinatura', ok: assin ? true : null,
+    detalhe: assin ? 'assinatura digital presente' : 'sem assinatura digital: conferir se tem firma reconhecida em cartório (assinatura colada como imagem não vale)' });
+  return itens;
+}
+async function tRegras(dir, proc) {
+  const itens = [];
+  const ler = async nome => { try { return await (await (await dir.getFileHandle(nome)).getFile()).arrayBuffer(); } catch (e) { return null; } };
+  const latin1 = buf => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 65536) s += String.fromCharCode.apply(null, u.subarray(i, i + 65536)); return s; };
+  const passo = async (documento, nome, f) => {
+    const buf = await ler(nome); if (!buf) return; // documento que não veio já está nos avisos
+    try { itens.push(...await f(buf)); } catch (e) { itens.push({ documento, verificacao: 'leitura', ok: null, detalhe: 'não consegui ler o PDF (' + e.message + '): conferir à mão' }); }
+  };
+  await passo('Anexo B', 'Anexo B.pdf', async b => tRegrasAnexoB(await tTextoPdf(b), proc.dados));
+  await passo('Declaração do Proprietário', 'Declaracao do Proprietario.pdf', async b => tRegrasDeclaracao(await tTextoPdf(b, 3), latin1(b)));
+  for (const nome of ['PSCIP', 'ARQ']) await passo(nome, nome + '.pdf', async b => {
+    const t = tNorm(await tTextoPdf(b, 30));
+    return [{ documento: nome, verificacao: 'planta', ok: /\bplanta\b/.test(t) ? true : null, detalhe: /\bplanta\b/.test(t) ? 'tem "planta" no desenho (abra o PDF para ver se está legível)' : 'não achei "planta" no texto: abra o PDF e confira' }];
+  });
+  const resultado = itens.some(i => i.ok === false) ? 'devolver' : itens.some(i => i.ok === null) ? 'conferir' : 'passou';
+  return { formato: 'triagem-regras/1', resultado, itens, lido_em: agora() };
+}
+function tRegrasEl() {
+  const j = T.regras; if (!j) return null;
+  const cor = j.resultado === 'passou' ? 'ok' : 'erro';
+  return h('div', { class: 'tg-avisos' }, h('b', {}, 'Leitura dos documentos: '), h('span', { class: cor }, { passou: 'passou', devolver: 'DEVOLVER', conferir: 'conferir à mão os itens com ?' }[j.resultado]),
+    h('ul', {}, ...j.itens.map(i => h('li', { class: i.ok === false ? 'erro' : '' }, (i.ok === true ? '✓ ' : i.ok === false ? '⚠ ' : '? ') + `${i.documento}: ${i.verificacao}` + (i.detalhe ? ' – ' + i.detalhe : '')))));
+}
+// abre o arquivo (da pasta triagem ou, depois de recortado, do destino) numa aba do navegador
+function tLinkArq(nome) {
+  if (!/\.pdf$/i.test(nome)) return nome;
+  return h('a', { href: '#', title: 'Abrir no navegador', onclick: async ev => {
+    ev.preventDefault();
+    try {
+      const dir = T.dirAtual || await tPermissao('triagem', false); if (!dir) throw new Error('sem acesso à pasta');
+      const f = await (await dir.getFileHandle(nome)).getFile();
+      const url = URL.createObjectURL(new Blob([f], { type: 'application/pdf' }));
+      window.open(url, '_blank'); setTimeout(() => URL.revokeObjectURL(url), 120000);
+    } catch (e) { aviso('Não abriu ' + nome + ': ' + e.message, 'erro'); }
+  } }, nome);
+}
+
+// ---------- resultado do Claude (skill triagem-pscip; opcional, fora do fluxo por enquanto) ----------
 // O Claude lê Downloads\triagem, confere o que as regras não alcançam e grava triagem_claude.json na mesma pasta.
 // O app olha a pasta a cada 5 s enquanto a janela está aberta. Se o Claude disser "passou" e não houver problema grave, recorta para o destino.
 const T_CLAUDE = 'triagem_claude.json';
@@ -2420,7 +2554,7 @@ function tClaudeEl() {
     h('ul', {}, ...(j.itens || []).map(i => h('li', { class: i.ok === false ? 'erro' : '' }, (i.ok === true ? '✓ ' : i.ok === false ? '⚠ ' : '? ') + `${i.documento}: ${i.verificacao}` + (i.detalhe ? ' – ' + i.detalhe : '')))));
 }
 function tTextoDevolver() {
-  const g = [...T.conf.avisos.filter(a => a.grave).map(a => a.texto), ...(T.claude?.itens || []).filter(i => i.ok === false).map(i => i.motivo_devolucao || `${i.documento}: ${i.verificacao}` + (i.detalhe ? ' – ' + i.detalhe : ''))]
+  const g = [...T.conf.avisos.filter(a => a.grave).map(a => a.texto), ...[...(T.regras?.itens || []), ...(T.claude?.itens || [])].filter(i => i.ok === false).map(i => i.motivo_devolucao || `${i.documento}: ${i.verificacao}` + (i.detalhe ? ' – ' + i.detalhe : ''))]
     .map(t => '- ' + t.replace(/^"([^"]+)"/, '$1'));
   return `Processo ${T.cartao.protocolo} devolvido na triagem pelos seguintes motivos:\n${g.join('\n')}\n\nCorrija e reenvie os documentos pelo SIAPI.`;
 }
