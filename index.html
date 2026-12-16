@@ -1801,6 +1801,319 @@ document.addEventListener('DOMContentLoaded', () => {
 
 </script>
 <script>
+// ===== DWF (AutoCAD ePlot, W2D) → PDF, no navegador =====
+// Lê o .dwf (zip), interpreta o fluxo W2D de cada prancha e escreve um PDF vetorial (linhas, polígonos, arcos e textos).
+// Sem bibliotecas externas: usa DecompressionStream/CompressionStream do navegador (e do Node 18+ nos testes).
+// Limites: textos saem em Helvetica, ajustada à largura original (não usa as fontes embutidas .ef_); imagens JPEG/PNG entram; o AutoCAD já recorta as viewports.
+
+var DWF_DEBUG = typeof process !== 'undefined' && !!process.env.DWF_DEBUG;
+const DWF = (() => {
+  // ---------- zip ----------
+  async function inflar(bytes) {
+    const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(s).arrayBuffer());
+  }
+  async function deflar(bytes) {
+    const s = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
+    return new Uint8Array(await new Response(s).arrayBuffer());
+  }
+  async function lerZip(buf) {
+    const u = new Uint8Array(buf), dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+    let eocd = -1;
+    for (let i = u.length - 22; i >= Math.max(0, u.length - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('não é um arquivo DWF (zip) válido');
+    const n = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
+    const arqs = {};
+    for (let k = 0; k < n; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('zip corrompido');
+      const metodo = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true), ln = dv.getUint16(p + 28, true),
+        le = dv.getUint16(p + 30, true), lc = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+      const nome = new TextDecoder().decode(u.subarray(p + 46, p + 46 + ln)).replace(/\\/g, '/');
+      arqs[nome] = { metodo, tam, off };
+      p += 46 + ln + le + lc;
+    }
+    return {
+      nomes: Object.keys(arqs),
+      async ler(nome) {
+        const a = arqs[nome.replace(/\\/g, '/')]; if (!a) return null;
+        const ini = a.off + 30 + dv.getUint16(a.off + 26, true) + dv.getUint16(a.off + 28, true);
+        const dados = u.subarray(ini, ini + a.tam);
+        return a.metodo === 0 ? dados : inflar(dados);
+      },
+    };
+  }
+
+  // ---------- paleta padrão (cores indexadas do AutoCAD) ----------
+  const ACI = (() => {
+    const p = [[0, 0, 0], [255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 255, 255], [0, 0, 255], [255, 0, 255], [255, 255, 255], [128, 128, 128], [192, 192, 192]];
+    const fat = [1, 0.65, 0.5, 0.3, 0.15], sat = [1, 0.5];
+    for (let i = 10; i < 250; i++) {
+      const h = Math.floor((i - 10) / 10) * 15, v = fat[Math.floor(((i - 10) % 10) / 2)], s = ((i - 10) % 2) ? 0.5 : 1;
+      const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
+      const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+      p.push([r + m, g + m, b + m].map(z => Math.round(z * 255)));
+    }
+    for (const g of [51, 91, 132, 173, 214, 255]) p.push([g, g, g]);
+    return p;
+  })();
+
+  // ---------- W2D ----------
+  function lerW2D(u) {
+    const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+    let i = 0, x = 0, y = 0;
+    const st = { cor: [0, 0, 0], visivel: true, preenche: false, espessura: 0, fonte: { altura: 0, rot: 0, larg: 1024, nome: '' }, paleta: ACI.slice() };
+    const ops = [], desconhecidos = {};
+    const u8 = () => u[i++], i16 = () => { const v = dv.getInt16(i, true); i += 2; return v; }, u16 = () => { const v = dv.getUint16(i, true); i += 2; return v; },
+      i32 = () => { const v = dv.getInt32(i, true); i += 4; return v; }, u32 = () => { const v = dv.getUint32(i, true); i += 4; return v; };
+    const p32 = () => { x = (x + i32()) | 0; y = (y + i32()) | 0; return [x, y]; };
+    const p16 = () => { x = (x + i16()) | 0; y = (y + i16()) | 0; return [x, y]; };
+    const rgba = () => { const r = u8(), g = u8(), b = u8(); u8(); return [r, g, b]; };
+    const cont = () => { const c = u8(); return c === 0 ? u16() + 256 : c; };
+    function texto() {
+      const c = u[i];
+      if (c === 0x7B) { i++; const n = u32(); const s = new TextDecoder('utf-16le').decode(u.subarray(i, i + n * 2)); i += n * 2; if (u8() !== 0x7D) throw new Error('texto unicode malformado'); return s; }
+      if (c === 0x27) { i++; let s = ''; while (i < u.length) { let b = u8(); if (b === 0x5C) { s += String.fromCharCode(u8()); continue; } if (b === 0x27) return s; s += String.fromCharCode(b); } throw new Error('texto sem fim'); }
+      if (c === 0x22) { i++; let h = ''; while (u[i] !== 0x22) h += String.fromCharCode(u8()); i++; let s = ''; for (let k = 0; k + 4 <= h.length; k += 4) s += String.fromCharCode(parseInt(h.slice(k, k + 4), 16)); return s; }
+      throw new Error('texto desconhecido 0x' + c.toString(16) + ' em ' + i);
+    }
+    // pula "( ... )" ASCII estendido, com aninhamento, textos entre aspas e blocos {len ...}
+    function pularAscii() {
+      const ini = i; let nivel = 0;
+      while (i < u.length) {
+        const b = u8();
+        if (b === 0x28) nivel++;
+        else if (b === 0x29) { if (--nivel === 0) return new TextDecoder('latin1').decode(u.subarray(ini, Math.min(i, ini + 4000))); }
+        else if (b === 0x27) { while (i < u.length) { const c = u8(); if (c === 0x5C) { i++; continue; } if (c === 0x27) break; } }
+        else if (b === 0x7B) { const n = u32(); i += n * 2; if (u[i] === 0x7D) i++; }
+      }
+      throw new Error('bloco ASCII sem fim em ' + ini);
+    }
+    function emitir(o) { if (st.visivel) ops.push(Object.assign(o, { cor: st.cor, esp: st.espessura})); }
+    const trilha = [];
+    while (i < u.length) {
+      if (DWF_DEBUG) { trilha.push(i.toString() + ':' + u[i].toString(16)); if (trilha.length > 12) trilha.shift(); }
+      const op = u8();
+      switch (op) {
+        case 0x09: case 0x0A: case 0x0D: case 0x20: break;
+        case 0x28: { i--; const t = pularAscii(); ascii(t); break; }
+        case 0x7B: { // binário estendido: tamanho conta opcode(2) + dados + '}'
+          const n = u32(), fim = i + n, cod = u16();
+          if ((cod === 0x08 || cod === 0x0C) && n > 30) { // imagem JPEG (0x08) ou PNG (0x0C)
+            const col = u16(), lin = u16(), a = p32(), b = p32(); i32(); const tam = u32();
+            if (st.visivel) ops.push({ t: 'I', fmt: cod === 0x08 ? 'jpg' : 'png', col, lin, a, b, dados: u.slice(i, i + tam) });
+          }
+          i = fim; break;
+        }
+        case 0x0C: { const a = p16(), b = p16(); emitir({ t: 'L', p: [a, b] }); break; }
+        case 0x6C: { const a = p32(), b = p32(); emitir({ t: 'L', p: [a, b] }); break; }
+        case 0x10: case 0x70: { const n = cont(), f = op === 0x10 ? p16 : p32, p = []; for (let k = 0; k < n; k++) p.push(f()); emitir({ t: st.preenche ? 'G' : 'L', p }); break; }
+        case 0x14: case 0x74: { const n = cont(), f = op === 0x14 ? p16 : p32, p = []; for (let k = 0; k < n; k++) p.push(f()); emitir({ t: 'T', p }); break; }
+        case 0x07: case 0x67: { const n = cont(), f = op === 0x07 ? p16 : p32, p = []; let c0; for (let k = 0; k < n; k++) { p.push(f()); const c = rgba(); c0 ||= c; } if (st.visivel) ops.push({ t: 'T', p, cor: c0, esp: 0 }); break; }
+        case 0x11: case 0x71: { const n = cont(), f = op === 0x11 ? p16 : p32, p = []; let c0; for (let k = 0; k < n; k++) { p.push(f()); const c = rgba(); c0 ||= c; } if (st.visivel) ops.push({ t: 'L', p, cor: c0, esp: st.espessura }); break; }
+        case 0x0B: case 0x6B: { const nc = cont(), ns = []; for (let k = 0; k < nc; k++) ns.push(cont()); const f = op === 0x0B ? p16 : p32, cs = ns.map(n => { const p = []; for (let k = 0; k < n; k++) p.push(f()); return p; }); emitir({ t: 'K', cs }); break; }
+        case 0x8D: case 0x6D: { const n = cont(), f = op === 0x8D ? p16 : p32; for (let k = 0; k < n; k++) f(); break; } // marcadores: não desenha
+        case 0x42: { const n = cont(), p = []; for (let k = 0; k < n; k++) p.push(p32()); emitir({ t: 'L', p }); break; } // bezier: polígono de controle
+        case 0x73: i32(); break;
+        case 0x0E: break;
+        case 0xE4: cont(); break;
+        case 0x00: break;
+        case 0x12: { const c = p16(), r = u16(); emitir({ t: 'C', c, r, a0: 0, a1: 0, cheio: st.preenche }); break; }
+        case 0x72: { const c = p32(), r = u32(); emitir({ t: 'C', c, r, a0: 0, a1: 0, cheio: st.preenche }); break; }
+        case 0x92: { const c = p32(), r = i32(), a0 = u16(), a1 = u16(); emitir({ t: 'C', c, r, a0, a1, cheio: st.preenche }); break; }
+        case 0x65: { const c = p32(), ra = u32(), rb = u32(), a0 = u16(), a1 = u16(), rot = u16(); emitir({ t: 'E', c, ra, rb, a0, a1, rot, cheio: st.preenche }); break; }
+        case 0x78: { const p = p32(), s = texto(); emitir({ t: 'X', p, s, f: Object.assign({}, st.fonte) }); break; }
+        case 0x18: {
+          const p = p32(), s = texto();
+          for (let k = 0; k < 2; k++) { const n = cont() - 1; for (let j = 0; j < n; j++) cont(); }
+          const bx = []; for (let j = 0; j < 8; j++) bx.push(i32()); // caixa do texto: 4 deslocamentos encadeados
+          const nr = cont() - 1; for (let j = 0; j < nr; j++) cont();
+          emitir({ t: 'X', p, s, f: Object.assign({}, st.fonte), largura: Math.hypot(bx[2], bx[3]) }); break;
+        }
+        case 0x03: st.cor = (typeof DWF_BGR !== 'undefined' && DWF_BGR) ? rgba().reverse() : rgba(); break;
+        case 0x63: { st.cor = st.paleta[u8()] || [0, 0, 0]; break; }
+        case 0x17: st.espessura = u32(); break;
+        case 0x4F: x = i32(); y = i32(); break; // origem absoluta
+        case 0x46: st.preenche = true; break;
+        case 0x66: st.preenche = false; break;
+        case 0x56: st.visivel = true; break;
+        case 0x76: st.visivel = false; break;
+        case 0x06: {
+          const c = u16(), F = st.fonte;
+          if (c & 1) F.nome = texto(); if (c & 2) u8(); if (c & 4) u8(); if (c & 8) u8(); if (c & 0x10) u8();
+          if (c & 0x20) F.altura = i32(); if (c & 0x40) F.rot = u16(); if (c & 0x80) F.larg = u16(); if (c & 0x100) u16(); if (c & 0x200) u16(); if (c & 0x400) i32();
+          break;
+        }
+        case 0xAC: case 0xCC: cont(); break; // camada / padrão de linha (índice)
+        case 0x4E: i32(); break; case 0x6E: u16(); break; // nó de objeto
+        default:
+          desconhecidos[op] = (desconhecidos[op] || 0) + 1;
+          if (DWF_DEBUG) throw new Error(`desconhecido 0x${op.toString(16)} em ${i - 1}; antes: ${trilha.join(' ')}; bytes: ${[...u.subarray(i - 1, i + 24)].map(b => b.toString(16).padStart(2, '0')).join(' ')}`);
+          if (Object.values(desconhecidos).reduce((a, b) => a + b, 0) > 50) throw new Error(`código W2D desconhecido 0x${op.toString(16)} em ${i - 1}`);
+      }
+    }
+    function ascii(t) {
+      if (/^\(ColorMap/.test(t)) {
+        const nums = (t.match(/\d+,\d+,\d+,\d+/g) || []).map(s => s.split(',').map(Number));
+        if (nums.length) st.paleta = nums.map(([r, g, b]) => [r, g, b]);
+      } else if (/^\(Color /.test(t)) { const m = /\(Color\s+(\d+),(\d+),(\d+)/.exec(t); if (m) st.cor = [+m[1], +m[2], +m[3]]; }
+    }
+    return { ops, desconhecidos };
+  }
+
+  // ---------- PDF ----------
+  // largura aproximada da Helvetica (em "em") para ajustar o texto à caixa do DWF
+  const HELV = { ' ': .278, '.': .278, ',': .278, ':': .278, ';': .278, 'i': .222, 'l': .222, 'j': .222, 'I': .278, 'f': .278, 't': .278, 'r': .333, '-': .333, '(': .333, ')': .333, '/': .278,
+    'm': .833, 'w': .722, 'M': .833, 'W': .944, '%': .889, '@': 1.015, 'C': .722, 'D': .722, 'G': .778, 'H': .722, 'N': .722, 'O': .778, 'Q': .778, 'R': .722, 'U': .722, 'J': .5, 'L': .556, 'F': .611, 'T': .611, 'Z': .611, 'c': .5, 'k': .5, 's': .5, 'v': .5, 'x': .5, 'y': .5, 'z': .5 };
+  const larguraHelv = t => { let w = 0; for (const ch of t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) w += HELV[ch] ?? (/[A-Z]/.test(ch) ? .667 : /[0-9a-z]/.test(ch) ? .556 : .584); return w; };
+  // imagens: JPEG vai direto (DCTDecode); PNG é decodificado e regravado (Flate, com máscara se tiver transparência)
+  function infoJpeg(b) {
+    for (let p = 2; p + 9 < b.length;) {
+      if (b[p] !== 0xFF) { p++; continue; }
+      const m = b[p + 1], len = (b[p + 2] << 8) | b[p + 3];
+      if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { h: (b[p + 5] << 8) | b[p + 6], w: (b[p + 7] << 8) | b[p + 8], comp: b[p + 9] };
+      p += 2 + len;
+    }
+    return null;
+  }
+  async function pngRaw(b) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    let p = 8, w, h, bd, ct, il, plte = null, trns = null; const idat = [];
+    while (p + 8 <= b.length) {
+      const len = dv.getUint32(p), tipo = String.fromCharCode(...b.subarray(p + 4, p + 8)), d = b.subarray(p + 8, p + 8 + len);
+      if (tipo === 'IHDR') { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); bd = d[8]; ct = d[9]; il = d[12]; }
+      else if (tipo === 'PLTE') plte = d; else if (tipo === 'tRNS') trns = d; else if (tipo === 'IDAT') idat.push(d); else if (tipo === 'IEND') break;
+      p += 12 + len;
+    }
+    if (il || bd !== 8) return null; // entrelaçado ou ≠ 8 bits: não suportado (raro em plotagem)
+    const s = new Blob(idat).stream().pipeThrough(new DecompressionStream('deflate'));
+    const z = new Uint8Array(await new Response(s).arrayBuffer());
+    const cpp = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ct]; const lin = w * cpp; const out = new Uint8Array(lin * h);
+    for (let y = 0, q = 0; y < h; y++) {
+      const f = z[q++], o = y * lin, a = o - lin;
+      for (let x = 0; x < lin; x++) {
+        const raw = z[q++], L = x >= cpp ? out[o + x - cpp] : 0, U = y ? out[a + x] : 0, UL = y && x >= cpp ? out[a + x - cpp] : 0;
+        let v = raw;
+        if (f === 1) v += L; else if (f === 2) v += U; else if (f === 3) v += (L + U) >> 1;
+        else if (f === 4) { const pp = L + U - UL, pa = Math.abs(pp - L), pb = Math.abs(pp - U), pc = Math.abs(pp - UL); v += pa <= pb && pa <= pc ? L : pb <= pc ? U : UL; }
+        out[o + x] = v & 255;
+      }
+    }
+    const rgb = new Uint8Array(w * h * 3); let alfa = null;
+    if (ct === 4 || ct === 6 || (ct === 3 && trns)) alfa = new Uint8Array(w * h);
+    for (let j = 0; j < w * h; j++) {
+      let r, g, bb, al = 255;
+      if (ct === 2) { r = out[j * 3]; g = out[j * 3 + 1]; bb = out[j * 3 + 2]; }
+      else if (ct === 6) { r = out[j * 4]; g = out[j * 4 + 1]; bb = out[j * 4 + 2]; al = out[j * 4 + 3]; }
+      else if (ct === 0) { r = g = bb = out[j]; } else if (ct === 4) { r = g = bb = out[j * 2]; al = out[j * 2 + 1]; }
+      else { const ix = out[j]; r = plte[ix * 3]; g = plte[ix * 3 + 1]; bb = plte[ix * 3 + 2]; if (trns) al = ix < trns.length ? trns[ix] : 255; }
+      rgb[j * 3] = r; rgb[j * 3 + 1] = g; rgb[j * 3 + 2] = bb; if (alfa) alfa[j] = al;
+    }
+    return { w, h, rgb, alfa };
+  }
+  const n2 = v => (Math.round(v * 100) / 100).toString();
+  const winAnsi = s => { let r = ''; for (const ch of s) { const c = ch.codePointAt(0); r += c < 256 ? ch : ({ 0x2013: '\x96', 0x2014: '\x97', 0x2018: '\x91', 0x2019: '\x92', 0x201C: '\x93', 0x201D: '\x94', 0x2022: '\x95', 0x20AC: '\x80', 0x2026: '\x85', 0x2205: '\xd8', 0x2300: '\xd8', 0x00B2: '\xb2', 0x00B3: '\xb3' }[c] || '?'); } return r.replace(/[\\()]/g, m => '\\' + m); };
+  function pagina(ops, k, ox, oy) { // k = pontos PDF por unidade lógica; ox/oy = deslocamento em pontos
+    const X = v => n2(v[0] * k + ox), Y = v => n2(v[1] * k + oy);
+    let s = '1 J 1 j\n', corAtual = '', espAtual = -1;
+    const cor = (c, f) => { const t = c.map(z => n2(z / 255)).join(' ') + (f ? ' rg' : ' RG'); return t; };
+    for (const o of ops) {
+      if (o.t === 'I') { if (o.nome) s += `q ${n2((o.b[0] - o.a[0]) * k)} 0 0 ${n2((o.b[1] - o.a[1]) * k)} ${X(o.a)} ${Y(o.a)} cm /${o.nome} Do Q\n`; continue; }
+      const c = o.cor[0] > 240 && o.cor[1] > 240 && o.cor[2] > 240 ? [0, 0, 0] : o.cor; // branco em papel branco → preto
+      const sc = cor(c, false) + ' ' + cor(c, true);
+      if (sc !== corAtual) { s += sc + '\n'; corAtual = sc; }
+      const e = Math.max(0.15, o.esp * k);
+      if (o.t !== 'X' && e !== espAtual) { s += n2(e) + ' w\n'; espAtual = e; }
+      if (o.t === 'L' || o.t === 'G') { s += o.p.map((p, j) => `${X(p)} ${Y(p)} ${j ? 'l' : 'm'}`).join(' ') + (o.t === 'G' ? ' h f\n' : ' S\n'); }
+      else if (o.t === 'K') { s += o.cs.map(p => p.map((q, j) => `${X(q)} ${Y(q)} ${j ? 'l' : 'm'}`).join(' ') + ' h').join(' ') + ' f*\n'; }
+      else if (o.t === 'T') { for (let j = 0; j + 2 < o.p.length; j++) { const [a, b, d] = [o.p[j], o.p[j + 1], o.p[j + 2]]; s += `${X(a)} ${Y(a)} m ${X(b)} ${Y(b)} l ${X(d)} ${Y(d)} l h f\n`; } }
+      else if (o.t === 'C' || o.t === 'E') {
+        const ra = (o.t === 'C' ? o.r : o.ra) * k, rb = (o.t === 'C' ? o.r : o.rb) * k, rot = o.t === 'E' ? o.rot / 65536 * 2 * Math.PI : 0;
+        const cx = o.c[0] * k + ox, cy = o.c[1] * k + oy;
+        let a0 = o.a0 / 65536 * 2 * Math.PI, a1 = o.a1 / 65536 * 2 * Math.PI; if (o.a0 === o.a1) a1 = a0 + 2 * Math.PI; if (a1 < a0) a1 += 2 * Math.PI;
+        const seg = Math.max(8, Math.ceil((a1 - a0) / (Math.PI / 18))), pts = [];
+        for (let j = 0; j <= seg; j++) { const a = a0 + (a1 - a0) * j / seg, ex = ra * Math.cos(a), ey = rb * Math.sin(a); pts.push([cx + ex * Math.cos(rot) - ey * Math.sin(rot), cy + ex * Math.sin(rot) + ey * Math.cos(rot)]); }
+        s += pts.map((p, j) => `${n2(p[0])} ${n2(p[1])} ${j ? 'l' : 'm'}`).join(' ') + (o.cheio ? ' h f\n' : ' S\n');
+      } else if (o.t === 'X' && o.s.trim()) {
+        const h = Math.max(0.5, o.f.altura * k), a = o.f.rot / 65536 * 2 * Math.PI, ws = (o.f.larg || 1024) / 1024;
+        const cs = Math.cos(a), sn = Math.sin(a);
+        let esc = ws; // largura: ajusta a Helvetica à caixa do texto original, quando o DWF informa
+        if (o.largura > 0) { const est = larguraHelv(o.s) * h; if (est > 0) esc = Math.min(3, Math.max(0.3, o.largura * k / est)); }
+        s += `BT /F1 ${n2(h)} Tf ${n2(cs * esc)} ${n2(sn * esc)} ${n2(-sn)} ${n2(cs)} ${X(o.p)} ${Y(o.p)} Tm (${winAnsi(o.s)}) Tj ET\n`;
+      }
+    }
+    return s;
+  }
+  async function montarPdf(paginas) {
+    const objs = []; const add = (b) => { objs.push(b); return objs.length; };
+    const enc = s => { const b = new Uint8Array(s.length); for (let j = 0; j < s.length; j++) b[j] = s.charCodeAt(j) & 255; return b; };
+    const cat = add(null), raiz = add(null), fonte = add(enc('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'));
+    const kids = [];
+    const stream = (dic, dados) => add([enc(`<< ${dic} /Length ${dados.length} >>\nstream\n`), dados, enc('\nendstream')]);
+    for (const pg of paginas) {
+      const xo = [];
+      for (const im of pg.imagens) {
+        try {
+          let id;
+          if (im.fmt === 'jpg') {
+            const inf = infoJpeg(im.dados); if (!inf) continue;
+            id = stream(`/Type /XObject /Subtype /Image /Width ${inf.w} /Height ${inf.h} /ColorSpace /${inf.comp === 1 ? 'DeviceGray' : inf.comp === 4 ? 'DeviceCMYK' : 'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode`, im.dados);
+          } else {
+            const p = await pngRaw(im.dados); if (!p) continue;
+            const sm = p.alfa ? stream(`/Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`, await deflar(p.alfa)) : 0;
+            id = stream(`/Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode${sm ? ` /SMask ${sm} 0 R` : ''}`, await deflar(p.rgb));
+          }
+          xo.push(`/${im.nome} ${id} 0 R`);
+        } catch (e) { /* imagem com defeito: fica de fora */ }
+      }
+      const z = await deflar(enc(pg.conteudo));
+      const cont = stream('/Filter /FlateDecode', z);
+      kids.push(add(enc(`<< /Type /Page /Parent ${raiz} 0 R /MediaBox [0 0 ${n2(pg.w)} ${n2(pg.h)}] /Resources << /Font << /F1 ${fonte} 0 R >>${xo.length ? ' /XObject << ' + xo.join(' ') + ' >>' : ''} >> /Contents ${cont} 0 R >>`)));
+    }
+    objs[cat - 1] = enc(`<< /Type /Catalog /Pages ${raiz} 0 R >>`);
+    objs[raiz - 1] = enc(`<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`);
+    const partes = [enc('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')]; let pos = partes[0].length; const xref = [];
+    for (let j = 0; j < objs.length; j++) {
+      xref.push(pos); const corpo = Array.isArray(objs[j]) ? objs[j] : [objs[j]];
+      const ps = [enc(`${j + 1} 0 obj\n`), ...corpo, enc('\nendobj\n')]; for (const p of ps) { partes.push(p); pos += p.length; }
+    }
+    partes.push(enc(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + xref.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${pos}\n%%EOF\n`));
+    return new Blob(partes, { type: 'application/pdf' });
+  }
+
+  // ---------- DWF → PDF ----------
+  async function paraPdf(buf) {
+    const z = await lerZip(buf);
+    const dec = b => new TextDecoder().decode(b);
+    const desc = [];
+    for (const nome of z.nomes.filter(n => /\/descriptor\.xml$/i.test(n) && /ePlot_/i.test(n))) {
+      const x = dec(await z.ler(nome));
+      const ordem = +(/plotOrder="(\d+)"/.exec(x) || [0, 0])[1];
+      const pap = /<ePlot:Paper[^>]*units="(\w+)"[^>]*width="([\d.]+)"[^>]*height="([\d.]+)"/.exec(x);
+      const gr = /<ePlot:GraphicResource[^>]*mime="application\/x-w2d"[^>]*href="([^"]+)"[^>]*transform="([^"]+)"/.exec(x) || /<ePlot:GraphicResource[^>]*href="([^"]+\.w2d)"[^>]*transform="([^"]+)"/i.exec(x);
+      if (!gr) continue;
+      const fator = pap && pap[1] === 'in' ? 25.4 : 1;
+      desc.push({ ordem, un: pap ? pap[1] : 'mm', w: pap ? +pap[2] * fator : 841, h: pap ? +pap[3] * fator : 594, w2d: gr[1].replace(/\\/g, '/'), t: gr[2].split(/\s+/).map(Number) });
+    }
+    if (!desc.length) throw new Error('nenhuma prancha 2D (W2D) encontrada no DWF');
+    desc.sort((a, b) => a.ordem - b.ordem);
+    const paginas = [], avisos = [];
+    for (const d of desc) {
+      const { ops, desconhecidos } = lerW2D(await z.ler(d.w2d));
+      if (Object.keys(desconhecidos).length) avisos.push('códigos ignorados: ' + Object.keys(desconhecidos).map(c => '0x' + (+c).toString(16)).join(' '));
+      const fator = d.un === 'in' ? 72 : 72 / 25.4; // pontos por unidade do papel
+      const k = (d.t[0] || 1) * fator, ox = (d.t[12] || 0) * fator, oy = (d.t[13] || 0) * fator; // transform do descriptor (papel por unidade lógica)
+      const imagens = ops.filter(o => o.t === 'I'); imagens.forEach((o, j) => o.nome = 'Im' + (paginas.length + 1) + '_' + j);
+      const cont = pagina(ops, k, ox, oy);
+      paginas.push({ w: d.w * 72 / 25.4, h: d.h * 72 / 25.4, conteudo: cont, n: ops.length, imagens });
+    }
+    return { pdf: await montarPdf(paginas), paginas: paginas.length, objetos: paginas.map(p => p.n), avisos };
+  }
+  return { paraPdf, lerZip, lerW2D };
+})();
+if (typeof module !== 'undefined') module.exports = DWF;
+
+</script>
+<script>
 // ===== Triagem – etapa 2 =====
 // Botão "Triar" no cartão da coluna Triagem:
 //  1) lê a página do processo no SIAPI (pela extensão, com a sessão do analista);
@@ -2006,7 +2319,7 @@ function tDesenhar() {
       h('td', {}, anexo ? anexo.tipo : doc.nome + (doc.obrig ? ' (obrigatório)' : '')),
       h('td', {}, anexo ? anexo.data.slice(8, 10) + '/' + anexo.data.slice(5, 7) + ' ' + anexo.data.slice(11, 16) + (anexo.bloco > 1 ? ` (envio ${anexo.bloco})` : '') : '—'),
       h('td', {}, anexo ? anexo.ext.toUpperCase() : '—'),
-      h('td', {}, b ? (b.erro ? h('span', { class: 'erro' }, b.erro) : `${b.nome} · ${(b.tamanho / 1048576).toFixed(1)} MB`) : ''),
+      h('td', {}, b ? (b.erro ? h('span', { class: 'erro' }, b.erro) : `${b.nome} · ${(b.tamanho / 1048576).toFixed(1)} MB` + (anexo && T.baixados[anexo.url + '#pdf'] ? ` + ${T.baixados[anexo.url + '#pdf'].nome} (${T.baixados[anexo.url + '#pdf'].paginas} pág.)` : '')) : ''),
       h('td', {}, anexo ? h('a', { href: anexo.url, target: '_blank' }, 'ver') : '')));
   }
   corpo.append(tab);
@@ -2034,6 +2347,19 @@ async function tBaixar() {
       T.baixados[anexo.url] = { nome, tamanho: bytes.size };
       if (bytes.size > T_MAX_MB * 1048576) T.conf.avisos.push({ grave: true, texto: `"${anexo.tipo}" tem ${(bytes.size / 1048576).toFixed(1)} MB (limite ${T_MAX_MB} MB).` });
       if (bytes.size < 200) T.conf.avisos.push({ grave: true, texto: `"${anexo.tipo}" veio vazio ou corrompido.` });
+      tDesenhar();
+    }
+    // pranchas em DWF → PDF (a análise automática lê os PDFs). Fica junto na pasta e vai para o destino com os outros.
+    for (const { doc, anexo } of itens) {
+      if (!doc.prancha || !/^dwf$/.test(anexo.ext) || !T.baixados[anexo.url]?.nome) continue;
+      btn.textContent = `Gerando ${doc.nome}.pdf…`;
+      try {
+        const arq = await (await tri.getFileHandle(T.baixados[anexo.url].nome)).getFile();
+        const r = await DWF.paraPdf(await arq.arrayBuffer());
+        await tGravar(tri, doc.nome + '.pdf', r.pdf);
+        T.baixados[anexo.url + '#pdf'] = { nome: doc.nome + '.pdf', tamanho: r.pdf.size, paginas: r.paginas };
+        if (r.avisos.length) T.conf.avisos.push({ grave: false, texto: `${doc.nome}.pdf gerado com ressalvas (${r.avisos.join('; ')}).` });
+      } catch (e) { T.conf.avisos.push({ grave: false, texto: `Não gerou ${doc.nome}.pdf a partir do DWF (${e.message}). Converta no Design Review.` }); }
       tDesenhar();
     }
     const lido = agora();
