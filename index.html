@@ -1967,7 +1967,7 @@ async function tCsvDrive(linha) {
 // ---------- tela de triagem ----------
 async function tAbrir(id) {
   const c = kCartao(K.q, id); if (!c) return;
-  T.cartao = c; T.proc = null; T.conf = null; T.baixados = {}; T.registro = null; T.movido = null;
+  clearInterval(T.espera); T.cartao = c; T.proc = null; T.conf = null; T.baixados = {}; T.registro = null; T.movido = null; T.claude = null;
   const d = $('#dlg-triagem'); $('#tg-titulo').textContent = 'Triagem – ' + c.protocolo;
   $('#tg-corpo').innerHTML = ''; $('#tg-corpo').append(h('p', { class: 'muted' }, 'Lendo o processo no SIAPI…'));
   tDesenharPasta(); tBotoes();
@@ -1989,8 +1989,7 @@ function tDesenharPasta() {
 }
 function tBotoes() {
   const ok = !!T.proc;
-  $('#tg-baixar').disabled = !ok; $('#tg-mover').disabled = !ok || !T.registro || !!T.movido; $('#tg-devolver').disabled = !ok || !T.conf?.avisos.some(a => a.grave);
-  $('#tg-finalizar').disabled = !T.cartao;
+  $('#tg-baixar').disabled = !ok; $('#tg-devolver').disabled = !ok; $('#tg-mover').disabled = !ok || !T.registro || !!T.movido;   $('#tg-finalizar').disabled = !T.cartao;
 }
 function tDesenhar() {
   const p = T.proc, c = T.cartao, corpo = $('#tg-corpo'); corpo.innerHTML = '';
@@ -2014,13 +2013,13 @@ function tDesenhar() {
   const av = T.conf.avisos;
   corpo.append(h('div', { class: 'tg-avisos' }, h('b', {}, av.length ? 'Conferência automática' : 'Conferência automática: nada encontrado'),
     h('ul', {}, ...av.map(a => h('li', { class: a.grave ? 'erro' : '' }, (a.grave ? '⚠ ' : 'ℹ ') + a.texto)))),
-    h('p', { class: 'muted small' }, 'Ainda não conferido pelo app: modelo do Anexo B, texto e assinatura da Declaração, endereço e RT do Anexo B × SIAPI, plantas legíveis. Isso é a etapa 3; por enquanto confira abrindo os arquivos.'));
+    tClaudeEl() || h('p', { class: 'muted small' }, 'Depois de baixar, o Claude confere o modelo do Anexo B, o texto e a assinatura da Declaração, o endereço e o RT do Anexo B × SIAPI e se as plantas são analisáveis.'));
 }
 // Triar: limpa Downloads\triagem → baixa tudo lá → confere → se passou, recorta para <destino>/<protocolo>/<Nª Análise>/
 async function tBaixar() {
   const tri = await tPermissao('triagem'); if (!tri) return aviso('Escolha a pasta Downloads (a subpasta "triagem" é criada sozinha).', 'erro', 8000);
   const c = T.cartao, p = T.proc; const n = c.analise_n || p.blocos;
-  T.conf = tConferir(p, c); T.baixados = {}; T.movido = null; // conferência de novo (não repete avisos ao baixar 2 vezes)
+  T.conf = tConferir(p, c); T.baixados = {}; T.movido = null; T.claude = null; clearInterval(T.espera); // conferência de novo (não repete avisos ao baixar 2 vezes)
   const btn = $('#tg-baixar'); btn.disabled = true;
   try {
     btn.textContent = 'Limpando a pasta triagem…'; await tLimpar(tri);
@@ -2046,8 +2045,9 @@ async function tBaixar() {
     try { drive = await tCsvDrive({ protocolo: c.protocolo, analise_n: n, lido_em: lido, ...p.dados }); } catch (e) { aviso('Dados do SIAPI não foram ao Drive: ' + e.message, 'erro', 8000); }
     const graves = T.conf.avisos.filter(a => a.grave).length;
     kAplicar(q => { const x = kCartao(q, c.id); if (x) { x.triagem = { baixado_em: lido, por: kQuem(), avisos: graves }; kHist(x, `Triagem: arquivos baixados em triagem (${graves ? graves + ' problema(s)' : 'passou'})`); } });
-    if (graves) aviso(`A triagem encontrou ${graves} problema(s). Os arquivos ficaram em ${tri.name} para você conferir.` + (drive ? ' Dados do SIAPI foram ao Drive.' : ''), 'erro', 10000);
-    else await tMover(true);
+    if (graves) aviso(`A conferência automática achou ${graves} problema(s). Os arquivos ficaram em ${tri.name}.` + (drive ? ' Dados do SIAPI foram ao Drive.' : ''), 'erro', 10000);
+    else aviso('Conferência automática OK. Agora peça ao Claude: "faça a triagem". O app espera o resultado dele.', 'ok', 10000);
+    tEsperarClaude();
   } catch (e) { aviso('Triagem: ' + e.message, 'erro', 10000); }
   btn.textContent = 'Baixar e conferir'; tBotoes(); tDesenhar();
 }
@@ -2065,8 +2065,37 @@ async function tMover(automatico) {
   } catch (e) { aviso('Não moveu: ' + e.message, 'erro', 10000); }
   tBotoes(); tDesenhar();
 }
+// ---------- resultado do Claude (skill triagem-pscip no Claude desktop) ----------
+// O Claude lê Downloads\triagem, confere o que as regras não alcançam e grava triagem_claude.json na mesma pasta.
+// O app olha a pasta a cada 5 s enquanto a janela está aberta. Se o Claude disser "passou" e não houver problema grave, recorta para o destino.
+const T_CLAUDE = 'triagem_claude.json';
+function tEsperarClaude() {
+  clearInterval(T.espera); T.claude = null;
+  T.espera = setInterval(async () => {
+    if (!$('#dlg-triagem').open || !T.registro || T.movido) { clearInterval(T.espera); return; }
+    try {
+      const tri = await tPastaSalva('triagem'); const f = await (await tri.getFileHandle(T_CLAUDE)).getFile();
+      const j = JSON.parse(await f.text());
+      if (j.protocolo !== T.cartao.protocolo || (j.triagem_lida_em && j.triagem_lida_em !== T.registro.lido_em)) return; // resultado de outra triagem
+      clearInterval(T.espera); T.claude = j; tDesenhar(); tBotoes();
+      kAplicar(q => { const x = kCartao(q, T.cartao.id); if (x) { (x.triagem ||= {}).claude = j.resultado; kHist(x, 'Triagem do Claude: ' + j.resultado); } });
+      const graves = T.conf.avisos.filter(a => a.grave).length;
+      if (j.resultado === 'passou' && !graves) await tMover(true);
+      else aviso(`Claude: ${j.resultado === 'passou' ? 'passou, mas há problema na conferência automática' : j.resultado === 'devolver' ? 'devolver' : 'conferir à mão'}. Veja os itens na janela.`, j.resultado === 'passou' ? 'ok' : 'erro', 10000);
+    } catch (e) { /* ainda não chegou */ }
+  }, 5000);
+}
+function tClaudeEl() {
+  const j = T.claude;
+  if (!T.registro) return null;
+  if (!j) return h('div', { class: 'tg-avisos' }, h('b', {}, 'Conferência do Claude: '), T.movido ? 'não usada' : 'esperando… peça ao Claude: "faça a triagem" (pasta Downloads\\triagem).');
+  const cor = j.resultado === 'passou' ? 'ok' : 'erro';
+  return h('div', { class: 'tg-avisos' }, h('b', {}, 'Conferência do Claude: '), h('span', { class: cor }, { passou: 'passou', devolver: 'DEVOLVER', conferir: 'conferir à mão' }[j.resultado] || j.resultado),
+    h('ul', {}, ...(j.itens || []).map(i => h('li', { class: i.ok === false ? 'erro' : '' }, (i.ok === true ? '✓ ' : i.ok === false ? '⚠ ' : '? ') + `${i.documento}: ${i.verificacao}` + (i.detalhe ? ' – ' + i.detalhe : '')))));
+}
 function tTextoDevolver() {
-  const g = T.conf.avisos.filter(a => a.grave).map(a => '- ' + a.texto.replace(/^"([^"]+)"/, '$1'));
+  const g = [...T.conf.avisos.filter(a => a.grave).map(a => a.texto), ...(T.claude?.itens || []).filter(i => i.ok === false).map(i => i.motivo_devolucao || `${i.documento}: ${i.verificacao}` + (i.detalhe ? ' – ' + i.detalhe : ''))]
+    .map(t => '- ' + t.replace(/^"([^"]+)"/, '$1'));
   return `Processo ${T.cartao.protocolo} devolvido na triagem pelos seguintes motivos:\n${g.join('\n')}\n\nCorrija e reenvie os documentos pelo SIAPI.`;
 }
 async function tCopiarDevolver() {
