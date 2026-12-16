@@ -173,9 +173,10 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
 
 <dialog id="dlg-triagem" style="max-width:860px;width:95vw">
   <h2 id="tg-titulo" style="margin-top:0">Triagem</h2>
-  <p class="small"><span id="tg-pasta" class="muted"></span> <button id="tg-pasta-trocar" class="link">trocar pasta</button></p>
+  <p class="small">Triagem: <span id="tg-pasta-triagem" class="muted"></span> <button id="tg-pasta-triagem-trocar" class="link">escolher</button> ·
+    Destino: <span id="tg-pasta-destino" class="muted"></span> <button id="tg-pasta-destino-trocar" class="link">escolher</button></p>
   <div id="tg-corpo"></div>
-  <p class="tg-botoes"><button id="tg-baixar" class="prim">Baixar para a pasta</button> <button id="tg-devolver">Copiar texto para Devolver</button>
+  <p class="tg-botoes"><button id="tg-baixar" class="prim">Baixar e conferir</button> <button id="tg-mover">Mover para o destino</button> <button id="tg-devolver">Copiar texto para Devolver</button>
     <span class="grow"></span> <button id="tg-finalizar" title="Abre o processo no SIAPI; o Finalizar Triagem é clicado lá, pelo analista">Abrir no SIAPI para finalizar</button> <button id="tg-fechar">Fechar</button></p>
 </dialog>
 
@@ -1804,7 +1805,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // Botão "Triar" no cartão da coluna Triagem:
 //  1) lê a página do processo no SIAPI (pela extensão, com a sessão do analista);
 //  2) escolhe a versão mais recente de cada documento e confere o básico (presença, formato, tamanho, PSCIP reenviado no retorno);
-//  3) baixa os arquivos para a pasta escolhida no computador: <pasta>/<protocolo>/<Nª Análise>/;
+//  3) limpa Downloads\triagem, baixa os arquivos lá e, se a conferência passar, recorta para <destino>/<protocolo>/<Nª Análise>/;
 //  4) guarda os dados cadastrais do SIAPI (dados_siapi.json na pasta e, com Google, uma linha em _Triagem/dados_siapi.csv no Drive);
 //  5) Finalizar e Devolver são sempre feitos pelo analista NO SIAPI: o app só abre a página do processo e monta o texto do Devolver.
 
@@ -1888,19 +1889,37 @@ function tIdb(modo, f) {
     r.onsuccess = () => { const tx = r.result.transaction('kv', modo); const q = f(tx.objectStore('kv')); tx.oncomplete = () => ok(q?.result); tx.onerror = () => erro(tx.error); };
   });
 }
-async function tPastaSalva() { if (T.pasta) return T.pasta; try { T.pasta = await tIdb('readonly', s => s.get('pasta')) || null; } catch (e) {} return T.pasta; }
-async function tEscolherPasta() {
+// Duas pastas, escolhidas uma vez e lembradas pelo navegador:
+//  - triagem: Downloads\triagem (escolha Downloads; a subpasta "triagem" é criada sozinha). Limpa antes de cada triagem.
+//  - destino: pasta dos processos (teste agora; rede depois). Recebe <protocolo>/<Nª Análise>/ quando a triagem passa.
+const T_PASTAS = { triagem: 'Pasta da triagem (escolha Downloads)', destino: 'Pasta de destino dos processos' };
+T.pastas = {};
+async function tPastaSalva(k) { if (T.pastas[k]) return T.pastas[k]; try { T.pastas[k] = await tIdb('readonly', s => s.get('pasta_' + k)) || null; } catch (e) {} return T.pastas[k]; }
+async function tEscolherPasta(k) {
   if (!window.showDirectoryPicker) { aviso('Este navegador não grava em pastas. Use o Chrome ou o Edge.', 'erro', 8000); return null; }
-  try { T.pasta = await window.showDirectoryPicker({ id: 'pscip-triagem', mode: 'readwrite' }); } catch (e) { return null; }
-  await tIdb('readwrite', s => s.put(T.pasta, 'pasta')); tDesenharPasta(); return T.pasta;
+  let d; try { d = await window.showDirectoryPicker({ id: 'pscip-' + k, mode: 'readwrite', startIn: k === 'triagem' ? 'downloads' : undefined }); } catch (e) { return null; }
+  if (k === 'triagem' && d.name.toLowerCase() !== 'triagem') d = await d.getDirectoryHandle('triagem', { create: true }); // cria Downloads\triagem se não existir
+  T.pastas[k] = d; await tIdb('readwrite', s => s.put(d, 'pasta_' + k)); tDesenharPasta(); return d;
 }
-// precisa ser chamada logo no clique (o navegador só pede permissão com gesto do usuário)
-async function tPermissao() {
-  const p = await tPastaSalva(); if (!p) return tEscolherPasta();
+// precisa ser chamada no clique (o navegador só pede permissão com gesto do usuário)
+async function tPermissao(k, escolherSeFaltar = true) {
+  const p = await tPastaSalva(k); if (!p) return escolherSeFaltar ? tEscolherPasta(k) : null;
   const opt = { mode: 'readwrite' };
-  if (p.queryPermission && (await p.queryPermission(opt)) === 'granted') return p;
-  if (p.requestPermission && (await p.requestPermission(opt)) === 'granted') return p;
-  return tEscolherPasta();
+  try {
+    if ((await p.queryPermission(opt)) === 'granted') return p;
+    if ((await p.requestPermission(opt)) === 'granted') return p;
+  } catch (e) {}
+  return escolherSeFaltar ? tEscolherPasta(k) : null;
+}
+async function tLimpar(dir) { const nomes = []; for await (const [n] of dir.entries()) nomes.push(n); for (const n of nomes) await dir.removeEntry(n, { recursive: true }); return nomes.length; }
+// "recortar": move cada arquivo (ou copia e apaga, se o navegador não mover entre pastas)
+async function tMoverTudo(de, para) {
+  const nomes = []; for await (const [n, x] of de.entries()) if (x.kind === 'file') nomes.push([n, x]);
+  for (const [n, x] of nomes) {
+    try { if (x.move) { await x.move(para, n); continue; } } catch (e) { /* cai na cópia */ }
+    await tGravar(para, n, await x.getFile()); await de.removeEntry(n);
+  }
+  return nomes.length;
 }
 async function tGravar(dir, nome, dados) {
   const f = await dir.getFileHandle(nome, { create: true }); const w = await f.createWritable(); await w.write(dados); await w.close();
@@ -1948,7 +1967,7 @@ async function tCsvDrive(linha) {
 // ---------- tela de triagem ----------
 async function tAbrir(id) {
   const c = kCartao(K.q, id); if (!c) return;
-  T.cartao = c; T.proc = null; T.conf = null; T.baixados = {};
+  T.cartao = c; T.proc = null; T.conf = null; T.baixados = {}; T.registro = null; T.movido = null;
   const d = $('#dlg-triagem'); $('#tg-titulo').textContent = 'Triagem – ' + c.protocolo;
   $('#tg-corpo').innerHTML = ''; $('#tg-corpo').append(h('p', { class: 'muted' }, 'Lendo o processo no SIAPI…'));
   tDesenharPasta(); tBotoes();
@@ -1966,12 +1985,11 @@ async function tAbrir(id) {
   tBotoes();
 }
 function tDesenharPasta() {
-  const el = $('#tg-pasta'); if (!el) return;
-  tPastaSalva().then(p => { el.textContent = p ? 'Pasta: ' + p.name : 'Nenhuma pasta escolhida'; });
+  for (const k of Object.keys(T_PASTAS)) { const el = $('#tg-pasta-' + k); if (el) tPastaSalva(k).then(p => { el.textContent = p ? (k === 'triagem' ? '…/' : '') + p.name : 'não escolhida'; }); }
 }
 function tBotoes() {
   const ok = !!T.proc;
-  $('#tg-baixar').disabled = !ok; $('#tg-devolver').disabled = !ok || !T.conf?.avisos.some(a => a.grave);
+  $('#tg-baixar').disabled = !ok; $('#tg-mover').disabled = !ok || !T.registro || !!T.movido; $('#tg-devolver').disabled = !ok || !T.conf?.avisos.some(a => a.grave);
   $('#tg-finalizar').disabled = !T.cartao;
 }
 function tDesenhar() {
@@ -1998,38 +2016,54 @@ function tDesenhar() {
     h('ul', {}, ...av.map(a => h('li', { class: a.grave ? 'erro' : '' }, (a.grave ? '⚠ ' : 'ℹ ') + a.texto)))),
     h('p', { class: 'muted small' }, 'Ainda não conferido pelo app: modelo do Anexo B, texto e assinatura da Declaração, endereço e RT do Anexo B × SIAPI, plantas legíveis. Isso é a etapa 3; por enquanto confira abrindo os arquivos.'));
 }
+// Triar: limpa Downloads\triagem → baixa tudo lá → confere → se passou, recorta para <destino>/<protocolo>/<Nª Análise>/
 async function tBaixar() {
-  const raiz = await tPermissao(); if (!raiz) return aviso('Escolha a pasta onde salvar os processos.', 'erro');
+  const tri = await tPermissao('triagem'); if (!tri) return aviso('Escolha a pasta Downloads (a subpasta "triagem" é criada sozinha).', 'erro', 8000);
   const c = T.cartao, p = T.proc; const n = c.analise_n || p.blocos;
-  T.conf = tConferir(p, c); T.baixados = {}; // conferência de novo (não repete avisos ao baixar 2 vezes)
+  T.conf = tConferir(p, c); T.baixados = {}; T.movido = null; // conferência de novo (não repete avisos ao baixar 2 vezes)
   const btn = $('#tg-baixar'); btn.disabled = true;
   try {
-    const dirProt = await raiz.getDirectoryHandle(c.protocolo, { create: true });
-    const dir = await dirProt.getDirectoryHandle(tNomeAnalise(n), { create: true });
+    btn.textContent = 'Limpando a pasta triagem…'; await tLimpar(tri);
     let i = 0; const itens = T.conf.lista.filter(x => x.anexo);
     for (const { doc, anexo } of itens) {
       btn.textContent = `Baixando ${++i}/${itens.length}…`;
       const r = await kExt('anexo', 180000, { caminho: anexo.caminho });
-      if (!r.ok) { T.baixados[anexo.url] = { erro: 'não baixou (' + (r.erro || r.motivo || r.status) + ')' }; tDesenhar(); continue; }
+      if (!r.ok) { T.baixados[anexo.url] = { erro: 'não baixou (' + (r.erro || r.motivo || r.status) + ')' }; T.conf.avisos.push({ grave: true, texto: `"${anexo.tipo}" não baixou do SIAPI.` }); tDesenhar(); continue; }
       const bytes = await (await fetch(r.dados)).blob();
       const nome = doc.nome + '.' + anexo.ext;
-      await tGravar(dir, nome, bytes);
+      await tGravar(tri, nome, bytes);
       T.baixados[anexo.url] = { nome, tamanho: bytes.size };
       if (bytes.size > T_MAX_MB * 1048576) T.conf.avisos.push({ grave: true, texto: `"${anexo.tipo}" tem ${(bytes.size / 1048576).toFixed(1)} MB (limite ${T_MAX_MB} MB).` });
       if (bytes.size < 200) T.conf.avisos.push({ grave: true, texto: `"${anexo.tipo}" veio vazio ou corrompido.` });
       tDesenhar();
     }
     const lido = agora();
-    const registro = { formato: 'triagem-pscip/1', protocolo: c.protocolo, analise_n: n, lido_em: lido, por: kQuem(), status_siapi: p.status, servico: p.servico,
+    T.registro = { formato: 'triagem-pscip/1', protocolo: c.protocolo, analise_n: n, lido_em: lido, por: kQuem(), status_siapi: p.status, servico: p.servico,
       dados_siapi: p.dados, anexos: p.anexos.map(({ data, tipo, url, ext, bloco }) => ({ data, tipo, url, ext, bloco })),
       arquivos: Object.values(T.baixados), avisos: T.conf.avisos };
-    await tGravar(dir, 'triagem.json', JSON.stringify(registro, null, 2));
+    await tGravar(tri, 'triagem.json', JSON.stringify(T.registro, null, 2));
     let drive = false;
     try { drive = await tCsvDrive({ protocolo: c.protocolo, analise_n: n, lido_em: lido, ...p.dados }); } catch (e) { aviso('Dados do SIAPI não foram ao Drive: ' + e.message, 'erro', 8000); }
-    kAplicar(q => { const x = kCartao(q, c.id); if (x) { x.triagem = { baixado_em: lido, por: kQuem(), pasta: `${raiz.name}/${c.protocolo}/${tNomeAnalise(n)}`, avisos: T.conf.avisos.filter(a => a.grave).length }; kHist(x, 'Triagem: arquivos baixados para ' + x.triagem.pasta); } });
-    aviso(`Arquivos salvos em ${raiz.name}/${c.protocolo}/${tNomeAnalise(n)}` + (drive ? ' e dados do SIAPI no Drive.' : '.'), 'ok', 7000);
+    const graves = T.conf.avisos.filter(a => a.grave).length;
+    kAplicar(q => { const x = kCartao(q, c.id); if (x) { x.triagem = { baixado_em: lido, por: kQuem(), avisos: graves }; kHist(x, `Triagem: arquivos baixados em triagem (${graves ? graves + ' problema(s)' : 'passou'})`); } });
+    if (graves) aviso(`A triagem encontrou ${graves} problema(s). Os arquivos ficaram em ${tri.name} para você conferir.` + (drive ? ' Dados do SIAPI foram ao Drive.' : ''), 'erro', 10000);
+    else await tMover(true);
   } catch (e) { aviso('Triagem: ' + e.message, 'erro', 10000); }
-  btn.textContent = 'Baixar para a pasta'; tBotoes();
+  btn.textContent = 'Baixar e conferir'; tBotoes(); tDesenhar();
+}
+async function tMover(automatico) {
+  const c = T.cartao, n = c.analise_n || T.proc.blocos;
+  const tri = await tPermissao('triagem', false), dest = await tPermissao('destino', !automatico);
+  if (!tri) return aviso('Sem acesso à pasta triagem.', 'erro');
+  if (!dest) { aviso('A triagem passou. Clique em "Mover para o destino" para escolher a pasta de destino.', 'ok', 10000); tBotoes(); return; }
+  try {
+    const dir = await (await dest.getDirectoryHandle(c.protocolo, { create: true })).getDirectoryHandle(tNomeAnalise(n), { create: true });
+    const qt = await tMoverTudo(tri, dir);
+    const pasta = `${dest.name}/${c.protocolo}/${tNomeAnalise(n)}`; T.movido = pasta;
+    kAplicar(q => { const x = kCartao(q, c.id); if (x) { (x.triagem ||= {}).pasta = pasta; x.triagem.movido_em = agora(); kHist(x, `Triagem: ${qt} arquivos recortados para ${pasta}`); } });
+    aviso(`Triagem ${automatico ? 'passou: ' : ''}${qt} arquivos recortados para ${pasta}. Agora finalize no SIAPI.`, 'ok', 10000);
+  } catch (e) { aviso('Não moveu: ' + e.message, 'erro', 10000); }
+  tBotoes(); tDesenhar();
 }
 function tTextoDevolver() {
   const g = T.conf.avisos.filter(a => a.grave).map(a => '- ' + a.texto.replace(/^"([^"]+)"/, '$1'));
@@ -2047,7 +2081,9 @@ function tAbrirNoSiapi() {
   window.open(c.siapi_url || ('https://siapi.cbmac.ac.gov.br/analise-projeto/processo/ver/' + c.protocolo), '_blank');
 }
 document.addEventListener('DOMContentLoaded', () => {
-  $('#tg-pasta-trocar').onclick = tEscolherPasta;
+  $('#tg-pasta-triagem-trocar').onclick = () => tEscolherPasta('triagem');
+  $('#tg-pasta-destino-trocar').onclick = () => tEscolherPasta('destino');
+  $('#tg-mover').onclick = () => { const g = T.conf?.avisos.filter(a => a.grave).length; if (!g || confirm(`A conferência achou ${g} problema(s). Mover os arquivos para o destino mesmo assim?`)) tMover(false); };
   $('#tg-baixar').onclick = tBaixar;
   $('#tg-devolver').onclick = tCopiarDevolver;
   $('#tg-finalizar').onclick = tAbrirNoSiapi;
