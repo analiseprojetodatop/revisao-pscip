@@ -188,6 +188,14 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
     <span class="grow"></span> <button id="tg-finalizar" title="Abre o processo no SIAPI; o Finalizar Triagem é clicado lá, pelo analista">Abrir no SIAPI para finalizar</button> <button id="tg-fechar">Fechar</button></p>
 </dialog>
 
+<dialog id="dlg-aprovar" style="max-width:860px;width:95vw">
+  <h2 id="ap-titulo" style="margin-top:0">Aprovar projeto</h2>
+  <p class="muted small">Preenche a chancela das pranchas (PSCIP e ARQ) e o quadro do carimbo do Anexo B, na pasta da última análise. As assinaturas e a aprovação no SIAPI continuam com o analista.</p>
+  <div id="ap-corpo"></div>
+  <p class="tg-botoes"><button id="ap-gerar" class="prim">Gerar arquivos preenchidos</button>
+    <span class="grow"></span> <button id="ap-siapi" title="Abre o processo no SIAPI; a aprovação é feita lá, pelo analista">Abrir no SIAPI</button> <button id="ap-fechar">Fechar</button></p>
+</dialog>
+
 <dialog id="dlg-cartao">
   <div id="kc-corpo"></div>
   <p><button id="kc-salvar" class="prim">Salvar</button> <button id="kc-cancelar">Cancelar</button> <span class="grow"></span> <button id="kc-excluir" class="link" style="color:var(--er)">Tirar do quadro</button></p>
@@ -1740,7 +1748,9 @@ function kCartaoEl(c, hj) {
         c.coluna === 'triagem' && c.triagem?.baixado_em ? h('div', { class: 'muted small' }, 'Arquivos baixados ' + hora(c.triagem.baixado_em) + (c.triagem.avisos ? ` · ⚠ ${c.triagem.avisos} problema(s)` : '')) : null,
         typeof aChip === 'function' ? aChip(c) : null,
         c.coluna === 'analise' && !a ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); kPegar(c.id); } }, 'Pegar') : null,
-        c.coluna === 'triagem' && typeof tAbrir === 'function' ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); tAbrir(c.id); } }, 'Triar') : null]);
+        c.coluna === 'triagem' && typeof tAbrir === 'function' ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); tAbrir(c.id); } }, 'Triar') : null,
+        c.aprovacao?.em ? h('div', { class: 'muted small' }, 'Arquivos da aprovação: ' + hora(c.aprovacao.em) + (c.aprovacao.avisos ? ` · ⚠ ${c.aprovacao.avisos}` : '')) : null,
+        (c.coluna === 'analise' || c.coluna === 'aprovados') && typeof apAbrir === 'function' ? h('button', { class: 'k-pegar', title: 'Preenche a chancela das pranchas e o carimbo do Anexo B', onclick: e => { e.stopPropagation(); apAbrir(c.id); } }, 'Aprovar') : null]);
   el.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', c.id));
   return el;
 }
@@ -1923,7 +1933,7 @@ const DWF = (() => {
     const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
     let i = 0, x = 0, y = 0;
     const st = { cor: [0, 0, 0], visivel: true, preenche: false, espessura: 0, fonte: { altura: 0, rot: 0, larg: 1024, nome: '' }, paleta: ACI.slice() };
-    const ops = [], desconhecidos = {};
+    const ops = [], desconhecidos = {}, avisoImg = {};
     const u8 = () => u[i++], i16 = () => { const v = dv.getInt16(i, true); i += 2; return v; }, u16 = () => { const v = dv.getUint16(i, true); i += 2; return v; },
       i32 = () => { const v = dv.getInt32(i, true); i += 4; return v; }, u32 = () => { const v = dv.getUint32(i, true); i += 4; return v; };
     const p32 = () => { x = (x + i32()) | 0; y = (y + i32()) | 0; return [x, y]; };
@@ -1962,6 +1972,11 @@ const DWF = (() => {
           if ((cod === 0x08 || cod === 0x0C) && n > 30) { // imagem JPEG (0x08) ou PNG (0x0C)
             const col = u16(), lin = u16(), a = p32(), b = p32(); i32(); const tam = u32();
             if (st.visivel) ops.push({ t: 'I', fmt: cod === 0x08 ? 'jpg' : 'png', col, lin, a, b, dados: u.slice(i, i + tam) });
+          } else if (((cod >= 0x02 && cod <= 0x09) || cod === 0x0D) && n > 20) {
+            // outras imagens (bitonal, indexada, RGB, Group4…): não desenha, mas os cantos são relativos e mudam o ponto atual
+            // (sem isso, tudo o que vem depois sai deslocado – ex.: brasão da chancela em Group4X, 0x0D)
+            u16(); u16(); p32(); p32();
+            avisoImg[cod] = (avisoImg[cod] || 0) + 1;
           }
           i = fim; break;
         }
@@ -2018,7 +2033,7 @@ const DWF = (() => {
         if (nums.length) st.paleta = nums.map(([r, g, b]) => [r, g, b]);
       } else if (/^\(Color /.test(t)) { const m = /\(Color\s+(\d+),(\d+),(\d+)/.exec(t); if (m) st.cor = [+m[1], +m[2], +m[3]]; }
     }
-    return { ops, desconhecidos };
+    return { ops, desconhecidos, avisoImg };
   }
 
   // ---------- PDF ----------
@@ -2794,6 +2809,396 @@ function aChip(c) {
     a.sessao_url && a.estado !== 'pronta' ? [' ', h('a', { href: a.sessao_url, target: '_blank', class: 'small' }, 'acompanhar')] : null,
     a.estado === 'erro' && a.pasta_id ? [' ', h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, 'disparar de novo')] : null);
 }
+
+</script>
+<script>
+// ===== Aprovar projeto (v12) =====
+// Botão "Aprovar" no cartão (Em análise / Aprovados). Na pasta da última análise (<destino>/<protocolo>/<Nª Análise>/):
+//  1) pranchas (PSCIP e ARQ): converte o DWF de novo em PDF (ou usa o PDF), acha em cada página o quadro da chancela
+//     do CBMAC ("Diretoria de Atividades Técnicas" … "Necessita vistoria final") e escreve, em vermelho, "<protocolo> de <data>";
+//  2) Anexo B, página 1: preenche o quadro "Espaço reservado para o carimbo do CBMAC" (nº de aprovação, tipo, nº do projeto
+//     anterior, NT-41 com data da comprovação, Parecer Técnico, data da aprovação). O tipo vem da Finalidade marcada pelo projetista;
+//  3) grava "<nome>_preenchido.pdf" na mesma pasta. ART e Declaração ficam como estão.
+// O texto entra como caixa de texto (FreeText, "máquina de escrever" do Acrobat): dá para ajustar no Acrobat antes de assinar.
+// Assinaturas (analista e CMT da OBM) continuam fora do app. O app não aprova nada no SIAPI.
+// O Anexo B vem certificado pelo RT (não deixa anotar): como no iLovePDF, a assinatura já feita sai da cópia preenchida.
+
+const AP_COR = [1, 0, 0];
+const AP_NOMES = { anexo: 'Anexo B', pranchas: ['PSCIP', 'ARQ'] };
+const AP_SUFIXO = '_preenchido';
+const AP_TIPOS = [ // opções do quadro do carimbo do Anexo B
+  { id: 'original', rot: 'Projeto Original', re: /\(\s*[^()]{0,3}\)\s*Projeto Original/i },
+  { id: 'recarimbamento', rot: 'Recarimbamento', re: /\(\s*[^()]{0,3}\)\s*Recarimbamento/i, num: true },
+  { id: 'parcial', rot: 'Substituição Parcial', re: /\(\s*[^()]{0,3}\)\s*Substitui[çc][ãa]o Parcial/i, num: true },
+  { id: 'total', rot: 'Substituição Total', re: /\(\s*[^()]{0,3}\)\s*Substitui[çc][ãa]o Total/i, num: true },
+];
+
+// ---------- texto da página em linhas, com a posição de cada caractere ----------
+// Larguras da Helvetica/Arial (em 1/1000 em) só para repartir a largura de cada pedaço de texto entre os caracteres.
+const AP_LARG = (() => {
+  const t = {}; const g = (s, w) => { for (const c of s) t[c] = w; };
+  g(' .,:;!|il', 278); g('Ijft/', 278); g('r-()', 333); g('_', 556); g('0123456789abdeghnopqu$', 556); g('ckszvxy', 500); g('mM', 833); g('wW', 944);
+  g('ABEKPSVXY', 667); g('CDHNRUw', 722); g('GOQ', 778); g('FTZ', 611); g('L', 556); g('J', 500); g('°º', 400);
+  return t;
+})();
+const apLargCar = c => AP_LARG[c] ?? AP_LARG[c.normalize('NFD')[0]] ?? 600;
+// itens do pdf.js → linhas: pedaços com a mesma direção e a mesma linha de base, encostados (sem buraco grande)
+function apLinhas(itens) {
+  const pedacos = [];
+  for (const it of itens) {
+    const s = it.str || ''; if (!s.trim()) continue;
+    const [a, b, , , e, f] = it.transform; const tam = Math.hypot(a, b) || it.height || 10;
+    const ux = a / tam, uy = b / tam; // direção do texto
+    const larg = it.width || 0, tot = [...s].reduce((x, c) => x + apLargCar(c), 0) || 1;
+    let acc = 0; const cars = [];
+    for (const c of s) { const w = apLargCar(c) / tot * larg; cars.push({ c, s0: acc, s1: acc + w }); acc += w; }
+    // coordenadas no sistema do texto: s ao longo da linha, n perpendicular (linha de base)
+    pedacos.push({ ux, uy, tam, s0: e * ux + f * uy, n: -e * uy + f * ux, larg, cars, str: s });
+  }
+  const linhas = [];
+  pedacos.sort((p, q) => (Math.round(p.ux * 100) - Math.round(q.ux * 100)) || (Math.round(p.uy * 100) - Math.round(q.uy * 100)) || (q.n - p.n) || (p.s0 - q.s0));
+  for (const p of pedacos) {
+    const l = linhas.find(l => Math.abs(l.ux - p.ux) < .01 && Math.abs(l.uy - p.uy) < .01 && Math.abs(l.n - p.n) < Math.max(1.2, p.tam * .2) &&
+      p.s0 - l.fim < Math.max(p.tam, l.tam) * 2.5 && p.s0 + p.larg > l.ini - l.tam);
+    if (l) { l.pedacos.push(p); l.fim = Math.max(l.fim, p.s0 + p.larg); l.ini = Math.min(l.ini, p.s0); l.tam = Math.max(l.tam, p.tam); }
+    else linhas.push({ ux: p.ux, uy: p.uy, n: p.n, tam: p.tam, ini: p.s0, fim: p.s0 + p.larg, pedacos: [p] });
+  }
+  for (const l of linhas) {
+    l.pedacos.sort((p, q) => p.s0 - q.s0);
+    let txt = ''; const pos = [];
+    for (const p of l.pedacos) {
+      if (txt && p.s0 - (pos[pos.length - 1]?.s1 ?? p.s0) > p.tam * .15) { txt += ' '; pos.push({ s0: pos[pos.length - 1].s1, s1: p.s0 }); }
+      for (const c of p.cars) { txt += c.c; pos.push({ s0: p.s0 + c.s0, s1: p.s0 + c.s1 }); }
+    }
+    l.texto = txt; l.pos = pos;
+  }
+  return linhas;
+}
+// ponto da página para (s, n) de uma linha
+const apPonto = (l, s, n = l.n) => [s * l.ux - n * l.uy, s * l.uy + n * l.ux];
+
+// ---------- caixa de texto vermelha (FreeText com aparência) ----------
+// centro (cx, cy) ou início (x, y da linha de base); direção (ux, uy) do texto da página
+function apCaixa(PDFLib, doc, pagina, fonte, texto, { s, n, l, tam, alinhar = 'centro' }) {
+  const { PDFName, PDFString, PDFHexString, PDFNumber } = PDFLib;
+  const larg = fonte.widthOfTextAtSize(texto, tam), alt = tam * 1.12, desc = tam * .22;
+  const s0 = alinhar === 'centro' ? s - larg / 2 : alinhar === 'fim' ? s - larg : s; // início do texto ao longo da linha
+  const pad = 1;
+  // cantos no sistema da linha → página
+  const cantos = [[s0 - pad, n - desc - pad], [s0 + larg + pad, n - desc - pad], [s0 + larg + pad, n + alt - desc + pad], [s0 - pad, n + alt - desc + pad]].map(([a, b]) => apPonto(l, a, b));
+  const xs = cantos.map(c => c[0]), ys = cantos.map(c => c[1]);
+  const rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const [ox, oy] = apPonto(l, s0, n); // origem da linha de base
+  const esc = t => t.replace(/[\\()]/g, m => '\\' + m);
+  const conteudo = `q ${AP_COR.join(' ')} rg BT /F1 ${tam.toFixed(2)} Tf ${l.ux.toFixed(5)} ${l.uy.toFixed(5)} ${(-l.uy).toFixed(5)} ${l.ux.toFixed(5)} ${(ox - rect[0]).toFixed(2)} ${(oy - rect[1]).toFixed(2)} Tm (${esc(texto)}) Tj ET Q`;
+  const ap = doc.context.stream(conteudo, { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, rect[2] - rect[0], rect[3] - rect[1]], Resources: { Font: { F1: fonte.ref } } });
+  const apRef = doc.context.register(ap);
+  const rot = Math.round(Math.atan2(l.uy, l.ux) * 180 / Math.PI / 90) * 90;
+  const quando = 'D:' + new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  const rc = `<?xml version="1.0"?><body xmlns="http://www.w3.org/1999/xhtml" xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/" xfa:APIVersion="Acrobat:11.0.0" xfa:spec="2.0.2" style="font-size:${tam.toFixed(2)}pt;text-align:left;color:#FF0000;font-weight:bold;font-style:normal;font-family:Helvetica;font-stretch:normal"><p dir="ltr">${texto.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p></body>`;
+  const annot = doc.context.obj({
+    Type: 'Annot', Subtype: 'FreeText', Rect: rect.map(v => +v.toFixed(3)), F: 4, IT: 'FreeTextTypewriter',
+    Contents: PDFHexString.fromText(texto), T: PDFHexString.fromText('Aprovação (app PSCIP)'), Subj: PDFHexString.fromText('Máquina de escrever'),
+    DA: PDFString.of(`/Helv ${tam.toFixed(2)} Tf 1 0 0 rg`), DS: PDFString.of(`font: Helvetica,sans-serif ${tam.toFixed(2)}pt; font-weight:bold; color:#FF0000`),
+    RC: PDFHexString.fromText(rc), BS: { W: 0 }, Q: 0, CA: 1, M: PDFString.of(quando), CreationDate: PDFString.of(quando),
+    NM: PDFString.of('pscip-' + Math.random().toString(36).slice(2)), AP: { N: apRef },
+  });
+  if (rot) annot.set(PDFName.of('Rotate'), PDFNumber.of((rot + 360) % 360));
+  pagina.node.addAnnot(doc.context.register(annot));
+  return rect;
+}
+
+// ---------- abrir / limpar / salvar ----------
+async function apPdfLib() {
+  if (window.PDFLib) return window.PDFLib;
+  await new Promise((ok, erro) => { const s = document.createElement('script'); s.src = new URL('lib/pdf-lib/pdf-lib.min.js', location.href).href; s.onload = ok; s.onerror = () => erro(new Error('não carregou lib/pdf-lib')); document.head.append(s); });
+  return window.PDFLib;
+}
+// tira as assinaturas já feitas (o arquivo vai mudar e elas ficariam "inválidas") e a certificação (DocMDP)
+function apTirarAssinaturas(PDFLib, doc) {
+  const { PDFName, PDFDict, PDFArray, PDFRef } = PDFLib; const ctx = doc.context; let tiradas = 0;
+  const cat = doc.catalog; cat.delete(PDFName.of('Perms'));
+  const af = cat.lookupMaybe(PDFName.of('AcroForm'), PDFDict); if (!af) return 0;
+  const campos = af.lookupMaybe(PDFName.of('Fields'), PDFArray);
+  const assinados = new Set();
+  const ehAssinado = d => d && d.lookup(PDFName.of('FT')) === PDFName.of('Sig') && d.get(PDFName.of('V'));
+  if (campos) {
+    for (let i = campos.size() - 1; i >= 0; i--) {
+      const ref = campos.get(i), d = ctx.lookup(ref);
+      if (!(d instanceof PDFDict) || !ehAssinado(d)) continue;
+      assinados.add(ref.toString());
+      const kids = d.lookupMaybe(PDFName.of('Kids'), PDFArray); if (kids) for (let k = 0; k < kids.size(); k++) assinados.add(kids.get(k).toString());
+      campos.remove(i); tiradas++;
+    }
+  }
+  for (const p of doc.getPages()) {
+    const an = p.node.lookupMaybe(PDFName.of('Annots'), PDFArray); if (!an) continue;
+    for (let i = an.size() - 1; i >= 0; i--) {
+      const r = an.get(i); const d = ctx.lookup(r);
+      if ((r instanceof PDFRef && assinados.has(r.toString())) || (d instanceof PDFDict && ehAssinado(d))) an.remove(i);
+    }
+  }
+  if (tiradas) af.delete(PDFName.of('SigFlags'));
+  return tiradas;
+}
+async function apAbrirPdf(PDFLib, bytes) {
+  const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+  if (doc.isEncrypted) throw new Error('o PDF está protegido por senha');
+  return doc;
+}
+async function apTextoPaginas(bytes, maxPag = 99) {
+  const pdfjs = typeof tPdfjs === 'function' ? await tPdfjs() : globalThis.pdfjsLib;
+  const d = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false }).promise;
+  const pags = [];
+  for (let i = 1; i <= Math.min(d.numPages, maxPag); i++) {
+    const p = await d.getPage(i); const tc = await p.getTextContent();
+    const itens = tc.items.slice();
+    try { // texto digitado como caixa de texto (ex.: "X" da Finalidade posto pelo projetista)
+      for (const a of await p.getAnnotations()) {
+        const t = a.contentsObj?.str || ''; if (a.subtype !== 'FreeText' || !t.trim()) continue;
+        const [x0, y0, x1, y1] = a.rect, tam = Math.min(12, (y1 - y0) * .8);
+        itens.push({ str: t.replace(/\s+/g, ' '), transform: [tam, 0, 0, tam, x0 + 1, y0 + (y1 - y0 - tam) / 2 + tam * .2], width: x1 - x0 - 2, height: tam });
+      }
+    } catch (e) {}
+    pags.push(apLinhas(itens));
+  }
+  await d.destroy();
+  return pags;
+}
+
+// ---------- pranchas: chancela ----------
+// Em cada página: linha "Necessita vistoria final" com "Diretoria de Atividades Técnicas" logo acima (mesma direção, até 20× a letra).
+// O nº vai na faixa entre as duas linhas vermelhas do quadro: 65% do caminho entre a base de "Diretoria" e a de "Necessita"
+// (medido no exemplo AP7963), centrado em "Necessita vistoria final", em Helvetica Bold ~1,45× a letra do quadro.
+function apAcharChancelas(linhas) {
+  const achadas = [];
+  for (const nec of linhas.filter(l => /necessita\s+vistoria\s+final/i.test(l.texto))) {
+    const i = nec.texto.search(/necessita\s+vistoria\s+final/i), j = i + 'Necessita vistoria final'.length - 1;
+    const sMeio = (nec.pos[i].s0 + nec.pos[Math.min(j, nec.pos.length - 1)].s1) / 2;
+    const dir = linhas.filter(l => l !== nec && Math.abs(l.ux - nec.ux) < .01 && Math.abs(l.uy - nec.uy) < .01 && /diretoria\s+de\s+atividades/i.test(l.texto) &&
+      l.n > nec.n && l.n - nec.n < nec.tam * 20 && Math.abs((l.ini + l.fim) / 2 - sMeio) < nec.tam * 15).sort((a, b) => a.n - b.n)[0];
+    if (!dir) continue;
+    const nota = linhas.find(l => l !== nec && Math.abs(l.ux - nec.ux) < .01 && /aprova[çc][ãa]o deste processo/i.test(l.texto) && nec.n - l.n > 0 && nec.n - l.n < nec.tam * 4);
+    achadas.push({ linha: nec, s: sMeio, n: dir.n + .65 * (nec.n - dir.n), tamQuadro: nec.tam, largQuadro: nota ? nota.fim - nota.ini : (nec.fim - nec.ini) * 2.2 });
+  }
+  return achadas;
+}
+async function apChancelarPrancha(PDFLib, bytes, texto) {
+  const paginas = await apTextoPaginas(bytes);
+  const doc = await apAbrirPdf(PDFLib, bytes);
+  const tiradas = apTirarAssinaturas(PDFLib, doc);
+  const fonte = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+  const pags = doc.getPages(), semChancela = [];
+  let feitas = 0;
+  paginas.forEach((linhas, k) => {
+    const ch = apAcharChancelas(linhas);
+    if (!ch.length) { semChancela.push(k + 1); return; }
+    for (const c of ch) {
+      let tam = c.tamQuadro * 1.45; const w = fonte.widthOfTextAtSize(texto, tam);
+      if (w > c.largQuadro * 1.12) tam *= c.largQuadro * 1.12 / w;
+      apCaixa(PDFLib, doc, pags[k], fonte, texto, { s: c.s, n: c.n - tam * .35, l: c.linha, tam });
+      feitas++;
+    }
+  });
+  return { bytes: await doc.save({ useObjectStreams: false }), paginas: pags.length, feitas, semChancela, assinaturasTiradas: tiradas };
+}
+
+// ---------- Anexo B: Finalidade e quadro do carimbo ----------
+function apFinalidade(linhas) {
+  // linha com "( X )" acima do quadro do carimbo
+  const topo = linhas.find(l => /de\s+aprova[çc][ãa]o\s+do\s+projeto/i.test(l.texto));
+  for (const l of linhas) {
+    if (topo && l.n <= topo.n) continue;
+    const m = /\(\s*[xX✓✔]\s*\)\s*(Aprova[çc][ãa]o conforme NT\s*-?\s*41|Substitui[çc][ãa]o conforme NT\s*-?\s*41|Aprova[çc][ãa]o|Substitui[çc][ãa]o)(.*)/i.exec(l.texto);
+    if (!m) continue;
+    const nt41 = /NT\s*-?\s*41/i.test(m[1]), subst = /substitui/i.test(m[1]);
+    const pm = /projeto\s*n[º°o]?\.?\s*([0-9][0-9\s\-./]*?(?:\s+de\s+[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{2,4})?)\s*\)/i.exec(m[2] || '');
+    let num = pm ? pm[1].replace(/\s*-\s*/g, '-').replace(/\s+/g, ' ').trim() : '';
+    if (/^0+-0+-0+/.test(num)) num = ''; // modelo sem preencher (000-00-00 de 00/00/0000)
+    return { texto: m[0].trim(), tipo: subst ? 'total' : 'original', nt41, numero: num };
+  }
+  return null;
+}
+async function apPreencherAnexoB(PDFLib, bytes, d) { // d: { protocolo, data:'dd/mm/aaaa', tipo, numero, nt41, dataComprovacao, parecer, numParecer }
+  const [linhas] = await apTextoPaginas(bytes, 1);
+  const doc = await apAbrirPdf(PDFLib, bytes);
+  const tiradas = apTirarAssinaturas(PDFLib, doc);
+  const fonte = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+  const pag = doc.getPages()[0], feitos = [], faltou = [];
+  const topo = linhas.find(l => /de\s+aprova[çc][ãa]o\s+do\s+projeto/i.test(l.texto));
+  if (!topo) throw new Error('não achei o quadro "Nº DE APROVAÇÃO DO PROJETO" na página 1 do Anexo B');
+  const abaixo = linhas.filter(l => l.n < topo.n && Math.abs(l.ux - topo.ux) < .01 && Math.abs(l.uy - topo.uy) < .01).sort((a, b) => b.n - a.n);
+  const tam = 12;
+  const escrever = (l, s, txt, alinhar = 'centro', t = tam) => apCaixa(PDFLib, doc, pag, fonte, txt, { s, n: l.n + 1, l, tam: t, alinhar });
+  const faixa = (l, ini, fim) => [l.pos[ini].s0, l.pos[fim - 1].s1];
+  // três campos "___ - ___ - ___" ou "___/___/___": 1º termina no fim do traço, 2º centrado, 3º começa no início do traço (não cobre os separadores)
+  const tres = (l, m, vals, t = tam) => {
+    let p = m.index;
+    for (let k = 1; k <= 3; k++) {
+      const ini = l.texto.indexOf(m[k], p); const [a, b] = faixa(l, ini, ini + m[k].length); p = ini + m[k].length;
+      const cabe = fonte.widthOfTextAtSize(vals[k - 1], t) <= b - a;
+      if (cabe || k === 2) escrever(l, (a + b) / 2, vals[k - 1], 'centro', t); else if (k === 1) escrever(l, b - 1, vals[0], 'fim', t); else escrever(l, a + 1, vals[2], 'inicio', t);
+    }
+  };
+  // nº de aprovação sobre "_____-_____-_____"
+  const partes = d.protocolo.split('.');
+  let lnum = null;
+  for (const l of abaixo) { const m = /(_{2,})\s*-\s*(_{2,})\s*-\s*(_{2,})/.exec(l.texto); if (m) { lnum = [l, m]; break; } }
+  if (lnum && partes.length === 3) {
+    const [l, m] = lnum; tres(l, m, partes);
+    feitos.push('nº ' + d.protocolo);
+  } else if (lnum) { const [l, m] = lnum; const [a, b] = faixa(l, m.index, m.index + m[0].length); escrever(l, (a + b) / 2, d.protocolo); feitos.push('nº ' + d.protocolo); }
+  else faltou.push('linha do nº de aprovação');
+  // marca "X" entre os parênteses de uma opção; devolve a linha
+  const marcar = (re, rotulo) => {
+    const l = abaixo.find(l => re.test(l.texto)); if (!l) { faltou.push(rotulo); return null; }
+    const i = l.texto.search(re), a = l.texto.indexOf('(', i), b = l.texto.indexOf(')', a + 1);
+    if (a < 0 || b < 0) { faltou.push(rotulo); return null; }
+    escrever(l, (l.pos[a].s1 + l.pos[b].s0) / 2, 'X'); feitos.push('X em ' + rotulo); return l;
+  };
+  const tipo = AP_TIPOS.find(t => t.id === d.tipo) || AP_TIPOS[0];
+  const lt = marcar(tipo.re, tipo.rot);
+  if (lt && tipo.num && d.numero) {
+    const m = /n[º°o]\s*do\s*projeto\s*aprovado\s*:?/i.exec(lt.texto);
+    if (m) { escrever(lt, lt.pos[m.index + m[0].length - 1].s1 + 4, d.numero, 'inicio'); feitos.push('projeto anterior ' + d.numero); } else faltou.push('campo do nº do projeto aprovado');
+  }
+  if (d.nt41) {
+    marcar(/\(\s*[^()]{0,3}\)\s*Por adequa[çc][ãa]o/i, 'Por adequação de edificação existente');
+    const l = abaixo.find(l => /Data da Comprova[çc][ãa]o/i.test(l.texto));
+    const m = l && /(_+)\s*\/\s*(_+)\s*\/\s*(_+)/.exec(l.texto), dt = (d.dataComprovacao || '').split('/');
+    if (m && dt.length === 3) { tres(l, m, dt); feitos.push('data da comprovação ' + d.dataComprovacao); }
+    else if (d.dataComprovacao) faltou.push('data da comprovação');
+  }
+  if (d.parecer) {
+    const l = marcar(/\(\s*[^()]{0,3}\)\s*Com Parecer T[ée]cnico/i, 'Com Parecer Técnico');
+    const m = l && /Parecer T[ée]cnico\s*n[º°o]?\s*:?/i.exec(l.texto);
+    if (m && d.numParecer) { escrever(l, l.pos[m.index + m[0].length - 1].s1 + 4, d.numParecer, 'inicio'); feitos.push('Parecer Técnico ' + d.numParecer); }
+  }
+  // data da aprovação: "Em: ___/___/_____"
+  const le = abaixo.find(l => /Em\s*:\s*_+\s*\/\s*_+\s*\/\s*_+/i.test(l.texto));
+  const dt = d.data.split('/');
+  if (le) { tres(le, /(_+)\s*\/\s*(_+)\s*\/\s*(_+)/.exec(le.texto), dt, 14); feitos.push('aprovado em ' + d.data); }
+  else faltou.push('linha "Em: __/__/____" da data');
+  return { bytes: await doc.save({ useObjectStreams: false }), feitos, faltou, assinaturasTiradas: tiradas };
+}
+
+// ---------- tela ----------
+const AP = { cartao: null, dir: null, arqs: {}, fin: null, res: null };
+const apDataBR = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
+const apHojeISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+// pasta da última análise e, para cada documento, o arquivo mais recente (procura nas análises anteriores se faltar)
+async function apAcharArquivos(dest, protocolo) {
+  let pp; try { pp = await dest.getDirectoryHandle(protocolo); } catch (e) { throw new Error(`não achei a pasta ${protocolo} em ${dest.name}`); }
+  const analises = [];
+  for await (const [n, x] of pp.entries()) { const m = x.kind === 'directory' && /^(\d+)\s*ª\s*An[áa]lise$/i.exec(n); if (m) analises.push({ n: +m[1], nome: n, dir: x }); }
+  if (!analises.length) throw new Error(`a pasta ${protocolo} não tem subpasta "Nª Análise"`);
+  analises.sort((a, b) => b.n - a.n);
+  const arqs = {};
+  const procurar = async (base, exts) => {
+    for (const a of analises) for (const e of exts) { try { const f = await a.dir.getFileHandle(base + '.' + e); return { base, ext: e, analise: a.nome, f }; } catch (x) {} }
+    return null;
+  };
+  arqs[AP_NOMES.anexo] = await procurar(AP_NOMES.anexo, ['pdf']);
+  for (const p of AP_NOMES.pranchas) arqs[p] = await procurar(p, ['dwf', 'pdf']);
+  return { ultima: analises[0], arqs, pasta: `${dest.name}/${protocolo}/${analises[0].nome}` };
+}
+async function apAbrir(id) {
+  const c = kCartao(K.q, id); if (!c) return;
+  AP.cartao = c; AP.res = null; AP.fin = null; AP.local = null;
+  const d = $('#dlg-aprovar'); $('#ap-titulo').textContent = 'Aprovar projeto – ' + c.protocolo;
+  const corpo = $('#ap-corpo'); corpo.innerHTML = ''; corpo.append(h('p', { class: 'muted' }, 'Procurando a pasta do processo…'));
+  $('#ap-gerar').disabled = true;
+  if (!d.open) d.showModal();
+  try {
+    const dest = await tPermissao('destino'); if (!dest) throw new Error('escolha a pasta de destino dos processos (a mesma da triagem).');
+    AP.local = await apAcharArquivos(dest, c.protocolo);
+    const ab = AP.local.arqs[AP_NOMES.anexo];
+    if (ab) { try { const [l] = await apTextoPaginas(await (await ab.f.getFile()).arrayBuffer(), 1); AP.fin = apFinalidade(l); } catch (e) { AP.fin = { erro: e.message }; } }
+  } catch (e) { corpo.innerHTML = ''; corpo.append(h('p', { class: 'erro' }, 'Não deu: ' + e.message)); return; }
+  apDesenhar();
+}
+function apDesenhar() {
+  const c = AP.cartao, L = AP.local, corpo = $('#ap-corpo'); corpo.innerHTML = '';
+  const fin = AP.fin && !AP.fin.erro ? AP.fin : null;
+  const fats = (c.fats || []).map(f => f.numero).filter(Boolean);
+  AP.v ||= {};
+  const v = AP.v.protocolo === c.protocolo ? AP.v : (AP.v = { protocolo: c.protocolo, data: apHojeISO(), tipo: fin?.tipo || 'original', numero: fin?.numero || '', nt41: !!fin?.nt41, dataComprovacao: '', parecer: fats.length > 0, numParecer: fats[0] || '' });
+  const campo = (rot, el) => h('label', { class: 'k-campo' }, h('span', {}, rot), el);
+  const tab = h('table', { class: 'tg-tab' }, h('tr', {}, ...['Documento', 'Arquivo usado', 'Sai como'].map(x => h('th', {}, x))));
+  for (const nome of [AP_NOMES.anexo, ...AP_NOMES.pranchas]) {
+    const a = L.arqs[nome];
+    tab.append(h('tr', { class: a ? '' : 'falta' }, h('td', {}, nome), h('td', {}, a ? `${a.analise}/${a.base}.${a.ext}` + (a.ext === 'dwf' ? ' (convertido de novo em PDF)' : '') : 'não achei'),
+      h('td', {}, a ? (AP.res?.[nome]?.nome ? tLinkArqDe(AP.res[nome].nome, L.ultima.dir) : nome + AP_SUFIXO + '.pdf') : '—')));
+  }
+  corpo.append(h('p', { class: 'small' }, h('b', {}, 'Pasta: '), L.pasta + ' (os preenchidos ficam aqui; ART e Declaração não mudam)'), tab,
+    h('p', { class: 'small' }, h('b', {}, 'Finalidade no Anexo B: '), fin ? fin.texto : AP.fin?.erro ? 'não li (' + AP.fin.erro + ')' : 'não achei o "( X )" – escolha o tipo abaixo'),
+    h('div', { class: 'k-linha' },
+      campo('Data da aprovação', h('input', { type: 'date', value: v.data, oninput: e => v.data = e.target.value })),
+      campo('Tipo (quadro do carimbo)', kSelect(AP_TIPOS.map(t => [t.id, t.rot]), v.tipo, x => { v.tipo = x; apDesenhar(); })),
+      AP_TIPOS.find(t => t.id === v.tipo)?.num ? campo('Nº do projeto aprovado', h('input', { value: v.numero, placeholder: '345-10-22 de 19/10/2022', style: 'width:200px', oninput: e => v.numero = e.target.value })) : null),
+    h('div', { class: 'k-linha' },
+      h('label', { class: 'k-campo' }, h('span', {}, 'NT-41'), h('span', {}, h('input', { type: 'checkbox', checked: v.nt41, onchange: e => { v.nt41 = e.target.checked; apDesenhar(); } }), ' Por adequação de edificação existente')),
+      v.nt41 ? campo('Data da comprovação', h('input', { type: 'date', value: v.dataComprovacao, oninput: e => v.dataComprovacao = e.target.value })) : null,
+      h('label', { class: 'k-campo' }, h('span', {}, 'FAT'), h('span', {}, h('input', { type: 'checkbox', checked: v.parecer, onchange: e => { v.parecer = e.target.checked; apDesenhar(); } }), ' Com Parecer Técnico')),
+      v.parecer ? campo('Nº do Parecer Técnico', h('input', { value: v.numParecer, style: 'width:160px', oninput: e => v.numParecer = e.target.value })) : null),
+    h('p', { class: 'muted small' }, `Nas pranchas: "${c.protocolo} de ${apDataBR(v.data)}" no quadro da chancela de cada página. Depois confira os PDFs e assine (analista e CMT da OBM) como hoje.`));
+  if (AP.res) corpo.append(h('div', { class: 'tg-avisos' }, h('b', {}, 'Resultado'), h('ul', {}, ...AP.res.linhas.map(x => h('li', { class: x.erro ? 'erro' : '' }, (x.erro ? '⚠ ' : '✓ ') + x.texto)))));
+  $('#ap-gerar').disabled = !L.arqs[AP_NOMES.anexo] && !AP_NOMES.pranchas.some(p => L.arqs[p]);
+}
+// abre um PDF de uma pasta numa aba
+function tLinkArqDe(nome, dir) {
+  return h('a', { href: '#', onclick: async ev => { ev.preventDefault(); try { const f = await (await dir.getFileHandle(nome)).getFile(); const u = URL.createObjectURL(new Blob([f], { type: 'application/pdf' })); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 120000); } catch (e) { aviso('Não abriu ' + nome + ': ' + e.message, 'erro'); } } }, nome);
+}
+async function apGerar() {
+  const c = AP.cartao, L = AP.local, v = AP.v, btn = $('#ap-gerar');
+  if (!v.data) return aviso('Escolha a data da aprovação.', 'erro');
+  if (v.nt41 && !v.dataComprovacao) return aviso('Informe a data da comprovação (NT-41).', 'erro');
+  if (AP_TIPOS.find(t => t.id === v.tipo)?.num && !v.numero.trim() && !confirm('Sem o nº do projeto aprovado anterior. Continuar assim mesmo?')) return;
+  btn.disabled = true; const linhas = []; AP.res = { linhas };
+  try {
+    const dest = await tPermissao('destino', false); if (!dest) throw new Error('sem acesso à pasta de destino');
+    const PDFLib = await apPdfLib(); const dir = L.ultima.dir; const dataBR = apDataBR(v.data);
+    for (const nome of AP_NOMES.pranchas) {
+      const a = L.arqs[nome]; if (!a) { linhas.push({ erro: true, texto: `${nome}: não achei o arquivo em nenhuma análise.` }); continue; }
+      btn.textContent = `Preparando ${nome}…`;
+      try {
+        let bytes = await (await a.f.getFile()).arrayBuffer();
+        if (a.ext === 'dwf') bytes = await (await DWF.paraPdf(bytes)).pdf.arrayBuffer();
+        const r = await apChancelarPrancha(PDFLib, bytes, `${c.protocolo} de ${dataBR}`);
+        const saida = nome + AP_SUFIXO + '.pdf'; await tGravar(dir, saida, new Blob([r.bytes], { type: 'application/pdf' }));
+        AP.res[nome] = { nome: saida };
+        linhas.push({ texto: `${saida}: chancela em ${r.feitas} de ${r.paginas} página(s).` });
+        if (r.semChancela.length) linhas.push({ erro: true, texto: `${nome}: não achei o quadro da chancela na(s) página(s) ${r.semChancela.join(', ')}. Escreva à mão nessas páginas.` });
+        if (r.assinaturasTiradas) linhas.push({ texto: `${nome}: ${r.assinaturasTiradas} assinatura(s) anterior(es) tirada(s) da cópia preenchida.` });
+      } catch (e) { linhas.push({ erro: true, texto: `${nome}: não preencheu (${e.message}).` }); }
+      apDesenhar();
+    }
+    const ab = L.arqs[AP_NOMES.anexo];
+    if (ab) {
+      btn.textContent = 'Preenchendo o Anexo B…';
+      try {
+        const r = await apPreencherAnexoB(PDFLib, await (await ab.f.getFile()).arrayBuffer(), { protocolo: c.protocolo, data: dataBR, tipo: v.tipo, numero: v.numero.trim(), nt41: v.nt41, dataComprovacao: apDataBR(v.dataComprovacao), parecer: v.parecer, numParecer: v.numParecer.trim() });
+        const saida = AP_NOMES.anexo + AP_SUFIXO + '.pdf'; await tGravar(dir, saida, new Blob([r.bytes], { type: 'application/pdf' }));
+        AP.res[AP_NOMES.anexo] = { nome: saida };
+        linhas.push({ texto: `${saida}: ${r.feitos.join(', ')}.` });
+        if (r.faltou.length) linhas.push({ erro: true, texto: `Anexo B: não achei ${r.faltou.join(', ')}. Complete à mão.` });
+        if (r.assinaturasTiradas) linhas.push({ texto: `Anexo B: a assinatura do RT foi tirada da cópia preenchida (o arquivo certificado não deixa escrever, como no iLovePDF). O original continua em Anexo B.pdf.` });
+      } catch (e) { linhas.push({ erro: true, texto: `Anexo B: não preencheu (${e.message}).` }); }
+    } else linhas.push({ erro: true, texto: 'Anexo B: não achei Anexo B.pdf em nenhuma análise.' });
+    const reg = { formato: 'aprovacao-pscip/1', protocolo: c.protocolo, em: agora(), por: kQuem(), data_aprovacao: dataBR, tipo: v.tipo, numero_anterior: v.numero, nt41: v.nt41, data_comprovacao: apDataBR(v.dataComprovacao), parecer_tecnico: v.parecer ? v.numParecer : '', finalidade_anexo_b: AP.fin?.texto || '', resultado: linhas };
+    await tGravar(dir, 'aprovacao.json', JSON.stringify(reg, null, 2));
+    const erros = linhas.filter(x => x.erro).length;
+    kAplicar(q => { const x = kCartao(q, c.id); if (x) { x.aprovacao = { em: reg.em, por: reg.por, data: dataBR, pasta: L.pasta, avisos: erros }; kHist(x, `Aprovação: arquivos preenchidos em ${L.pasta}` + (erros ? ` (${erros} aviso(s))` : '')); } });
+    aviso(erros ? 'Arquivos gerados com avisos: confira a lista.' : 'Arquivos preenchidos gravados. Abra e confira antes de assinar.', erros ? 'erro' : 'ok', 9000);
+  } catch (e) { aviso('Aprovar: ' + e.message, 'erro', 10000); }
+  btn.textContent = 'Gerar arquivos preenchidos'; btn.disabled = false; apDesenhar();
+}
+if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
+  $('#ap-gerar').onclick = apGerar;
+  $('#ap-siapi').onclick = () => { const c = AP.cartao; if (c) window.open(c.siapi_url || ('https://siapi.cbmac.ac.gov.br/analise-projeto/processo/ver/' + c.protocolo), '_blank'); };
+  $('#ap-fechar').onclick = () => $('#dlg-aprovar').close();
+});
+if (typeof module !== 'undefined') module.exports = { apLinhas, apAcharChancelas, apChancelarPrancha, apPreencherAnexoB, apFinalidade, apTextoPaginas };
 
 </script>
 </body>
