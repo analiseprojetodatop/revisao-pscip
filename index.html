@@ -61,6 +61,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
 .k-linha{display:flex;gap:12px;flex-wrap:wrap}.k-linha .k-campo{flex:1;min-width:140px}.k-etqs{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
 .k-siapi{display:flex;gap:10px;align-items:center;font-size:14px;padding:6px 12px;border-radius:8px;margin-bottom:10px;background:#f2f4f7}.k-siapi.ok{background:var(--okbg);color:var(--ok)}.k-siapi.erro{background:var(--erbg);color:var(--er)}.k-siapi.erro button.prim{color:#fff}
 .k-fat{display:flex;gap:8px;align-items:center;margin-bottom:4px}
+.nz-tab{border-collapse:collapse;width:100%;margin:4px 0 10px}.nz-tab td,.nz-tab th{border-bottom:1px solid #e4e7ec;padding:3px 6px;text-align:left;vertical-align:top}.nz-tab select{font-size:12px}.nz-falta{background:#fff6db}
 </style>
 </head>
 <body>
@@ -100,6 +101,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
       <button id="k-como" class="link">Extensão do SIAPI</button>
       <button id="k-feriados" title="Feriados que não contam no prazo">Feriados</button>
       <button id="k-copias" title="Cópias de segurança da fila">Cópias</button>
+      <button id="k-pastas-antigas" title="Copia os processos antigos da pasta da rede para o destino, com nomes e pastas normalizados">Pastas antigas</button>
     </div>
     <div id="k-siapi" class="k-siapi"></div>
     <div id="k-colunas"></div>
@@ -194,6 +196,17 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
   <div id="ap-corpo"></div>
   <p class="tg-botoes"><button id="ap-gerar" class="prim">Gerar arquivos preenchidos</button>
     <span class="grow"></span> <button id="ap-siapi" title="Abre o processo no SIAPI; a aprovação é feita lá, pelo analista">Abrir no SIAPI</button> <button id="ap-fechar">Fechar</button></p>
+</dialog>
+
+<dialog id="dlg-normalizar" style="max-width:980px;width:96vw">
+  <h2 style="margin-top:0">Pastas antigas: copiar e normalizar</h2>
+  <p class="small">Copia os processos da <b>origem</b> (pasta da rede, aberta só para leitura) para o <b>destino</b>, em <code>&lt;protocolo&gt;/1ª Análise</code>, <code>2ª Análise</code>… com os nomes da triagem (Anexo B, Declaracao do Proprietario, PSCIP, ARQ, ART PSCIP, ART ARQ). Arquivos soltos na pasta do protocolo viram a 1ª Análise. Na origem nada é movido, renomeado ou apagado; no destino nada é sobrescrito.</p>
+  <p class="small">Origem: <span id="nz-origem" class="muted"></span> <button id="nz-origem-trocar" class="link">escolher</button> ·
+    Destino: <span id="nz-destino" class="muted"></span> <button id="nz-destino-trocar" class="link">escolher</button></p>
+  <p class="small"><label><input type="checkbox" id="nz-so-fila"> Só os processos da coluna "Em análise" da fila</label> ·
+    <label><input type="checkbox" id="nz-pdf" checked> Gerar PDF das pranchas em DWF</label></p>
+  <div id="nz-corpo" style="max-height:60vh;overflow:auto"></div>
+  <p class="tg-botoes"><button id="nz-ler">Ler a origem</button> <button id="nz-copiar" class="prim">Copiar para o destino</button> <span class="grow"></span> <button id="nz-fechar">Fechar</button></p>
 </dialog>
 
 <dialog id="dlg-cartao">
@@ -1797,6 +1810,7 @@ function kEditar(id, v0) {
           kSelect([['responder', 'Responder'], ['respondido', 'Respondido']], f.status, x => v.fats[i].status = x),
           h('button', { class: 'link', onclick: () => { v.fats.splice(i, 1); ev0(); } }, 'tirar'))),
           h('button', { class: 'link', onclick: () => { const n = prompt('Número/nome do FAT (ex.: FAT 58/26 - Empresa):'); if (n) { (v.fats ||= []).push({ numero: n.trim(), status: 'responder', criado: agora() }); ev0(); } } }, '+ Novo FAT ligado a este processo'))));
+    if (typeof anBotao === 'function') { const b = anBotao(c); if (b) corpo.append(b); }
     if (c.etiquetas_trello?.length) corpo.append(h('p', { class: 'muted small' }, 'Etiquetas no Trello: ' + c.etiquetas_trello.join(', ')));
     if (c.siapi_coluna) corpo.append(h('p', { class: 'muted small' }, `SIAPI: ${c.siapi_coluna} · ${c.servico || ''} · ${c.siapi_dias} dias sem movimentação` + (c.siapi_analista ? ` · analista no SIAPI: ${c.siapi_analista}` : '') + ` · lido em ${hora(c.siapi_lido)} `, c.siapi_url ? h('a', { href: c.siapi_url, target: '_blank' }, 'abrir no SIAPI') : null));
   }
@@ -2504,7 +2518,12 @@ async function tMover(automatico) {
     const pasta = `${dest.name}/${c.protocolo}/${tNomeAnalise(n)}`; T.movido = pasta; T.dirAtual = dir;
     kAplicar(q => { const x = kCartao(q, c.id); if (x) { (x.triagem ||= {}).pasta = pasta; x.triagem.movido_em = agora(); kHist(x, `Triagem: ${qt} arquivos recortados para ${pasta}`); } });
     aviso(`Triagem ${automatico ? 'passou: ' : ''}${qt} arquivos recortados para ${pasta}. Agora finalize no SIAPI.`, 'ok', 10000);
-    if (typeof aAnalisar === 'function') aAnalisar(c, dir, n); // sobe ao Drive e dispara a análise do Claude (sem esperar)
+    // pergunta antes de disparar (v13): "Não" deixa para depois, pelo botão Analisar do cartão (coluna Em análise)
+    if (typeof aAnalisar === 'function') {
+      if (confirm(`Arquivos de ${c.protocolo} enviados para ${pasta}.\n\nIniciar a análise automática agora?\n\nOK = sim (manda ao Drive e dispara o Claude)\nCancelar = não (dá para iniciar depois pelo botão "Analisar" no cartão, em "Em análise")`))
+        aAnalisar(c, dir, n); // sobe ao Drive e dispara a análise do Claude (sem esperar)
+      else kAplicar(q => { const x = kCartao(q, c.id); if (x) kHist(x, 'Análise automática não iniciada após a triagem (fica para o botão Analisar)'); });
+    }
   } catch (e) { aviso('Não moveu: ' + e.message, 'erro', 10000); }
   tBotoes(); tDesenhar();
 }
@@ -2754,12 +2773,14 @@ async function aAnalisar(c, dir, n) {
     const prot = await aPasta(c.protocolo, cfg().pastaRaiz), sub = await aPasta(nomeSub, prot), ent = await aPasta(A_ENTRADA, sub);
     const estado = { formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: n, estado: 'enviando', pedido_em: agora(), por: kQuem(), arquivos: [] };
     await aGravarEstado(sub, estado);
-    const nomes = []; for await (const [nome, x] of dir.entries()) if (x.kind === 'file' && /\.(pdf|dwf|dwfx|json)$/i.test(nome) && nome !== 'triagem_claude.json') nomes.push(nome);
+    // lista: [{ nome (como vai ao Drive), f (File) }]. Da triagem: todos os arquivos da pasta. Do botão Analisar: já vem montada.
+    const lista = Array.isArray(dir) ? dir : [];
+    if (!Array.isArray(dir)) for await (const [nome, x] of dir.entries()) if (x.kind === 'file' && /\.(pdf|dwf|dwfx|json)$/i.test(nome) && nome !== 'triagem_claude.json') lista.push({ nome, f: await x.getFile() });
+    const nomes = lista.map(x => x.nome);
     let i = 0;
-    for (const nome of nomes) {
+    for (const { nome, f } of lista) {
       aviso(`Análise automática: enviando ${++i}/${nomes.length} (${nome})…`, 'info', 4000);
-      const f = await (await dir.getFileHandle(nome)).getFile();
-      await aSubir(nome, ent, f, /\.pdf$/i.test(nome) ? 'application/pdf' : /\.json$/i.test(nome) ? 'application/json' : 'application/octet-stream');
+      await aSubir(nome, ent, f, /\.pdf$/i.test(nome) ? 'application/pdf' : /\.json$/i.test(nome) ? 'application/json' : /\.docx$/i.test(nome) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/octet-stream');
       estado.arquivos.push(nome);
     }
     estado.estado = 'na_fila'; await aGravarEstado(sub, estado);
@@ -2768,6 +2789,7 @@ async function aAnalisar(c, dir, n) {
     estado.estado = 'disparada'; estado.sessao_url = r.sessao_url || ''; estado.disparada_em = agora(); await aGravarEstado(sub, estado);
     aMarcar(c.id, 'disparada', { pasta_id: sub, entrada_id: ent, sessao_url: estado.sessao_url }, `Análise automática disparada (${nomes.length} arquivos no Drive)`);
     aviso('Análise automática disparada. O cartão mostra "Análise pronta" quando o Claude terminar.', 'ok', 10000);
+    return true;
   } catch (e) {
     aMarcar(c.id, 'erro', { motivo: e.message }, 'Análise automática não disparada: ' + e.message);
     aviso('Análise automática não disparada: ' + e.message, 'erro', 12000);
@@ -3199,6 +3221,392 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
   $('#ap-fechar').onclick = () => $('#dlg-aprovar').close();
 });
 if (typeof module !== 'undefined') module.exports = { apLinhas, apAcharChancelas, apChancelarPrancha, apPreencherAnexoB, apFinalidade, apTextoPaginas };
+
+</script>
+<script>
+// ===== Pastas antigas: copiar da rede já normalizado (v13) =====
+// Botão "Pastas antigas" na Fila. Lê uma pasta de ORIGEM (aberta só para leitura: o navegador não deixa gravar, mover nem apagar nada lá)
+// e copia cada processo para <destino>/<protocolo>/<Nª Análise>/, com os mesmos nomes que a triagem dá:
+//   Anexo B, Declaracao do Proprietario, PSCIP, ARQ, ART PSCIP, ART ARQ (+ "Relatorio Nª Analise" para o relatório do analista).
+// Arquivos soltos na pasta do protocolo = 1ª Análise. Subpastas "2ª análise", "Retorno 1"… = Nª Análise.
+// Antes de copiar mostra a prévia (o analista pode trocar o tipo de cada arquivo ou o número da análise). No destino nada é sobrescrito.
+
+const N_TIPOS = [ // id → nome-base no destino (null = mantém o nome original)
+  ['Anexo B', 'Anexo B'], ['Declaracao do Proprietario', 'Declaração do Proprietário'], ['PSCIP', 'PSCIP (pranchas)'], ['ARQ', 'ARQ (pranchas)'],
+  ['ART PSCIP', 'ART PSCIP'], ['ART ARQ', 'ART ARQ'], ['Relatorio', 'Relatório da análise'], ['', 'Manter o nome'], ['-', 'Não copiar'],
+];
+const N_PROT = /AP\s*\d{4}\s*\.\s*\d{4}\s*\.\s*\d{4}\s*-\s*\d{2}|AP20\d{2}[A-Z0-9]{12,13}(?![A-Z0-9])/i; // novo (AP1234.5678.2026-11) e antigo (AP2022 + 12 a 13 letras/números)
+const N_ANTERIOR = 0, N_OUTRA = -1; // subpasta de projeto anterior aprovado / subpasta que fica como está
+const N_IGNORAR = /^(thumbs\.db|desktop\.ini|\.ds_store|~\$.*|.*\.tmp|.*\.lnk)$/i;
+const N = { origem: null, plano: null, copiando: false };
+
+const nProt = s => { const m = N_PROT.exec(s || ''); return m ? m[0].replace(/\s+/g, '').toUpperCase() : null; };
+const nExt = nome => (/\.([a-z0-9]+)$/i.exec(nome) || [, ''])[1].toLowerCase();
+// número da análise pelo nome da subpasta ("2ª Análise", "2 ANALISE", "Reanálise 2", "Retorno 1" → 2). null = não reconhecida
+function nNumAnalise(nome) {
+  const s = tNorm(nome);
+  if (/(antigo|anterior|aprovado)/.test(s)) return N_ANTERIOR;
+  let r = /^(\d+)\s*(a|o)?\s*relatorio$/.exec(s); if (r) return +r[1]; // "2º Relatorio" = pasta da 2ª análise
+  r = /^(\d+)\s*(a|o)?\s*an[a-z]*$/.exec(s); if (r) return +r[1];   // "1ª Anlse", "1 analise"
+
+  let m = /(\d+)\s*(a|o)?\s*(analise|reanalise|analize)/.exec(s) || /(analise|reanalise)\s*(\d+)/.exec(s);
+  if (m) return +(m[1] && /\d/.test(m[1]) ? m[1] : m[2]);
+  m = /(retorno|correcao|reenvio)\s*(\d+)/.exec(s) || /(\d+)\s*(o|a)?\s*(retorno|correcao|reenvio)/.exec(s);
+  if (m) return +(/\d/.test(m[2]) ? m[2] : m[1]) + 1;
+  if (/^(retorno|reanalise|correcao)$/.test(s)) return 2;
+  if (/^(1|primeira)\s*(a|o)?\s*analise$/.test(s)) return 1;
+  return N_OUTRA;
+}
+// tipo pelo nome do arquivo ('' = não reconhecido)
+function nTipoNome(nome, ext, protocolo) {
+  const s = ' ' + tNorm(nome.replace(/\.[^.]+$/, '')) + ' ';
+  const semProt = protocolo ? s.replace(' ' + tNorm(protocolo) + ' ', ' ') : s;
+  // relatório do analista: "1º Relatório de análise", "1_Relatorio_de_analise_assinado", "1. Parecer", "Relatorio01 AP…", "AP0001.0804.2026-10.docx", "01_AP….pdf"
+  if (/ (relatorio|parecer|notificacao)\d* /.test(s) && !/ memorial /.test(s) && !/ anexo /.test(s)) return 'Relatorio';
+  if (['docx', 'doc', 'pdf'].includes(ext) && protocolo && semProt !== s && !semProt.replace(/ (\d+|assinado|sa|copia|de|analise|relatorio|rel) /g, ' ').trim()) return 'Relatorio';
+  if (/ anexo? ?b /.test(s) || / memorial descritivo completo /.test(s)) return 'Anexo B';
+  if (/ declar/.test(s) || / anexo ?k /.test(s)) return 'Declaracao do Proprietario';
+  if (/ (art|rrt|trt)\d* /.test(s)) return / (arq\d*|arquitet\w*) /.test(s) ? 'ART ARQ' : / (pscip|inc|incendio|ppci|pcip|pci) /.test(s) ? 'ART PSCIP' : 'ART?';
+  if (['dwf', 'dwfx', 'pdf'].includes(ext)) {
+    if (/ (pscip|ppci|pcip|pci|psci|inc|incendio|preventivo|prevencao|spci|bombeiros?)\d* /.test(s)) return 'PSCIP';
+    if (/ (arq\d*|arquitet\w*)/.test(s)) return 'ARQ';
+  }
+  return '';
+}
+// nº do relatório escrito no nome ("2ª_Relatorio…" guardado na pasta da 3ª análise é o da 2ª)
+function nNumRelatorio(nome) {
+  const s = tNorm(nome); const m = /^(\d{1,2})\s/.exec(s) || /relatorio\s*(\d{1,2})\b/.exec(s);
+  return m && +m[1] > 0 && +m[1] < 20 ? +m[1] : null;
+}
+// tipo pelo conteúdo (só PDF; lê as 2 primeiras páginas)
+async function nTipoConteudo(file, it) {
+  try {
+    let buf = await file.arrayBuffer();
+    if (it && /^dwfx?$/.test(it.ext)) { // DWF com nome de código: gera o PDF (fica guardado para a cópia) e lê o texto
+      if (it.ext !== 'dwf') return '';
+      const r = await DWF.paraPdf(buf); it.pdfGerado = r.pdf; buf = await r.pdf.arrayBuffer();
+      const s = ' ' + tNorm(await tTextoPdf(buf, 3)) + ' ';
+      return / (incendio|extintor|extintores|hidrante|hidrantes|rota de fuga|emergencia|pscip|cbmac) /.test(s) ? 'PSCIP' : 'ARQ';
+    }
+    const pdfjs = await tPdfjs();
+    const d = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+    const p1 = await d.getPage(1); const vp = p1.getViewport({ scale: 1 }); const grande = Math.max(vp.width, vp.height) > 1300; // maior que A3
+    let txt = '';
+    for (let i = 1; i <= Math.min(d.numPages, 2); i++) txt += (await (await d.getPage(i)).getTextContent()).items.map(t => t.str).join(' ') + ' ';
+    await d.destroy();
+    const s = ' ' + tNorm(txt) + ' ', c = tColado(txt);
+    if (/relatoriodeanalisedeprojeto|relatoriodeanalise/.test(c)) return 'Relatorio';
+    if (/declaracaodoproprietario|declaracaodeproprietario|declaroparaosdevidosfins/.test(c)) return 'Declaracao do Proprietario';
+    if (/anexob/.test(c) && /(normatecnica01|memorial|areaaregularizar|finalidade)/.test(c) && !grande) return 'Anexo B';
+    if (/(anotacaoderesponsabilidadetecnica|registroderesponsabilidadetecnica|termoderesponsabilidadetecnica)/.test(c))
+      return / (incendio|panico|preventivo|pscip|ppci) /.test(s) ? 'ART PSCIP' : / (arquitet\w*) /.test(s) ? 'ART ARQ' : 'ART PSCIP';
+    if (grande) return / (incendio|extintor|extintores|hidrante|hidrantes|rota de fuga|iluminacao de emergencia|sinalizacao de emergencia|pscip) /.test(s) ? 'PSCIP' : 'ARQ';
+  } catch (e) { /* PDF que não abre: fica para o analista escolher */ }
+  return '';
+}
+
+// ---------- varredura da origem ----------
+async function* nArquivos(dir, rel = '') { // todos os arquivos, com o caminho relativo
+  for await (const [nome, x] of dir.entries()) {
+    if (x.kind === 'file') { if (!N_IGNORAR.test(nome)) yield { rel: rel + nome, nome, h: x }; }
+    else yield* nArquivos(x, rel + nome + '/');
+  }
+}
+// acha as pastas de protocolo (até 3 níveis abaixo da origem)
+async function nAcharProtocolos(dir, pular, nivel = 0, caminho = '') {
+  const achados = [];
+  for await (const [nome, x] of dir.entries()) {
+    if (x.kind !== 'directory' || (nivel === 0 && pular && nome === pular)) continue;
+    const p = nProt(nome);
+    if (p) { achados.push({ protocolo: p, nomeOrig: caminho + nome, dir: x }); continue; }
+    if (nivel >= 1) { let tem = false; for await (const [, y] of x.entries()) if (y.kind === 'file') { tem = true; break; } if (tem) (N.semProt ||= []).push(caminho + nome); }
+    if (nivel < 2 && !/^(_|\.)/.test(nome)) achados.push(...await nAcharProtocolos(x, pular, nivel + 1, caminho + nome + '/'));
+  }
+  return achados;
+}
+async function nPlanejarProtocolo(pp, avisoPasso) {
+  const itens = [];
+  const add = (n, a, sub) => itens.push({ n, sub, rel: a.rel, nome: a.nome, h: a.h, ext: nExt(a.nome), tipo: '', auto: '' });
+  for await (const [nome, x] of pp.dir.entries()) {
+    if (x.kind === 'file') { if (!N_IGNORAR.test(nome)) add(1, { rel: nome, nome, h: x }, ''); continue; }
+    const n = nNumAnalise(nome);
+    for await (const a of nArquivos(x, nome + '/')) add(n, a, nome);
+  }
+  for (const it of itens) {
+    it.tipo = nTipoNome(it.nome, it.ext, pp.protocolo);
+    if (it.tipo === 'ART?') { // ART/RRT sem dizer de qual projeto: olha o texto
+      it.tipo = 'ART PSCIP';
+      if (it.ext === 'pdf') try { const s = ' ' + tNorm(await tTextoPdf(await (await it.h.getFile()).arrayBuffer(), 2)) + ' ';
+        if (!/ (incendio|panico|preventivo|pscip|ppci|pcip) /.test(s) && / arquitet\w* /.test(s)) { it.tipo = 'ART ARQ'; it.porConteudo = true; } } catch (e) {}
+    }
+    if (!it.tipo && (it.ext === 'pdf' || it.ext === 'dwf') && it.n > 0) { avisoPasso?.(it.nome); it.tipo = await nTipoConteudo(await it.h.getFile(), it); if (it.tipo) it.porConteudo = true; }
+    it.auto = it.tipo;
+  }
+  return { protocolo: pp.protocolo, nomeOrig: pp.nomeOrig, itens, incluir: true };
+}
+// nome final de cada arquivo (sem repetir dentro da mesma análise)
+function nNomesFinais(proc) {
+  const usados = {};
+  // na mesma análise, o assinado fica com o nome principal (ex.: Anexo B assinado = "Anexo B.pdf", o outro = "Anexo B (2).pdf")
+  const ordem = [...proc.itens].sort((a, b) => (/assinad/i.test(b.nome) - /assinad/i.test(a.nome)) || a.rel.localeCompare(b.rel));
+  for (const it of ordem) {
+    it.destino = null; if (it.tipo === '-' || it.n == null) continue;
+    if (it.n === N_OUTRA || it.n === N_ANTERIOR) { // fica como está, numa pasta à parte
+      const pasta = it.n === N_ANTERIOR ? 'Projeto anterior' : it.sub;
+      it.destino = { pasta, nome: it.rel.split('/').slice(1).join(' - ') }; continue;
+    }
+    const pasta = tNomeAnalise(it.n);
+    const nr = nNumRelatorio(it.nome) || it.n;
+    let base = it.tipo === 'Relatorio' ? `Relatorio ${nr}ª Analise` + (/assinad/i.test(it.nome) ? ' assinado' : '') : it.tipo || it.nome.replace(/\.[^.]+$/, '');
+    if (!it.tipo && it.rel.split('/').length > 2) base = it.rel.split('/').slice(1, -1).join(' - ') + ' - ' + base; // subpasta dentro da análise
+    const ext = it.ext ? '.' + it.ext : '';
+    let nome = base + ext, k = 2; const u = (usados[pasta] ||= new Set());
+    while (u.has(nome.toLowerCase())) nome = `${base} (${k++})${ext}`;
+    u.add(nome.toLowerCase()); it.destino = { pasta, nome };
+  }
+}
+
+// ---------- janela ----------
+async function nAbrir() {
+  N.plano = null; const d = $('#dlg-normalizar');
+  $('#nz-corpo').innerHTML = ''; nDesenharPastas(); nBotoes();
+  $('#nz-corpo').append(h('p', { class: 'muted small' }, 'Escolha a pasta de origem (a pasta da rede com os processos) e clique em "Ler a origem". Nada é copiado antes de você confirmar.'));
+  if (!d.open) d.showModal();
+}
+async function nOrigemSalva() { if (N.origem) return N.origem; try { N.origem = await tIdb('readonly', s => s.get('pasta_origem')) || null; } catch (e) {} return N.origem; }
+async function nEscolherOrigem() {
+  if (!window.showDirectoryPicker) return aviso('Este navegador não abre pastas. Use o Chrome ou o Edge.', 'erro', 8000);
+  try { N.origem = await window.showDirectoryPicker({ id: 'pscip-origem', mode: 'read' }); } catch (e) { return null; }
+  try { await tIdb('readwrite', s => s.put(N.origem, 'pasta_origem')); } catch (e) {}
+  nDesenharPastas(); return N.origem;
+}
+async function nPermOrigem() {
+  const p = await nOrigemSalva(); if (!p) return nEscolherOrigem();
+  try { if ((await p.queryPermission({ mode: 'read' })) === 'granted' || (await p.requestPermission({ mode: 'read' })) === 'granted') return p; } catch (e) {}
+  return nEscolherOrigem();
+}
+async function nDesenharPastas() {
+  const o = await nOrigemSalva(), dst = await tPastaSalva('destino');
+  $('#nz-origem').textContent = o ? o.name + ' (só leitura)' : 'não escolhida';
+  $('#nz-destino').textContent = dst ? dst.name : 'não escolhida';
+}
+function nBotoes() {
+  $('#nz-ler').disabled = N.copiando;
+  $('#nz-copiar').disabled = N.copiando || !N.plano || !N.plano.some(p => p.incluir);
+}
+async function nLer() {
+  const orig = await nPermOrigem(); if (!orig) return;
+  const dest = await tPermissao('destino'); if (!dest) return aviso('Escolha a pasta de destino (a mesma da triagem, ex.: teste-2026).', 'erro');
+  if (await orig.isSameEntry(dest)) return aviso('Origem e destino são a mesma pasta. Escolha outra.', 'erro');
+  const soFila = $('#nz-so-fila').checked;
+  const naFila = new Set((K.q?.cartoes || []).filter(c => c.coluna === 'analise' && c.protocolo).map(c => c.protocolo.toUpperCase()));
+  if (soFila && !naFila.size) return aviso('A coluna "Em análise" da fila está vazia. Desmarque "Só os processos da coluna Em análise" ou atualize a fila.', 'erro', 8000);
+  const corpo = $('#nz-corpo'); corpo.innerHTML = ''; const st = h('p', { class: 'muted' }, 'Procurando as pastas de protocolo…'); corpo.append(st);
+  $('#nz-ler').disabled = true;
+  try {
+    N.semProt = []; let pps = await nAcharProtocolos(orig, dest.name);
+    const fora = soFila ? pps.filter(p => !naFila.has(p.protocolo)) : [];
+    if (soFila) pps = pps.filter(p => naFila.has(p.protocolo));
+    const plano = [];
+    for (const [i, pp] of pps.entries()) {
+      st.textContent = `Lendo ${i + 1}/${pps.length}: ${pp.nomeOrig}`;
+      const pr = await nPlanejarProtocolo(pp, nome => st.textContent = `Lendo ${i + 1}/${pps.length}: ${pp.protocolo} – abrindo ${nome}`);
+      try { await dest.getDirectoryHandle(pr.protocolo); pr.jaExiste = true; } catch (e) {}
+      nNomesFinais(pr); plano.push(pr);
+    }
+    N.plano = plano; N.fora = fora;
+    N.semPasta = soFila ? [...naFila].filter(p => !pps.some(x => x.protocolo === p)) : [];
+    nDesenhar();
+  } catch (e) { corpo.innerHTML = ''; corpo.append(h('p', { class: 'erro' }, 'Não leu a origem: ' + e.message)); }
+  nBotoes();
+}
+function nDesenhar() {
+  const corpo = $('#nz-corpo'); corpo.innerHTML = '';
+  const P = N.plano || [];
+  const semTipo = P.reduce((s, p) => s + p.itens.filter(i => !i.tipo && i.n > 0).length, 0), semN = P.reduce((s, p) => s + p.itens.filter(i => i.n === N_OUTRA).length, 0);
+  corpo.append(h('p', {}, `${P.length} processos encontrados` + (N.fora?.length ? ` · ${N.fora.length} pastas de outros protocolos ficaram de fora (não estão em "Em análise")` : '')
+    + (semTipo ? ` · ${semTipo} arquivos sem tipo reconhecido (ficam com o nome original, ou escolha o tipo)` : '') + (semN ? ` · ${semN} arquivos em subpastas que não são de análise (em amarelo): vão como estão, numa pasta com o mesmo nome; troque se for o caso` : '')));
+  if (N.semProt?.length) corpo.append(h('p', { class: 'small erro' }, 'Pastas com arquivos mas sem nº de protocolo no nome (não copiadas): ' + N.semProt.join(', ')));
+  if (N.semPasta?.length) corpo.append(h('p', { class: 'small erro' }, 'Na fila "Em análise" mas sem pasta na origem: ' + N.semPasta.join(', ')));
+  const tipoSel = it => { const s = h('select', { onchange: e => { it.tipo = e.target.value; nNomesFinais(proc(it)); nDesenhar(); } }); for (const [v, r] of N_TIPOS) s.append(h('option', { value: v, selected: it.tipo === v }, r)); return s; };
+  const numSel = it => { const s = h('select', { onchange: e => { const v = +e.target.value; for (const x of proc(it).itens) if (x.sub === it.sub) x.n = v; nNomesFinais(proc(it)); nDesenhar(); } });
+    for (let i = 1; i <= 8; i++) s.append(h('option', { value: i, selected: it.n === i }, i + 'ª análise'));
+    s.append(h('option', { value: N_ANTERIOR, selected: it.n === N_ANTERIOR }, 'Projeto anterior'), h('option', { value: N_OUTRA, selected: it.n === N_OUTRA }, 'Pasta como está')); return s; };
+  const proc = it => P.find(p => p.itens.includes(it));
+  for (const p of P) {
+    const porAnalise = {};
+    for (const it of p.itens) (porAnalise[it.n] ||= []).push(it);
+    const tab = h('table', { class: 'nz-tab small' }, h('tr', {}, h('th', {}, 'Na origem'), h('th', {}, 'Análise'), h('th', {}, 'Tipo'), h('th', {}, 'Fica no destino como')));
+    for (const n of Object.keys(porAnalise).sort((a, b) => (+a < 1 ? 99 - a : +a) - (+b < 1 ? 99 - b : +b)))
+      for (const it of porAnalise[n]) tab.append(h('tr', { class: it.n === N_OUTRA ? 'nz-falta' : '' },
+        h('td', {}, it.rel), h('td', {}, it.sub ? numSel(it) : '1ª (solta)'), h('td', {}, tipoSel(it), it.porConteudo ? h('span', { class: 'muted', title: 'Reconhecido pelo conteúdo do PDF' }, ' 🔎') : null),
+        h('td', {}, it.destino ? `${it.destino.pasta}/${it.destino.nome}` : h('span', { class: 'muted' }, it.tipo === '-' ? 'não copia' : 'escolha a análise'))));
+    corpo.append(h('details', { open: P.length <= 3 },
+      h('summary', {}, h('label', { onclick: e => e.stopPropagation() }, h('input', { type: 'checkbox', checked: p.incluir, onchange: e => { p.incluir = e.target.checked; nBotoes(); } }), ' '),
+        h('b', {}, p.protocolo), ` · ${p.itens.length} arquivos · ${Object.keys(porAnalise).filter(n => +n > 0).length} análise(s)` + (p.nomeOrig !== p.protocolo ? ` · pasta "${p.nomeOrig}"` : ''),
+        p.jaExiste ? h('span', { class: 'chip warn', title: 'Só entram os arquivos que ainda não existem lá' }, ' já existe no destino') : null),
+      tab));
+  }
+  nBotoes();
+}
+async function nCopiar() {
+  const P = (N.plano || []).filter(p => p.incluir);
+  const total = P.reduce((s, p) => s + p.itens.filter(i => i.destino).length, 0);
+  if (!confirm(`Copiar ${total} arquivos de ${P.length} processos para o destino?\n\nA origem só é lida (nada é movido ou apagado lá). No destino, arquivo que já existe não é sobrescrito.`)) return;
+  const dest = await tPermissao('destino'); if (!dest) return;
+  const gerarPdf = $('#nz-pdf').checked;
+  N.copiando = true; nBotoes(); const btn = $('#nz-copiar'); let feitos = 0, pulados = 0, erros = 0, pdfs = 0;
+  const res = [];
+  for (const p of P) {
+    const reg = { formato: 'normalizacao-pscip/1', protocolo: p.protocolo, pasta_origem: `${N.origem.name}/${p.nomeOrig}`, em: agora(), por: kQuem(), arquivos: [] };
+    try {
+      const pd = await dest.getDirectoryHandle(p.protocolo, { create: true });
+      const subs = {};
+      for (const it of p.itens.filter(i => i.destino)) {
+        btn.textContent = `Copiando ${++feitos}/${total}…`;
+        let sd = subs[it.destino.pasta]; if (!sd) { sd = pd; for (const parte of it.destino.pasta.split('/')) sd = await sd.getDirectoryHandle(parte, { create: true }); subs[it.destino.pasta] = sd; }
+        let existe = false; try { await sd.getFileHandle(it.destino.nome); existe = true; } catch (e) {}
+        if (existe) { pulados++; reg.arquivos.push({ origem: it.rel, destino: `${it.destino.pasta}/${it.destino.nome}`, tipo: it.tipo, pulado: 'já existia' }); continue; }
+        try { await tGravar(sd, it.destino.nome, await it.h.getFile()); reg.arquivos.push({ origem: it.rel, destino: `${it.destino.pasta}/${it.destino.nome}`, tipo: it.tipo || null }); }
+        catch (e) { erros++; reg.arquivos.push({ origem: it.rel, erro: e.message }); }
+      }
+      // DWF → PDF das pranchas (igual à triagem), quando não há o PDF de mesmo nome
+      if (gerarPdf) for (const it of p.itens.filter(i => i.destino && i.n > 0 && i.ext === 'dwf' && subs[i.destino.pasta])) {
+        const sd = subs[it.destino.pasta], pdfNome = it.destino.nome.replace(/\.dwf$/i, '.pdf');
+        let existe = false; try { await sd.getFileHandle(pdfNome); existe = true; } catch (e) {}
+        if (existe) continue;
+        btn.textContent = `Gerando ${p.protocolo}/${it.destino.pasta}/${pdfNome}…`;
+        try { const r = it.pdfGerado ? { pdf: it.pdfGerado, avisos: [] } : await DWF.paraPdf(await (await sd.getFileHandle(it.destino.nome)).getFile().then(f => f.arrayBuffer())); await tGravar(sd, pdfNome, r.pdf); pdfs++; reg.arquivos.push({ gerado: `${it.destino.pasta}/${pdfNome}`, de: it.destino.nome, avisos: r.avisos }); }
+        catch (e) { reg.arquivos.push({ gerado: null, de: it.destino.nome, erro: 'DWF→PDF: ' + e.message }); }
+      }
+      await tGravar(pd, 'normalizacao.json', JSON.stringify(reg, null, 2));
+      res.push(`${p.protocolo}: ok`);
+    } catch (e) { erros++; res.push(`${p.protocolo}: erro (${e.message})`); }
+  }
+  N.copiando = false; btn.textContent = 'Copiar para o destino'; nBotoes();
+  aviso(`Pronto: ${feitos - pulados - erros} arquivos copiados` + (pdfs ? `, ${pdfs} PDFs gerados dos DWF` : '') + (pulados ? `, ${pulados} já existiam (não mexi)` : '') + (erros ? `, ${erros} com erro (veja normalizacao.json)` : '') + '.', erros ? 'erro' : 'ok', 15000);
+  $('#nz-corpo').prepend(h('p', { class: 'ok' }, 'Cópia terminada. ' + res.join(' · ')));
+}
+function nIniciar() {
+  if (!$('#k-pastas-antigas')) return;
+  $('#k-pastas-antigas').onclick = nAbrir;
+  $('#nz-origem-trocar').onclick = nEscolherOrigem;
+  $('#nz-destino-trocar').onclick = async () => { await tEscolherPasta('destino'); nDesenharPastas(); };
+  $('#nz-ler').onclick = nLer; $('#nz-copiar').onclick = nCopiar; $('#nz-fechar').onclick = () => $('#dlg-normalizar').close();
+}
+nIniciar();
+
+</script>
+<script>
+// ===== Botão "Analisar" (v13) =====
+// Fica só dentro do cartão aberto e só na coluna "Em análise". Monta os arquivos da pasta do processo no destino
+// (<destino>/<protocolo>/<Nª Análise>/) e dispara a mesma análise automática da triagem (analise.js).
+// Documento que falta na última análise (retorno costuma trazer só o PSCIP corrigido) é buscado nas análises anteriores.
+// No retorno, o relatório da análise anterior vai como relatorio_pendencias_analise_anterior.<pdf|docx>.
+
+const AN_DOCS = ['Anexo B', 'Declaracao do Proprietario', 'PSCIP', 'ARQ', 'ART PSCIP', 'ART ARQ'];
+const AN_PULAR = /(_preenchido\.pdf|^triagem_claude\.json|^aprovacao\.json|^normalizacao\.json|^dados_siapi\.json)$/i;
+
+async function anAnalises(dest, protocolo) {
+  let pp; try { pp = await dest.getDirectoryHandle(protocolo); } catch (e) { throw new Error(`não achei a pasta ${protocolo} em ${dest.name}. Use "Pastas antigas" para copiar o processo da rede.`); }
+  const lista = [];
+  for await (const [n, x] of pp.entries()) { const m = x.kind === 'directory' && /^(\d+)\s*ª\s*An[áa]lise$/i.exec(n); if (m) lista.push({ n: +m[1], nome: n, dir: x }); }
+  if (!lista.length) throw new Error(`a pasta ${protocolo} não tem subpasta "Nª Análise" (arquivos soltos? use "Pastas antigas" para normalizar).`);
+  return lista.sort((a, b) => b.n - a.n);
+}
+async function anArquivosDe(dir) { const m = new Map(); for await (const [nome, x] of dir.entries()) if (x.kind === 'file') m.set(nome, x); return m; }
+const anBase = nome => nome.replace(/\.[^.]+$/, '');
+
+// monta a lista do que vai ao Drive: [{ nome, f, de }]
+async function anMontar(c, dest) {
+  const analises = await anAnalises(dest, c.protocolo);
+  let atual = analises.find(a => a.n === (c.analise_n || 0)) || analises[0];
+  const avisos = [];
+  if (c.analise_n && atual.n !== c.analise_n) avisos.push(`O cartão diz ${c.analise_n}ª análise, mas a pasta mais recente é "${atual.nome}". Vou usar essa.`);
+  const arqAtual = await anArquivosDe(atual.dir);
+  const envio = [], tem = new Set();
+  // DWF sem PDF: gera o PDF (igual à triagem) e grava na mesma pasta
+  for (const [nome, x] of [...arqAtual]) {
+    if (!/\.dwf$/i.test(nome) || arqAtual.has(anBase(nome) + '.pdf')) continue;
+    try {
+      aviso(`Gerando ${anBase(nome)}.pdf…`, 'info', 4000);
+      const r = await DWF.paraPdf(await (await x.getFile()).arrayBuffer());
+      await tGravar(atual.dir, anBase(nome) + '.pdf', r.pdf);
+      arqAtual.set(anBase(nome) + '.pdf', await atual.dir.getFileHandle(anBase(nome) + '.pdf'));
+    } catch (e) { avisos.push(`Não gerou ${anBase(nome)}.pdf do DWF (${e.message}).`); }
+  }
+  for (const [nome, x] of arqAtual) {
+    if (AN_PULAR.test(nome) || !/\.(pdf|dwf|dwfx|json)$/i.test(nome) || (/^relatorio/i.test(nome) && !nome.startsWith(T_REL_ANTERIOR))) continue; // relatório desta análise não vai
+    envio.push({ nome, f: await x.getFile(), de: atual.nome }); tem.add(anBase(nome));
+  }
+  // documentos que faltam: versão mais recente das análises anteriores
+  for (const doc of AN_DOCS) {
+    if (tem.has(doc)) continue;
+    for (const a of analises.filter(a => a.n < atual.n)) {
+      const m = await anArquivosDe(a.dir); const achados = [...m].filter(([nome]) => anBase(nome) === doc && /\.(pdf|dwf|dwfx)$/i.test(nome));
+      if (!achados.length) continue;
+      for (const [nome, x] of achados) envio.push({ nome, f: await x.getFile(), de: a.nome });
+      tem.add(doc); break;
+    }
+    if (!tem.has(doc) && doc !== 'ART ARQ') avisos.push(`Não achei "${doc}" em nenhuma análise do processo.`);
+  }
+  // relatório anterior (só retorno)
+  if (atual.n > 1 && !envio.some(x => x.nome.startsWith(T_REL_ANTERIOR))) {
+    // relatório da análise anterior: na pasta anterior ou guardado na atual ("Relatorio 1ª Analise assinado.pdf"); prefere o PDF assinado
+    const alvo = atual.n - 1, ant = analises.find(a => a.n === alvo); let rel = null, melhor = 0;
+    for (const a of [ant, atual].filter(Boolean)) for (const [nome, x] of await anArquivosDe(a.dir)) {
+      if (!/^relatorio/.test(tNorm(nome)) || nome.startsWith(T_REL_ANTERIOR) || !/\.(pdf|docx)$/i.test(nome)) continue;
+      const nr = nNumRelatorio(nome.replace(/^relatorio[_ ]*/i, '')) ?? nNumRelatorio(nome);
+      if (nr ? nr !== alvo : a !== ant) continue;
+      const pontos = /\.pdf$/i.test(nome) ? (/assinad/i.test(nome) ? 3 : 2) : 1;
+      if (pontos > melhor) { melhor = pontos; rel = [nome, x, a.nome]; }
+    }
+    if (rel) envio.push({ nome: T_REL_ANTERIOR + '.' + nExt(rel[0]), f: await rel[1].getFile(), de: `${rel[2]}/${rel[0]}` });
+    if (!rel) avisos.push(`Retorno sem o relatório da ${atual.n - 1}ª análise na pasta: o Claude vai procurar no Drive.`);
+  }
+  // processo antigo sem triagem pelo app: triagem.json mínimo, para o Claude saber de onde veio
+  if (!envio.some(x => x.nome === 'triagem.json')) {
+    const tj = { formato: 'triagem-pscip/1', origem: 'botao-analisar', protocolo: c.protocolo, analise_n: atual.n, lido_em: agora(), por: kQuem(),
+      servico: c.servico || null, dados_siapi: null, avisos: [], nota: 'Processo sem triagem pelo app (pasta antiga normalizada). Não há dados do SIAPI nem leitura por regras.' };
+    envio.push({ nome: 'triagem.json', f: new Blob([JSON.stringify(tj, null, 2)], { type: 'application/json' }), de: 'gerado agora' });
+  }
+  return { atual, envio, avisos };
+}
+
+async function anAnalisar(id) {
+  const c = kCartao(K.q, id); if (!c) return;
+  if (c.coluna !== 'analise') return aviso('O botão Analisar só vale para processos em "Em análise".', 'erro');
+  if (!kModoDrive()) return aviso('Para analisar, o app precisa estar conectado ao Drive.', 'erro', 8000);
+  if (!cfg().ponte) return aviso('Falta o endereço da ponte (⚙).', 'erro', 8000);
+  const btn = $('#kc-analisar'); if (btn) { btn.disabled = true; btn.textContent = 'Procurando os arquivos…'; }
+  const volta = () => { if (btn) { btn.disabled = false; btn.textContent = 'Analisar'; } };
+  try {
+    const dest = await tPermissao('destino'); if (!dest) { volta(); return aviso('Escolha a pasta de destino dos processos (a mesma da triagem).', 'erro'); }
+    const m = await anMontar(c, dest);
+    const docs = AN_DOCS.filter(d => m.envio.some(x => anBase(x.nome) === d));
+    if (!docs.includes('PSCIP')) { volta(); return aviso('Não achei as pranchas do PSCIP (PSCIP.pdf ou PSCIP.dwf) na pasta do processo.', 'erro', 10000); }
+    const emAndamento = ['enviando', 'na_fila', 'disparada', 'rodando'].includes(c.analise_auto?.estado);
+    const msg = `Analisar ${c.protocolo} (${m.atual.nome}) com o Claude na nuvem?\n\n`
+      + `Arquivos (${m.envio.length}):\n` + m.envio.map(x => `• ${x.nome}` + (x.de !== m.atual.nome ? `  (de ${x.de})` : '')).join('\n')
+      + (m.avisos.length ? '\n\nAtenção:\n' + m.avisos.map(a => '• ' + a).join('\n') : '')
+      + (emAndamento ? '\n\n⚠ Já há uma análise em andamento para este processo.' : '')
+      + (c.analise_auto?.estado === 'pronta' ? '\n\n⚠ Já existe uma análise pronta: o pendencias.json desta análise será substituído pelo novo.' : '')
+      + '\n\nA análise usa o limite da assinatura do Claude.';
+    if (!confirm(msg)) { volta(); return; }
+    if (btn) btn.textContent = 'Enviando ao Drive…';
+    kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, `Analisar: ${m.envio.length} arquivos de ${m.atual.nome}`); });
+    const ok = await aAnalisar(c, m.envio, m.atual.n);
+    if (ok) $('#dlg-cartao').close();
+  } catch (e) { aviso('Analisar: ' + e.message, 'erro', 12000); }
+  volta();
+}
+function anBotao(c) {
+  if (c.coluna !== 'analise' || c.tipo === 'fat') return null;
+  const a = c.analise_auto;
+  return h('div', { class: 'k-campo' }, h('span', {}, 'Análise automática'),
+    h('div', {}, h('button', { id: 'kc-analisar', class: 'prim', title: 'Manda os arquivos da pasta do processo ao Drive e dispara a análise do Claude', onclick: () => anAnalisar(c.id) }, 'Analisar'),
+      h('span', { class: 'muted small' }, ' ' + (a ? `${A_ROTULO[a.estado] || a.estado}` + (a.em ? ` (${hora(a.em)})` : '') + (a.estado === 'pronta' && a.pendencias != null ? ` · ${a.pendencias} pend.` : '') : 'ainda não analisado pelo app'))));
+}
 
 </script>
 </body>
