@@ -165,6 +165,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
     <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta <b>extensao-siapi</b>.</li>
     <li>Recarregue esta página. Se o SIAPI não estiver logado, aparece o botão <b>Abrir kanban do SIAPI</b>.</li>
   </ol>
+  <p class="small"><b>Atualizar para a versão 0.4</b> (atribuir no SIAPI pelo botão Pegar): baixe o zip de novo, descompacte por cima da mesma pasta <b>extensao-siapi</b> e, em <code>chrome://extensions</code>, clique no ↻ (recarregar) da extensão. Se a pasta antiga sumiu, use <b>Carregar sem compactação</b> com a nova.</p>
   <p class="muted small">O analista do cartão não vem do SIAPI: quem pega o processo põe a própria etiqueta. O nome que está no SIAPI aparece só como informação.</p>
   <details class="small"><summary>Sem a extensão (plano B)</summary>
     <p>Favorito: arraste <a id="k-atalho-link" class="filelbl" style="text-decoration:none;font-weight:600">Copiar do SIAPI</a> para a barra de favoritos; no kanban do SIAPI clique nele e aqui use <button id="k-colar">Colar do SIAPI</button></p>
@@ -1769,7 +1770,29 @@ function kCartaoEl(c, hj) {
 }
 function kPegar(id) {
   const eu = analistaAtual(); if (!eu) return aviso('Escolha o seu nome no alto da página primeiro.', 'erro');
+  const c0 = kCartao(K.q, id);
   kAplicar(q => { const c = kCartao(q, id); if (c) { c.analista_id = eu; kHist(c, 'Pegou o processo'); } }, 'Processo marcado para ' + analistaPorId(eu).nome_guerra + '.');
+  if (c0 && kSemAcento(c0.siapi_coluna) === 'aguardando distribuicao') kAtribuirSiapi(id, eu);
+}
+// Pegar + "Atribuir também no SIAPI?": a extensão abre o kanban do SIAPI, clica no botão de atribuir do cartão,
+// escolhe o analista (grupo "Analista de Projeto") e clica em Atribuir. Só na coluna "Aguardando Distribuição".
+const kExtVersao = () => (document.documentElement.dataset.pscipExt || '0').split('.').map(Number);
+async function kAtribuirSiapi(id, eu) {
+  const c = kCartao(K.q, id); const a = analistaPorId(eu); if (!c || !a) return;
+  if (!confirm(`Atribuir também no SIAPI?\n\n${c.protocolo} → ${a.posto} ${a.nome_guerra}\n\nO app abre o kanban do SIAPI, escolhe o seu nome na janela "Atribuir Processo" e clica em Atribuir.`)) return;
+  const [ma, mi] = kExtVersao();
+  if (!kTemExtensao() || (ma === 0 && mi < 4)) return aviso('Para atribuir pelo app, atualize a extensão "PSCIP – Ponte SIAPI" para a versão 0.4 (veja "Como instalar"). Atribua no SIAPI à mão desta vez.', 'erro', 12000);
+  aviso('Atribuindo no SIAPI…', 'info', 20000);
+  let r;
+  try { r = await kExt('atribuir', 90000, { protocolo: c.protocolo, nome: a.nome_guerra }); } catch (e) { r = { ok: false, erro: e.message }; }
+  if (r.ok) {
+    kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, 'Atribuído no SIAPI a ' + r.nomeSiapi); }, `Atribuído no SIAPI a ${r.nomeSiapi}.`);
+    setTimeout(() => kSincronizar(), 1500);
+    return;
+  }
+  const motivo = r.motivo === 'sem_login' ? 'o SIAPI não está logado (entre na aba que abriu e atribua por lá)' : (r.erro || r.motivo || 'erro');
+  kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, 'Atribuir no SIAPI falhou: ' + motivo); });
+  aviso('Não atribuiu no SIAPI: ' + motivo + '. O processo continua marcado para você aqui no app.', 'erro', 15000);
 }
 
 // ---------- editar cartão ----------
