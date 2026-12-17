@@ -10,6 +10,7 @@
 [hidden]{display:none!important}.voltar{font-weight:600;border:2px solid #1f4e79;color:#1f4e79;background:#fff}*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
 header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--bd);display:flex;gap:12px;align-items:center;padding:10px 20px;flex-wrap:wrap}
 header h1{font-size:16px;margin:0 12px 0 0}header select{min-width:330px}
+#estado-login{flex:0 1 auto;min-width:0;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main{max-width:1100px;margin:0 auto;padding:18px 20px 120px}
 button,select,input,textarea{font:inherit}button{border:1px solid var(--bd);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer}
 button:hover{background:#f2f4f7}button.prim{background:var(--pri);border-color:var(--pri);color:#fff}button.prim:hover{background:var(--pri2)}
@@ -60,6 +61,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
 .tg-tab{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}.tg-tab th,.tg-tab td{border-bottom:1px solid var(--bd);padding:5px 6px;text-align:left}.tg-tab tr.falta td{color:#b42318}.tg-avisos{background:#fffcf5;border:1px solid #fedf89;border-radius:8px;padding:8px 12px;font-size:14px}.tg-avisos ul{margin:4px 0;padding-left:18px}span.ok,p.ok{color:var(--ok)}.tg-botoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .k-linha{display:flex;gap:12px;flex-wrap:wrap}.k-linha .k-campo{flex:1;min-width:140px}.k-etqs{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
 .k-siapi{display:flex;gap:10px;align-items:center;font-size:14px;padding:6px 12px;border-radius:8px;margin-bottom:10px;background:#f2f4f7}.k-siapi.ok{background:var(--okbg);color:var(--ok)}.k-siapi.erro{background:var(--erbg);color:var(--er)}.k-siapi.erro button.prim{color:#fff}
+.sug-ul{padding-left:18px}.sug-ul li{margin-bottom:6px}
 .k-fat{display:flex;gap:8px;align-items:center;margin-bottom:4px}
 .nz-tab{border-collapse:collapse;width:100%;margin:4px 0 10px}.nz-tab td,.nz-tab th{border-bottom:1px solid #e4e7ec;padding:3px 6px;text-align:left;vertical-align:top}.nz-tab select{font-size:12px}.nz-falta{background:#fff6db}
 </style>
@@ -72,6 +74,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
   <span id="estado-login" class="muted small"></span>
   <span class="grow"></span>
   <button id="b-entrar" class="prim">Entrar com Google</button>
+  <button id="b-sugestao" title="Mandar uma sugestão de melhoria do app">💡 Sugestões</button>
   <button id="b-config" title="Configuração">⚙</button>
 </header>
 <div id="toasts"></div>
@@ -152,10 +155,19 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
   <p>Analista: <b id="prev-analista"></b> · Nº do relatório: <input id="prev-rel" size="4"></p>
   <p class="small">Modelo: <span class="muted">usa o do Drive (pasta _Configuração); se não achar, usa o modelo oficial embutido. Só escolha um arquivo para usar outro</span> <input type="file" id="prev-modelo" accept=".docx"></p>
   <ol id="prev-lista"></ol>
-  <p class="muted small">Ao confirmar: o .docx é baixado neste computador, o arquivo 2 (decisões) e o estado "finalizada" são gravados na subpasta da análise no Drive.</p>
-  <p><button id="prev-ok" class="prim">Confirmar, gerar .docx e finalizar</button> <button id="prev-cancelar">Voltar à revisão</button></p>
+  <p>Gerar o relatório em: <label><input type="checkbox" id="prev-docx"> Word (.docx)</label> &nbsp; <label><input type="checkbox" id="prev-pdf"> PDF</label></p>
+  <p class="muted small">Ao confirmar: o relatório é salvo na pasta do processo (ou em Downloads), o arquivo 2 (decisões) e o estado "finalizada" são gravados na subpasta da análise no Drive. O PDF é feito pelo Google, com a mesma aparência do Word.</p>
+  <p><button id="prev-ok" class="prim">Confirmar, gerar relatório e finalizar</button> <button id="prev-cancelar">Voltar à revisão</button></p>
 </dialog>
 
+<dialog id="dlg-sugestao" style="max-width:620px;width:94vw">
+  <h2 style="margin-top:0">💡 Sugestão de melhoria</h2>
+  <p class="small muted">O que poderia ser melhor no app? Um erro, algo confuso, uma ideia. Vai para a pasta _Sugestões no Drive e o Datop avalia com a equipe.</p>
+  <p><select id="sug-analista"></select> &nbsp; Tela: <input id="sug-tela" style="width:55%"></p>
+  <p><textarea id="sug-texto" rows="6" style="width:100%" placeholder="Ex.: na lista de protocolos, mostrar o nome da edificação."></textarea></p>
+  <p><button id="sug-ok" class="prim">Enviar sugestão</button> <button id="sug-cancelar">Cancelar</button></p>
+  <div id="sug-lista" style="max-height:35vh;overflow:auto"></div>
+</dialog>
 <dialog id="dlg-atalho" style="max-width:680px">
   <h2 style="margin-top:0">Fila atualizada pelo SIAPI</h2>
   <p>A fila lê o kanban do SIAPI sozinha, a cada 2 minutos, usando o login do SIAPI deste navegador. Para isso é preciso a extensão <b>PSCIP – Ponte SIAPI</b> (uma vez por computador, Chrome ou Edge):</p>
@@ -538,6 +550,26 @@ async function salvarRelatorio(nome, blob, pasta) {
   }
   baixar(nome, blob); return 'baixado';
 }
+// Formatos do relatório escolhidos (lembra neste navegador): docx, pdf ou os dois
+const MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+function formatosRel() { try { const f = JSON.parse(localStorage.getItem('rev.formatos') || 'null'); if (f && (f.docx || f.pdf)) return f; } catch (e) {} return { docx: true, pdf: false }; }
+// Salva o relatório (.docx e/ou .pdf) na pasta do processo ou em Downloads. Devolve o texto do aviso.
+async function salvarFormatos(docxBytes, nomeBase, fmt, pasta) {
+  const docx = new Blob([docxBytes], { type: MIME_DOCX }), msgs = [];
+  if (fmt.docx) msgs.push(`"${nomeBase}.docx" ${await salvarRelatorio(nomeBase + '.docx', docx, pasta)}`);
+  if (fmt.pdf) {
+    try {
+      aviso('Gerando o PDF pelo Google…', 'info', 4000);
+      const pdf = await G.docxParaPdf(docx, nomeBase + '.docx');
+      msgs.push(`"${nomeBase}.pdf" ${await salvarRelatorio(nomeBase + '.pdf', pdf, pasta)}`);
+    } catch (e) {
+      // sem PDF não perde o relatório: se só o PDF foi pedido, entrega o .docx
+      if (!fmt.docx) msgs.push(`"${nomeBase}.docx" ${await salvarRelatorio(nomeBase + '.docx', docx, pasta)}`);
+      aviso('PDF não gerado: ' + e.message + (fmt.docx ? '' : ' Entreguei o .docx no lugar.'), 'erro', 15000);
+    }
+  }
+  return 'Relatório ' + msgs.join(' e ');
+}
 const jsonBlob = o => new Blob([JSON.stringify(o, null, 2)], { type: 'application/json' });
 
 // ---------- Google: login e Drive ----------
@@ -632,6 +664,31 @@ const G = {
     const { b, corpo } = this.multipart({ properties: props || {} }, conteudo);
     return (await this.api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=multipart&supportsAllDrives=true&fields=id,name,modifiedTime`,
       { method: 'PATCH', body: corpo, headers: { 'Content-Type': 'multipart/related; boundary=' + b } })).json();
+  },
+  // Converte o .docx em PDF pelo próprio Google (mesma aparência do Word): sobe uma cópia temporária como Documento Google,
+  // exporta em PDF e apaga a cópia na hora. Precisa estar conectado ao Drive.
+  async docxParaPdf(docx, nome) {
+    if (this.modoTeste || (!this.token && !this.email && !localStorage.getItem('rev.ponte.senha'))) throw new Error('para gerar PDF é preciso estar conectado ao Google (Entrar).');
+    const b = 'revpscip' + Math.random().toString(36).slice(2);
+    const meta = { name: nome.replace(/\.docx$/i, ''), mimeType: 'application/vnd.google-apps.document', parents: [cfg().pastaRaiz] };
+    const corpo = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document\r\n\r\n`, docx, `\r\n--${b}--`]);
+    const f = await (await this.api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id',
+      { method: 'POST', body: corpo, headers: { 'Content-Type': 'multipart/related; boundary=' + b } })).json();
+    try {
+      return await (await this.api(`https://www.googleapis.com/drive/v3/files/${f.id}/export?mimeType=application%2Fpdf`)).blob();
+    } finally {
+      // apaga a cópia temporária (só o arquivo que acabou de ser criado aqui); se não der, manda para a lixeira
+      try { await this.api(`https://www.googleapis.com/drive/v3/files/${f.id}?supportsAllDrives=true`, { method: 'DELETE' }); }
+      catch (e) { try { await this.api(`https://www.googleapis.com/drive/v3/files/${f.id}?supportsAllDrives=true`, { method: 'PATCH', body: JSON.stringify({ trashed: true }), headers: { 'Content-Type': 'application/json' } }); } catch (e2) {} }
+    }
+  },
+  // Sugestões de melhoria: um arquivo por sugestão na pasta "_Sugestões" (dentro de "Análises PSCIP"); cria a pasta se faltar
+  async pastaSugestoes(criar) {
+    const raiz = cfg().pastaRaiz;
+    const r = await this.listar(`'${raiz}' in parents and name='_Sugestões' and mimeType='${PASTA}' and trashed=false`, 'id,name');
+    if (r.length || !criar) return r[0]?.id || null;
+    return (await (await this.api('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id',
+      { method: 'POST', body: JSON.stringify({ name: '_Sugestões', mimeType: PASTA, parents: [raiz] }), headers: { 'Content-Type': 'application/json' } })).json()).id;
   },
   // grava um arquivo do app na subpasta: atualiza se já existir (só arquivos do app), senão cria
   async gravarDoApp(nome, pai, obj, props) {
@@ -807,7 +864,8 @@ function linhaLista(x) {
       h('span', { class: 'muted small' }, quando ? 'em ' + hora(quando) : ''),
       h('span', { class: 'grow' }),
       h('button', { onclick: () => abrir(x, true) }, 'Ver'),
-      x.p2 ? h('button', { onclick: () => baixarRelatorioFinalizado(x) }, 'Baixar relatório') : null,
+      x.p2 ? h('button', { onclick: () => baixarRelatorioFinalizado(x, { docx: true }) }, 'Baixar .docx') : null,
+      x.p2 ? h('button', { onclick: () => baixarRelatorioFinalizado(x, { pdf: true }) }, 'Baixar PDF') : null,
       x.p2 ? h('button', { class: 'prim', onclick: () => reabrir(x) }, 'Reabrir para editar') : null);
   }
   const estado = !x.arq1 ? (x.auto ? h('span', { class: 'chip novo' }, x.auto.properties?.estado === 'erro' ? 'Análise automática com erro' : 'Análise automática em andamento') : h('span', { class: 'chip' }, 'Sem pendencias.json'))
@@ -853,7 +911,7 @@ async function reabrir(x) {
 }
 
 // baixa de novo o relatório de uma análise finalizada, sem mudar nada no Drive
-async function baixarRelatorioFinalizado(x) {
+async function baixarRelatorioFinalizado(x, fmt) {
   const pasta = await pastaDoProcesso(x.protocolo, x.n);
   try {
     aviso('Gerando relatório de ' + x.protocolo + '…', 'info', 3000);
@@ -864,9 +922,8 @@ async function baixarRelatorioFinalizado(x) {
     const modelo = (await obterModelo()) || modeloReserva();
     const { blob } = await Logica.gerarDocx(modelo.buf, { relatorio: p2.relatorio, protocolo: p2.protocolo, data: p2.data_relatorio || hoje(), edificacao: est.processo?.edificacao || '', interessado: est.processo?.interessado || '', analise_n: p2.analise_n || '', analista: a },
       (p2.relatorio_pendencias || []).map(f => f.texto), p2.observacoes_relatorio || [], window);
-    const nome = `Relatorio_${p2.relatorio}_${p2.protocolo}.docx`;
-    const onde = await salvarRelatorio(nome, new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), pasta);
-    aviso(`Relatório "${nome}" ${onde}.`, 'ok', 10000);
+    const msg = await salvarFormatos(blob, `Relatorio_${p2.relatorio}_${p2.protocolo}`, fmt || { docx: true }, pasta);
+    aviso(msg + '.', 'ok', 10000);
   } catch (e) { aviso('Não gerou: ' + e.message, 'erro', 12000); }
 }
 
@@ -1171,6 +1228,7 @@ function previa() {
   const ol = $('#prev-lista'); ol.innerHTML = '';
   fin.forEach(f => ol.append(h('li', {}, f.n > 1 ? h('span', { class: 'chip warn' }, `${f.n} juntadas`) : null, ' ', f.texto)));
   $('#prev-analista').textContent = nomeAnalista(analistaPorId(S.analista_id));
+  { const f = formatosRel(); $('#prev-docx').checked = !!f.docx; $('#prev-pdf').checked = !!f.pdf; }
   $('#prev-rel').value = S.relatorio;
   $('#dlg-prev').showModal();
 }
@@ -1211,7 +1269,11 @@ function arquivo2(fin, modeloNome) {
 }
 
 async function finalizar() {
-  const btn = $('#prev-ok'); btn.disabled = true;
+  const btn = $('#prev-ok');
+  const fmt = { docx: $('#prev-docx').checked, pdf: $('#prev-pdf').checked };
+  if (!fmt.docx && !fmt.pdf) { aviso('Marque pelo menos um formato do relatório (Word ou PDF).', 'erro'); return; }
+  localStorage.setItem('rev.formatos', JSON.stringify(fmt));
+  btn.disabled = true;
   const pasta = await pastaDoProcesso(S.protocolo, S.analise_n);
   try {
     S.relatorio = $('#prev-rel').value.trim() || S.relatorio;
@@ -1223,24 +1285,71 @@ async function finalizar() {
     const obsRel = S.obs_relatorio.split('\n').map(s => s.trim()).filter(Boolean);
     const { blob, achou } = await Logica.gerarDocx(modelo.buf, { relatorio: S.relatorio, protocolo: S.protocolo, data: hoje(), edificacao: S.processo?.edificacao || '', interessado: S.processo?.interessado || '', analise_n: S.analise_n || '', analista: a },
       fin.map(f => f.texto), obsRel, window);
-    const nomeDocx = `Relatorio_${S.relatorio}_${S.protocolo}.docx`;
-    const onde = await salvarRelatorio(nomeDocx, new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), pasta);
+    const msgRel = await salvarFormatos(blob, `Relatorio_${S.relatorio}_${S.protocolo}`, fmt, pasta);
     S.finalizacoes = (S.finalizacoes || []).concat({ em: agora(), analista: a.id, pendencias: fin.length });
     const a2 = arquivo2(fin, modelo.nome);
     if (G.modoTeste || !S.subpasta_id) {
       baixar(`${ARQ.p2.replace('.json', '')}_${S.protocolo}.json`, jsonBlob(a2));
-      aviso('Modo teste: relatório e arquivo 2 baixados (nada foi gravado no Drive).', 'ok', 10000);
+      aviso(msgRel + '. Modo teste: arquivo 2 baixado (nada foi gravado no Drive).', 'ok', 10000);
     } else {
       clearTimeout(salvarTimer); sujo = false;
       await G.gravarDoApp(ARQ.p2, S.subpasta_id, a2, { analista: a.id, estado: 'finalizada' });
       await G.gravarDoApp(ARQ.status, S.subpasta_id, { formato: 'status-revisao-pscip/1', estado: 'finalizada', protocolo: S.protocolo, analise_n: S.analise_n, analista: nomeAnalista(a), finalizada_em: agora() }, { analista: a.id, estado: 'finalizada' });
-      aviso(`Finalizada. Relatório "${nomeDocx}" ${onde}; arquivo 2 e estado gravados no Drive.`, 'ok', 12000);
+      aviso(`Finalizada. ${msgRel}; arquivo 2 e estado gravados no Drive.`, 'ok', 12000);
     }
     if (!achou.includes('PROTOCOLO')) aviso('Aviso: o modelo não tem o marcador {{PROTOCOLO}}.', 'erro', 10000);
     localStorage.removeItem(chaveLocal(S.protocolo, S.subpasta_id)); esquecerAberta();
     $('#dlg-prev').close(); S = null; telaLista();
   } catch (e) { aviso('Não finalizou: ' + e.message, 'erro', 15000); }
   btn.disabled = false;
+}
+
+// ---------- sugestões de melhoria ----------
+function telaAtual() {
+  if (!$('#t-kanban').hidden) return 'Fila de processos';
+  if (!$('#t-revisao').hidden) return 'Revisão de pendências' + (S?.protocolo ? ' – ' + S.protocolo : '');
+  if (!$('#t-config').hidden) return 'Configuração';
+  return 'Revisão de pendências – lista';
+}
+async function abrirSugestao() {
+  const sel = $('#sug-analista'); sel.innerHTML = '';
+  sel.append(h('option', { value: '' }, '— quem está sugerindo —'), ...ANALISTAS.map(a => h('option', { value: a.id }, `${a.posto} ${a.nome_guerra}`)), h('option', { value: 'outro' }, 'Outra pessoa'));
+  sel.value = analistaAtual() || '';
+  $('#sug-tela').value = telaAtual(); $('#sug-texto').value = ''; $('#sug-ok').disabled = false;
+  $('#sug-lista').innerHTML = '';
+  $('#dlg-sugestao').showModal(); $('#sug-texto').focus();
+  carregarSugestoes();
+}
+async function carregarSugestoes() {
+  const alvo = $('#sug-lista');
+  if (G.modoTeste || !G.token) { alvo.append(h('p', { class: 'muted small' }, 'Entre com o Google para ver as sugestões já enviadas.')); return; }
+  try {
+    const pasta = await G.pastaSugestoes(false); if (!pasta) { alvo.append(h('p', { class: 'muted small' }, 'Nenhuma sugestão enviada ainda.')); return; }
+    const arqs = (await G.listar(`'${pasta}' in parents and trashed=false and name contains 'sugestao_'`, 'id,name,modifiedTime')).sort((a, b) => b.name.localeCompare(a.name)).slice(0, 15);
+    if (!arqs.length) { alvo.append(h('p', { class: 'muted small' }, 'Nenhuma sugestão enviada ainda.')); return; }
+    const itens = await Promise.all(arqs.map(async f => { try { return JSON.parse(await G.texto(f.id)); } catch (e) { return null; } }));
+    alvo.append(h('p', { class: 'small' }, h('b', {}, 'Últimas sugestões enviadas')),
+      h('ul', { class: 'small sug-ul' }, itens.filter(Boolean).map(s => h('li', {}, h('span', { class: 'muted' }, `${new Date(s.enviada_em).toLocaleDateString('pt-BR')} · ${s.quem} · ${s.tela}${s.situacao && s.situacao !== 'nova' ? ' · ' + s.situacao : ''}: `), s.texto))));
+  } catch (e) { alvo.append(h('p', { class: 'muted small' }, 'Não consegui ler as sugestões: ' + e.message)); }
+}
+async function enviarSugestao() {
+  const texto = $('#sug-texto').value.trim(), quemId = $('#sug-analista').value;
+  if (!quemId) { aviso('Escolha quem está sugerindo.', 'erro'); return; }
+  if (texto.length < 5) { aviso('Escreva a sugestão.', 'erro'); return; }
+  const a = analistaPorId(quemId);
+  const s = { formato: 'sugestao-app-pscip/1', enviada_em: agora(), quem: a ? `${a.posto} ${a.nome_guerra}` : 'Outra pessoa', analista_id: a ? a.id : '',
+    tela: $('#sug-tela').value.trim(), texto, situacao: 'nova', resposta: '' };
+  const nome = `sugestao_${s.enviada_em.slice(0, 19).replace(/[:T]/g, '-')}_${a ? a.id : 'outro'}.json`;
+  if (G.modoTeste || !G.token) {
+    baixar(nome, jsonBlob(s)); aviso('Sem conexão com o Google: a sugestão foi baixada como arquivo. Mande para o Datop.', 'erro', 12000);
+    $('#dlg-sugestao').close(); return;
+  }
+  $('#sug-ok').disabled = true;
+  try {
+    const pasta = await G.pastaSugestoes(true);
+    await G.criar(nome, pasta, JSON.stringify(s, null, 2), { tipo: 'sugestao', situacao: 'nova' });
+    aviso('Sugestão enviada. Obrigado!', 'ok', 6000); $('#dlg-sugestao').close();
+  } catch (e) { aviso('Não enviou: ' + e.message, 'erro', 12000); $('#sug-ok').disabled = false; }
 }
 
 // ---------- início ----------
@@ -1256,6 +1365,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#arq-backup').onchange = e => { if (e.target.files[0]) importarBackup(e.target.files[0]); e.target.value = ''; };
   $('#b-add').onclick = () => acrescentar();
   $('#obs-rel').oninput = e => { S.obs_relatorio = e.target.value; marcarSujo(); };
+  $('#b-sugestao').onclick = abrirSugestao; $('#sug-ok').onclick = enviarSugestao; $('#sug-cancelar').onclick = () => $('#dlg-sugestao').close();
   $('#b-finalizar').onclick = previa; $('#prev-ok').onclick = finalizar; $('#prev-cancelar').onclick = () => $('#dlg-prev').close();
   $('#prev-rel').oninput = e => { S.relatorio = e.target.value.trim(); };
   if (cfg().ponte) $('#b-entrar').textContent = 'Entrar';
