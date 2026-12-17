@@ -2262,34 +2262,47 @@ function tLerProcesso(doc) {
       const a = tr.querySelector('a[href*="/privace/anexos/"]'); if (!a || tr.cells.length < 3) continue;
       const url = a.getAttribute('href'); const ext = (/\.([a-z0-9]+)$/i.exec(url) || [])[1]?.toLowerCase() || '';
       const tipo = txt(tr.cells[1]);
-      relatorios.push({ data: txt(tr.cells[0]), tipo, chave: kSemAcento(tipo), url, caminho: new URL(url, 'https://siapi.cbmac.ac.gov.br').pathname, ext });
+      relatorios.push({ data: txt(tr.cells[0]), tipo, chave: kSemAcento(tipo), url, caminho: new URL(url, 'https://siapi.cbmac.ac.gov.br').pathname, ext, deRelatorios: true });
     }
   }
   return { status: dados['Status do Processo'] || '', servico: dados['Serviço'] || '', dados, anexos, relatorios, blocos: maxBloco || 1 };
 }
-// versão mais recente de cada tipo de documento (o retorno só traz o que foi reenviado)
+// data do SIAPI para comparar: "AAAA-MM-DD hh:mm:ss" ou "dd/mm/aaaa hh:mm" → "AAAA-MM-DD hh:mm:ss"
+function tDataIso(d) {
+  const m = /(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}:\d{2}(?::\d{2})?))?/.exec(d || '');
+  return m ? `${m[3]}-${m[2]}-${m[1]} ${m[4] || '00:00'}` : (d || '');
+}
+// documentos desta análise (v14): a ordem e a numeração dos envios do SIAPI não são confiáveis.
+// Vale o status "Em análise" de cada anexo; sem nenhum com esse status, a versão mais recente (pela data) de cada tipo.
+const tEmAnalise = a => /em analise/.test(tNorm(a.status));
+function tAtuais(anexos) { const em = anexos.filter(tEmAnalise); return em.length ? em : anexos; }
 function tMaisRecentes(anexos) {
   const por = {};
-  for (const a of anexos) if (!por[a.chave] || a.data > por[a.chave].data) por[a.chave] = a;
+  for (const a of tAtuais(anexos)) if (!por[a.chave] || tDataIso(a.data) > tDataIso(por[a.chave].data)) por[a.chave] = a;
   return por;
 }
 function tDocDe(chave) { return T_DOCS.find(d => chave.startsWith(d.chave)); }
 // "1º Relatório de análise", "2º Relatório de análise"... (relatórios que o analista anexou). Não entram na lista da triagem.
 const T_RE_REL = /^(\d+)\s*[ºo°ª]?\s*relatorio de analise/;
 const T_REL_ANTERIOR = 'relatorio_pendencias_analise_anterior';
-// relatório da análise anterior: o "(N−1)º Relatório de análise"; se não houver esse número, o de maior número abaixo de N
+// relatório da análise anterior (v14): o MAIS RECENTE pela data (não pelo número nem pela ordem do SIAPI)
 function tRelAnterior(anexos, n) {
-  const rels = anexos.map(a => ({ a, num: +((T_RE_REL.exec(a.chave) || [])[1] || 0) })).filter(x => x.num && x.num < n);
+  const rels = anexos.filter(a => T_RE_REL.test(a.chave) || a.deRelatorios);
   if (!rels.length) return null;
-  rels.sort((x, y) => (y.num - x.num) || y.a.data.localeCompare(x.a.data));
-  return rels[0].a;
+  rels.sort((x, y) => tDataIso(y.data).localeCompare(tDataIso(x.data)));
+  return rels[0];
 }
 function tConferir(proc, cartao) {
   const rec = tMaisRecentes(proc.anexos), av = [];
   const lista = T_DOCS.map(d => ({ doc: d, anexo: Object.values(rec).find(a => a.chave.startsWith(d.chave)) || null }));
   for (const a of Object.values(rec)) if (!tDocDe(a.chave) && !T_RE_REL.test(a.chave)) lista.push({ doc: { nome: a.tipo.replace(/[\\/:*?"<>|]/g, '-'), obrig: false }, anexo: a });
   for (const { doc, anexo } of lista) {
-    if (!anexo) { if (doc.obrig) av.push({ grave: true, texto: `Falta o documento "${doc.nome}".` }); continue; }
+    if (!anexo) {
+      const n0 = cartao?.analise_n || proc.blocos;
+      if (doc.obrig && n0 > 1 && proc.anexos.some(x => x.chave.startsWith(doc.chave))) av.push({ grave: false, texto: `"${doc.nome}" não foi reenviado neste retorno (vale o da análise anterior).` });
+      else if (doc.obrig) av.push({ grave: true, texto: `Falta o documento "${doc.nome}".` });
+      continue;
+    }
     if (doc.prancha && !T_EXT_PRANCHA.includes(anexo.ext)) av.push({ grave: true, texto: `"${anexo.tipo}" veio em .${anexo.ext} (esperado DWF ou PDF).` });
     if (!doc.prancha && doc.chave && anexo.ext !== 'pdf') av.push({ grave: true, texto: `"${anexo.tipo}" veio em .${anexo.ext}, e não em PDF.` });
   }
@@ -2297,9 +2310,13 @@ function tConferir(proc, cartao) {
   const relAnterior = n > 1 ? tRelAnterior((proc.relatorios || []).concat(proc.anexos), n) : null;
   if (n > 1 && !relAnterior) av.push({ grave: false, texto: `Retorno sem o ${n - 1}º Relatório de análise no SIAPI: o Claude vai usar só o que estiver no Drive.` });
   if (n > 1 || proc.blocos > 1) {
-    const pscip = proc.anexos.filter(a => a.chave.startsWith('pranchas do pscip'));
-    if (!pscip.some(a => a.bloco === proc.blocos)) av.push({ grave: true, texto: 'Retorno sem pranchas do PSCIP novas neste envio.' });
+    // envio atual = o dos anexos "Em análise"; sem status, o do anexo mais recente pela data
+    const em = proc.anexos.filter(tEmAnalise);
+    const ultimo = [...proc.anexos].sort((x, y) => tDataIso(y.data).localeCompare(tDataIso(x.data)))[0];
+    const novo = em.length ? em.some(a => a.chave.startsWith('pranchas do pscip')) : proc.anexos.some(a => a.chave.startsWith('pranchas do pscip') && a.bloco === ultimo?.bloco);
+    if (!novo) av.push({ grave: true, texto: 'Retorno sem pranchas do PSCIP novas neste envio.' });
   }
+  if (!proc.anexos.some(tEmAnalise) && proc.anexos.length) av.push({ grave: false, texto: 'Nenhum anexo com status "Em análise" no SIAPI: usei a versão mais recente (pela data) de cada documento. Confira a lista.' });
   if (/substitui/i.test(proc.servico) || /sim/i.test(proc.dados['Substituição'] || '')) av.push({ grave: false, texto: 'Substituição: gerar a taxa.' });
   if (!/aguardando triagem/i.test(proc.status)) av.push({ grave: false, texto: `Status no SIAPI: "${proc.status || '?'}" (não está em Aguardando Triagem).` });
   return { lista, avisos: av, relAnterior };
@@ -2425,12 +2442,13 @@ function tDesenhar() {
     h('p', { class: 'small' }, h('b', {}, 'Status: '), p.status, ' · ', h('b', {}, 'Serviço: '), p.servico, ' · ', h('b', {}, 'Análise: '), String(c.analise_n || p.blocos) + 'ª'),
     h('p', { class: 'small' }, h('b', {}, 'Endereço no SIAPI: '), end || '—'),
     h('p', { class: 'small' }, h('b', {}, 'Solicitante: '), [dd['DADOS DO SOLICITANTE / Tipo de Solicitante'], dd['DADOS DO SOLICITANTE / Nome'], dd['DADOS DO SOLICITANTE / CREA'] ? 'CREA/CAU ' + dd['DADOS DO SOLICITANTE / CREA'] : ''].filter(Boolean).join(' · ') || '—'));
-  const tab = h('table', { class: 'tg-tab' }, h('tr', {}, ...['Documento', 'Enviado em', 'Formato', 'Arquivo', ''].map(x => h('th', {}, x))));
+  const tab = h('table', { class: 'tg-tab' }, h('tr', {}, ...['Documento', 'Enviado em', 'Status no SIAPI', 'Formato', 'Arquivo', ''].map(x => h('th', {}, x))));
   for (const { doc, anexo } of T.conf.lista) {
     const b = anexo && T.baixados[anexo.url];
     tab.append(h('tr', { class: !anexo && doc.obrig ? 'falta' : '' },
       h('td', {}, anexo ? anexo.tipo : doc.nome + (doc.obrig ? ' (obrigatório)' : '')),
-      h('td', {}, anexo ? anexo.data.slice(8, 10) + '/' + anexo.data.slice(5, 7) + ' ' + anexo.data.slice(11, 16) + (anexo.bloco > 1 ? ` (envio ${anexo.bloco})` : '') : '—'),
+      h('td', {}, anexo ? anexo.data.slice(8, 10) + '/' + anexo.data.slice(5, 7) + ' ' + anexo.data.slice(11, 16) : '—'),
+      h('td', {}, anexo ? anexo.status || '—' : '—'),
       h('td', {}, anexo ? anexo.ext.toUpperCase() : '—'),
       h('td', {}, b ? (b.erro ? h('span', { class: 'erro' }, b.erro) : h('span', {}, tLinkArq(b.nome), ` · ${(b.tamanho / 1048576).toFixed(1)} MB`,
         ...(anexo && T.baixados[anexo.url + '#pdf'] ? [' + ', tLinkArq(T.baixados[anexo.url + '#pdf'].nome), ` (${T.baixados[anexo.url + '#pdf'].paginas} pág.)`] : []))) : ''),
@@ -2501,13 +2519,13 @@ async function tBaixar() {
     T.regras = await tRegras(tri, p);
     T.registro.leitura = T.regras; await tGravar(tri, 'triagem.json', JSON.stringify(T.registro, null, 2));
     kAplicar(q => { const x = kCartao(q, c.id); if (x) { (x.triagem ||= {}).leitura = T.regras.resultado; kHist(x, 'Triagem, leitura dos documentos: ' + T.regras.resultado); } });
-    if (!graves && T.regras.resultado === 'passou') await tMover(true);
+    if (!graves && T.regras.resultado === 'passou') aviso('Triagem passou. Clique em "Mover para o destino" para mandar os arquivos para a pasta do processo.', 'ok', 12000);
     else aviso(graves || T.regras.resultado === 'devolver' ? `A triagem achou problema. Os arquivos ficaram em ${tri.name}: confira (clique no PDF) e copie o texto para Devolver, ou mova para o destino.`
       : `Falta conferir à mão os itens com "?". Abra os PDFs pela janela e, se estiver tudo certo, clique em "Mover para o destino".`, 'erro', 12000);
   } catch (e) { aviso('Triagem: ' + e.message, 'erro', 10000); }
   btn.textContent = 'Baixar e conferir'; tBotoes(); tDesenhar();
 }
-async function tMover(automatico) {
+async function tMover(automatico, analisar) {
   const c = T.cartao, n = c.analise_n || T.proc.blocos;
   const tri = await tPermissao('triagem', false), dest = await tPermissao('destino', !automatico);
   if (!tri) return aviso('Sem acesso à pasta triagem.', 'erro');
@@ -2518,11 +2536,14 @@ async function tMover(automatico) {
     const pasta = `${dest.name}/${c.protocolo}/${tNomeAnalise(n)}`; T.movido = pasta; T.dirAtual = dir;
     kAplicar(q => { const x = kCartao(q, c.id); if (x) { (x.triagem ||= {}).pasta = pasta; x.triagem.movido_em = agora(); kHist(x, `Triagem: ${qt} arquivos recortados para ${pasta}`); } });
     aviso(`Triagem ${automatico ? 'passou: ' : ''}${qt} arquivos recortados para ${pasta}. Agora finalize no SIAPI.`, 'ok', 10000);
-    // pergunta antes de disparar (v13): "Não" deixa para depois, pelo botão Analisar do cartão (coluna Em análise)
+    // v14: a pergunta é feita no clique de "Mover para o destino" (analisar = true/false); os arquivos vão para a pasta nos dois casos
     if (typeof aAnalisar === 'function') {
-      if (confirm(`Arquivos de ${c.protocolo} enviados para ${pasta}.\n\nIniciar a análise automática agora?\n\nOK = sim (manda ao Drive e dispara o Claude)\nCancelar = não (dá para iniciar depois pelo botão "Analisar" no cartão, em "Em análise")`))
-        aAnalisar(c, dir, n); // sobe ao Drive e dispara a análise do Claude (sem esperar)
-      else kAplicar(q => { const x = kCartao(q, c.id); if (x) kHist(x, 'Análise automática não iniciada após a triagem (fica para o botão Analisar)'); });
+      if (analisar)
+        (async () => { // no retorno, completa com os documentos das análises anteriores (mesma montagem do botão Analisar)
+          try { if (typeof anMontar === 'function') { const m = await anMontar(c, dest); return aAnalisar(c, m.envio, m.atual.n); } } catch (e) { /* cai no envio só da pasta */ }
+          return aAnalisar(c, dir, n);
+        })();
+      else kAplicar(q => { const x = kCartao(q, c.id); if (x) kHist(x, 'Análise automática não iniciada na triagem (fica para o botão Analisar)'); });
     }
   } catch (e) { aviso('Não moveu: ' + e.message, 'erro', 10000); }
   tBotoes(); tDesenhar();
@@ -2680,7 +2701,7 @@ function tEsperarClaude() {
       clearInterval(T.espera); T.claude = j; tDesenhar(); tBotoes();
       kAplicar(q => { const x = kCartao(q, T.cartao.id); if (x) { (x.triagem ||= {}).claude = j.resultado; kHist(x, 'Triagem do Claude: ' + j.resultado); } });
       const graves = T.conf.avisos.filter(a => a.grave).length;
-      if (j.resultado === 'passou' && !graves) await tMover(true);
+      if (j.resultado === 'passou' && !graves) aviso('Triagem passou. Clique em "Mover para o destino".', 'ok', 10000);
       else aviso(`Claude: ${j.resultado === 'passou' ? 'passou, mas há problema na conferência automática' : j.resultado === 'devolver' ? 'devolver' : 'conferir à mão'}. Veja os itens na janela.`, j.resultado === 'passou' ? 'ok' : 'erro', 10000);
     } catch (e) { /* ainda não chegou */ }
   }, 5000);
@@ -2712,7 +2733,14 @@ function tAbrirNoSiapi() {
 document.addEventListener('DOMContentLoaded', () => {
   $('#tg-pasta-triagem-trocar').onclick = () => tEscolherPasta('triagem');
   $('#tg-pasta-destino-trocar').onclick = () => tEscolherPasta('destino');
-  $('#tg-mover').onclick = () => { const g = T.conf?.avisos.filter(a => a.grave).length; if (!g || confirm(`A conferência achou ${g} problema(s). Mover os arquivos para o destino mesmo assim?`)) tMover(false); };
+  $('#tg-mover').onclick = async () => {
+    // pede o acesso às pastas logo no clique (o navegador só pede permissão logo depois de um clique), e só depois pergunta
+    await tPermissao('triagem', false); await tPermissao('destino');
+    const g = T.conf?.avisos.filter(a => a.grave).length;
+    if (g && !confirm(`A conferência achou ${g} problema(s). Mover os arquivos para o destino mesmo assim?`)) return;
+    const analisar = confirm('Iniciar a análise automática?\n\nOK = sim: move os arquivos para o destino e inicia a análise do Claude.\nCancelar = não: move os arquivos para o destino sem iniciar a análise (dá para iniciar depois pelo botão "Analisar" no cartão, em "Em análise").');
+    tMover(false, analisar);
+  };
   $('#tg-baixar').onclick = tBaixar;
   $('#tg-devolver').onclick = tCopiarDevolver;
   $('#tg-finalizar').onclick = tAbrirNoSiapi;
