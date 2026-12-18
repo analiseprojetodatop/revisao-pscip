@@ -140,6 +140,8 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
   <span id="estado-salvo" class="muted small"></span><span class="grow"></span>
   <button id="b-backup">Baixar backup</button>
   <label class="filelbl" id="b-importar-lbl">Importar backup<input type="file" id="arq-backup" accept=".json"></label>
+  <button id="b-reabrir" class="prim" hidden title="Volta a análise para edição. Ao finalizar de novo, o arquivo de revisão no Drive é atualizado.">Reabrir para editar</button>
+  <button id="b-previa" title="Gera o relatório só para conferir. Não grava nada no Drive e não finaliza.">Prévia do relatório</button>
   <button id="b-finalizar" class="prim">Finalizar e gerar relatório</button>
 </div>
 
@@ -149,6 +151,13 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
   <p><input id="senha-equipe" type="password" autocomplete="current-password" style="width:100%"></p>
   <p><button id="senha-ok" class="prim">Entrar</button> <button id="senha-cancelar">Cancelar</button></p>
 </dialog>
+<dialog id="dlg-previa" style="max-width:520px">
+  <h2 style="margin-top:0">Prévia do relatório</h2>
+  <p id="pv-resumo" class="small"></p>
+  <p>Baixar em: <label><input type="checkbox" id="pv-docx"> Word (.docx)</label> &nbsp; <label><input type="checkbox" id="pv-pdf"> PDF</label></p>
+  <p class="muted small">A prévia só é baixada (vai para Downloads, com "PREVIA" no nome). Não grava nada no Drive, não finaliza a análise e não conta como entrega. Para o PDF, o Google faz uma cópia temporária e apaga logo em seguida.</p>
+  <p><button id="pv-ok" class="prim">Baixar prévia</button> <button id="pv-cancelar">Voltar à revisão</button></p>
+</dialog>
 <dialog id="dlg-prev">
   <h2 style="margin-top:0">Conferir antes de finalizar</h2>
   <p id="prev-resumo"></p>
@@ -156,6 +165,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
   <p class="small">Modelo: <span class="muted">usa o do Drive (pasta _Configuração); se não achar, usa o modelo oficial embutido. Só escolha um arquivo para usar outro</span> <input type="file" id="prev-modelo" accept=".docx"></p>
   <ol id="prev-lista"></ol>
   <p>Gerar o relatório em: <label><input type="checkbox" id="prev-docx"> Word (.docx)</label> &nbsp; <label><input type="checkbox" id="prev-pdf"> PDF</label></p>
+  <p id="prev-reaberta" class="small" hidden style="background:#fff7e0;border:1px solid #e0c060;padding:6px 8px;border-radius:6px">Esta análise já tinha sido finalizada e foi reaberta. Ao confirmar, o arquivo de revisão do analista (revisao_analista.json) no Drive é <b>substituído</b> por esta nova versão.</p>
   <p class="muted small">Ao confirmar: o relatório é salvo na pasta do processo (ou em Downloads), o arquivo 2 (decisões) e o estado "finalizada" são gravados na subpasta da análise no Drive. O PDF é feito pelo Google, com a mesma aparência do Word.</p>
   <p><button id="prev-ok" class="prim">Confirmar, gerar relatório e finalizar</button> <button id="prev-cancelar">Voltar à revisão</button></p>
 </dialog>
@@ -703,6 +713,7 @@ const G = {
 let S = null;          // análise aberta (ver novoEstado)
 let lista = [];        // protocolos carregados
 let salvarTimer = null, salvando = false, sujo = false;
+let itemAberto = null; // item da lista aberto na tela de revisão (para reabrir a partir do "Ver")
 
 function analistaAtual() { return localStorage.getItem('rev.analista') || ''; }
 
@@ -899,8 +910,8 @@ async function reabrir(x) {
     const p2 = JSON.parse(await G.texto(x.p2.id));
     const est = p2.estado_revisao; if (!est) throw new Error('O arquivo da revisão finalizada não tem o estado salvo.');
     if (est.analista_id && est.analista_id !== analistaAtual()) {
-      if (!confirm(`Esta análise foi finalizada por ${nomeAnalista(analistaPorId(est.analista_id))}. Reabrir e editar como ${nomeAnalista(analistaPorId(analistaAtual()))}?`)) return;
-    }
+      if (!confirm(`Esta análise foi finalizada por ${nomeAnalista(analistaPorId(est.analista_id))}. Reabrir e editar como ${nomeAnalista(analistaPorId(analistaAtual()))}?\n\nEla volta para "Em andamento". Ao finalizar de novo, o arquivo de revisão no Drive é atualizado.`)) return;
+    } else if (!confirm(`Reabrir ${x.protocolo} para editar?\n\nEla volta para "Em andamento" com tudo o que já foi decidido. Ao finalizar de novo, o arquivo de revisão no Drive é atualizado.`)) return;
     est.analista_id = analistaAtual(); est.soLeitura = false; est.reaberta_em = agora();
     est.subpasta_id = x.subId; est.subpasta_nome = x.subNome;
     await G.gravarDoApp(ARQ.rasc, x.subId, est, { analista: est.analista_id, estado: 'em_revisao' });
@@ -955,6 +966,7 @@ async function abrir(x, soLeitura) {
     }
     S = est || novoEstado(arq1, x);
     S.subpasta_id = x.subId; S.subpasta_nome = x.subNome; S.soLeitura = !!soLeitura;
+    itemAberto = x;
     desenharRevisao(); tela('revisao');
     if (!soLeitura) { salvarLocal(); if (sujo) { clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 500); } }
     if (msg) aviso(msg, 'info', 12000);
@@ -1104,6 +1116,7 @@ function desenharRevisao() {
   $('#rev-sub').textContent = [proc.edificacao, proc.interessado, proc.data ? 'arquivo do Claude de ' + proc.data : ''].filter(Boolean).join(' · ');
   $('#rev-ro').hidden = !S.soLeitura;
   for (const b of ['#b-finalizar', '#b-importar-lbl']) $(b).hidden = S.soLeitura;
+  $('#b-reabrir').hidden = !(S.soLeitura && itemAberto && itemAberto.p2);
   const alvo = $('#cartoes'); alvo.innerHTML = '';
   let origem = null;
   S.pendencias.filter(p => !p.manual).forEach((p, i) => {
@@ -1230,7 +1243,36 @@ function previa() {
   $('#prev-analista').textContent = nomeAnalista(analistaPorId(S.analista_id));
   { const f = formatosRel(); $('#prev-docx').checked = !!f.docx; $('#prev-pdf').checked = !!f.pdf; }
   $('#prev-rel').value = S.relatorio;
+  $('#prev-reaberta').hidden = !(S.reaberta_em || (S.finalizacoes || []).length);
   $('#dlg-prev').showModal();
+}
+
+// Prévia: gera o relatório só para baixar. Não grava nada no Drive, não finaliza, não mexe no rascunho.
+function abrirPrevia() {
+  if (!analistaPorId(S.analista_id)) { aviso('Escolha o analista no alto da página antes da prévia.', 'erro'); $('#sel-analista').focus(); return; }
+  const fin = pendenciasFinais();
+  const semMotivo = S.pendencias.filter(p => !p.manual && !p.usar && !p.motivo.trim()).length;
+  $('#pv-resumo').textContent = `${fin.length} pendências no relatório, do jeito que estão agora.` + (semMotivo ? ` (${semMotivo} recusadas ainda sem motivo: isso só é exigido no Finalizar.)` : '');
+  const f = formatosRel(); $('#pv-docx').checked = !!f.docx; $('#pv-pdf').checked = !!f.pdf;
+  $('#dlg-previa').showModal();
+}
+async function baixarPrevia() {
+  const fmt = { docx: $('#pv-docx').checked, pdf: $('#pv-pdf').checked };
+  if (!fmt.docx && !fmt.pdf) { aviso('Marque pelo menos um formato (Word ou PDF).', 'erro'); return; }
+  const btn = $('#pv-ok'); btn.disabled = true;
+  try {
+    const fin = pendenciasFinais();
+    let modelo = await obterModelo(); if (!modelo) modelo = modeloReserva();
+    const a = analistaPorId(S.analista_id);
+    const obsRel = (S.obs_relatorio || '').split('\n').map(s => s.trim()).filter(Boolean);
+    const { blob } = await Logica.gerarDocx(modelo.buf, { relatorio: S.relatorio, protocolo: S.protocolo, data: hoje(), edificacao: S.processo?.edificacao || '', interessado: S.processo?.interessado || '', analise_n: S.analise_n || '', analista: a },
+      fin.map(f => f.texto), obsRel, window);
+    // pasta = null: sempre vai para Downloads, nunca para a pasta do processo
+    const msg = await salvarFormatos(blob, `PREVIA_Relatorio_${S.relatorio}_${S.protocolo}`, fmt, null);
+    aviso(msg.replace('Relatório', 'Prévia') + '. Nada foi gravado no Drive; a análise continua em andamento.', 'ok', 10000);
+    $('#dlg-previa').close();
+  } catch (e) { aviso('Não gerou a prévia: ' + e.message, 'erro', 12000); }
+  btn.disabled = false;
 }
 
 async function obterModelo() {
@@ -1366,6 +1408,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#b-add').onclick = () => acrescentar();
   $('#obs-rel').oninput = e => { S.obs_relatorio = e.target.value; marcarSujo(); };
   $('#b-sugestao').onclick = abrirSugestao; $('#sug-ok').onclick = enviarSugestao; $('#sug-cancelar').onclick = () => $('#dlg-sugestao').close();
+  $('#b-previa').onclick = abrirPrevia; $('#pv-ok').onclick = baixarPrevia; $('#pv-cancelar').onclick = () => $('#dlg-previa').close();
+  $('#b-reabrir').onclick = () => { if (itemAberto) reabrir(itemAberto); };
   $('#b-finalizar').onclick = previa; $('#prev-ok').onclick = finalizar; $('#prev-cancelar').onclick = () => $('#dlg-prev').close();
   $('#prev-rel').oninput = e => { S.relatorio = e.target.value.trim(); };
   if (cfg().ponte) $('#b-entrar').textContent = 'Entrar';
