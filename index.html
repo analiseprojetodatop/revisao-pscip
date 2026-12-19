@@ -104,6 +104,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
       <button id="k-como" class="link">Extensão do SIAPI</button>
       <button id="k-feriados" title="Feriados que não contam no prazo">Feriados</button>
       <button id="k-copias" title="Cópias de segurança da fila">Cópias</button>
+      <button id="k-atribuir-siapi" title="Atribui no SIAPI, ao mesmo analista da fila, os processos de Aguardando Distribuição que já têm analista aqui (ex.: retorno)">Atribuir no SIAPI (0)</button>
       <button id="k-enviar-todos" title="Manda ao Drive, sem analisar, os processos de Em análise que ainda não estão lá">Enviar todos ao Drive</button>
       <button id="k-pastas-antigas" title="Copia os processos antigos da pasta da rede para o destino, com nomes e pastas normalizados">Pastas antigas</button>
     </div>
@@ -188,7 +189,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
     <li>Clique em <b>Carregar sem compactação</b> e escolha a pasta <b>extensao-siapi</b>.</li>
     <li>Recarregue esta página. Se o SIAPI não estiver logado, aparece o botão <b>Abrir kanban do SIAPI</b>.</li>
   </ol>
-  <p class="small"><b>Atualizar para a versão 0.4</b> (atribuir no SIAPI pelo botão Pegar): baixe o zip de novo, descompacte por cima da mesma pasta <b>extensao-siapi</b> e, em <code>chrome://extensions</code>, clique no ↻ (recarregar) da extensão. Se a pasta antiga sumiu, use <b>Carregar sem compactação</b> com a nova.</p>
+  <p class="small"><b>Atualizar para a versão 0.5</b> (atribuir no SIAPI sem trocar de janela): baixe o zip de novo, descompacte por cima da mesma pasta <b>extensao-siapi</b> e, em <code>chrome://extensions</code>, clique no ↻ (recarregar) da extensão. Se a pasta antiga sumiu, use <b>Carregar sem compactação</b> com a nova.</p>
   <p class="muted small">O analista do cartão não vem do SIAPI: quem pega o processo põe a própria etiqueta. O nome que está no SIAPI aparece só como informação.</p>
   <details class="small"><summary>Sem a extensão (plano B)</summary>
     <p>Favorito: arraste <a id="k-atalho-link" class="filelbl" style="text-decoration:none;font-weight:600">Copiar do SIAPI</a> para a barra de favoritos; no kanban do SIAPI clique nele e aqui use <button id="k-colar">Colar do SIAPI</button></p>
@@ -1849,6 +1850,7 @@ async function kSincronizar(manual) {
     kImportarSiapi(itens, 'SIAPI (extensão)');
     K.siapiLido = new Date();
     kStatusSiapi('ok', `SIAPI atualizado às ${K.siapiLido.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} (atualiza sozinho a cada ${K_SYNC_MIN} min)`);
+    kFaixaAtribuir();
     if (manual) aviso('Fila conferida com o SIAPI.', 'ok', 2500);
   } catch (e) { kStatusSiapi('erro', 'Não leu o SIAPI: ' + e.message, h('button', { class: 'link', onclick: () => kSincronizar(true) }, 'Tentar de novo')); }
   finally { K.sincronizando = false; }
@@ -1884,6 +1886,7 @@ function kOrdenar(col, cs) {
 }
 function kDesenhar() {
   if (!K.q || $('#t-kanban').hidden) return;
+  kFaixaAtribuir();
   const alvo = $('#k-colunas'); alvo.innerHTML = '';
   const cs = kFiltrados(); const hj = kHojeIso();
   for (const col of K_COLUNAS) {
@@ -1940,29 +1943,57 @@ function kCartaoEl(c, hj) {
 }
 function kPegar(id) {
   const eu = analistaAtual(); if (!eu) return aviso('Escolha o seu nome no alto da página primeiro.', 'erro');
-  const c0 = kCartao(K.q, id);
   kAplicar(q => { const c = kCartao(q, id); if (c) { c.analista_id = eu; kHist(c, 'Pegou o processo'); } }, 'Processo marcado para ' + analistaPorId(eu).nome_guerra + '.');
-  if (c0 && kSemAcento(c0.siapi_coluna) === 'aguardando distribuicao') kAtribuirSiapi(id, eu);
+  if (kPendentesSiapi().length) kAtribuirPendentes('pegar', id);
 }
-// Pegar + "Atribuir também no SIAPI?": a extensão abre o kanban do SIAPI, clica no botão de atribuir do cartão,
-// escolhe o analista (grupo "Analista de Projeto") e clica em Atribuir. Só na coluna "Aguardando Distribuição".
+// ---------- atribuição no SIAPI: "o app manda, o SIAPI copia" ----------
+// Processo em "Aguardando Distribuição" no SIAPI que já tem analista na fila do app → atribuir no SIAPI ao mesmo analista
+// (resolve o retorno, que volta da correção sem atribuição no SIAPI). Roda ao clicar Pegar, pelo botão "Atribuir no SIAPI (N)"
+// e pela faixa que aparece quando a leitura do SIAPI acha pendentes. Sempre com confirmação. Nunca troca analista que já está no SIAPI.
 const kExtVersao = () => (document.documentElement.dataset.pscipExt || '0').split('.').map(Number);
-async function kAtribuirSiapi(id, eu) {
-  const c = kCartao(K.q, id); const a = analistaPorId(eu); if (!c || !a) return;
-  if (!confirm(`Atribuir também no SIAPI?\n\n${c.protocolo} → ${a.posto} ${a.nome_guerra}\n\nO app abre o kanban do SIAPI, escolhe o seu nome na janela "Atribuir Processo" e clica em Atribuir.`)) return;
+const kPendentesSiapi = () => (K.q?.cartoes || []).filter(c => c.tipo === 'processo' && c.coluna !== 'fora' && c.analista_id && analistaPorId(c.analista_id)
+  && kSemAcento(c.siapi_coluna) === 'aguardando distribuicao' && !(c.siapi_analista || '').trim());
+// SIAPI já distribuído para outra pessoa que não a da fila: só avisa
+const kDivergentesSiapi = () => (K.q?.cartoes || []).filter(c => c.tipo === 'processo' && c.coluna !== 'fora' && c.analista_id && (c.siapi_analista || '').trim()
+  && kAnalistaSiapi(c.siapi_analista) && kAnalistaSiapi(c.siapi_analista) !== c.analista_id);
+const kNomeAnl = id => { const a = analistaPorId(id); return a ? a.posto + ' ' + a.nome_guerra : '?'; };
+function kFaixaAtribuir() {
+  const n = kPendentesSiapi().length; const div = kDivergentesSiapi();
+  const bt = $('#k-atribuir-siapi'); if (bt) { bt.textContent = `Atribuir no SIAPI (${n})`; bt.disabled = !n || K.atribuindo; }
+  let el = $('#k-faixa-atrib');
+  if (!el) { const ref = $('#k-siapi'); if (!ref) return; el = h('div', { id: 'k-faixa-atrib', class: 'k-siapi' }); ref.after(el); }
+  el.innerHTML = ''; el.hidden = !n && !div.length;
+  if (n) el.append(h('span', {}, `${n} processo${n > 1 ? 's' : ''} aguardando atribuição no SIAPI (já ${n > 1 ? 'têm' : 'tem'} analista aqui na fila).`),
+    h('button', { class: 'prim', disabled: !!K.atribuindo, onclick: () => kAtribuirPendentes('faixa') }, K.atribuindo ? 'Atribuindo…' : 'Atribuir agora'));
+  if (div.length) el.append(h('span', { class: 'small', title: div.map(c => `${c.protocolo}: fila ${kNomeAnl(c.analista_id)} × SIAPI ${c.siapi_analista}`).join('\n') },
+    `⚠ ${div.length} com analista diferente no SIAPI (o app não troca; passe o mouse para ver).`));
+}
+async function kAtribuirPendentes(origem, idPegou) {
+  if (K.atribuindo) return aviso('Já há uma atribuição no SIAPI em andamento.', 'info');
+  const lista = kPendentesSiapi(); if (!lista.length) { kFaixaAtribuir(); return; }
   const [ma, mi] = kExtVersao();
-  if (!kTemExtensao() || (ma === 0 && mi < 4)) return aviso('Para atribuir pelo app, atualize a extensão "PSCIP – Ponte SIAPI" para a versão 0.4 (veja "Como instalar"). Atribua no SIAPI à mão desta vez.', 'erro', 12000);
-  aviso('Atribuindo no SIAPI…', 'info', 20000);
+  if (!kTemExtensao() || (ma === 0 && mi < 5)) return aviso('Para atribuir no SIAPI pelo app, atualize a extensão "PSCIP – Ponte SIAPI" para a versão 0.5 (botão "Extensão do SIAPI"). Desta vez, atribua no SIAPI à mão.', 'erro', 12000);
+  const linhas = lista.map(c => `• ${c.protocolo} → ${kNomeAnl(c.analista_id)}${c.id === idPegou ? ' (o que você pegou)' : ''}`).join('\n');
+  if (!confirm(`Atribuir também no SIAPI?\n\n${linhas}\n\nA extensão faz por trás, sem trocar de janela, usando o login do SIAPI deste navegador.`)) return;
+  K.atribuindo = true; kFaixaAtribuir(); aviso('Atribuindo no SIAPI…', 'info', 20000);
   let r;
-  try { r = await kExt('atribuir', 90000, { protocolo: c.protocolo, nome: a.nome_guerra }); } catch (e) { r = { ok: false, erro: e.message }; }
-  if (r.ok) {
-    kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, 'Atribuído no SIAPI a ' + r.nomeSiapi); }, `Atribuído no SIAPI a ${r.nomeSiapi}.`);
-    setTimeout(() => kSincronizar(), 1500);
-    return;
+  try { r = await kExt('atribuir-lote', 120000, { itens: lista.map(c => ({ protocolo: c.protocolo, nome: analistaPorId(c.analista_id).nome_guerra })) }); }
+  catch (e) { r = { ok: false, erro: e.message }; }
+  finally { K.atribuindo = false; }
+  if (!r.ok) {
+    const motivo = r.motivo === 'sem_login' ? 'o SIAPI não está logado neste navegador' : (r.erro || r.motivo || 'erro');
+    kAplicar(q => { for (const c of lista) { const x = kCartao(q, c.id); if (x) kHist(x, 'Atribuir no SIAPI falhou: ' + motivo); } });
+    kFaixaAtribuir();
+    return aviso('Não atribuiu no SIAPI: ' + motivo + '.', 'erro', 15000);
   }
-  const motivo = r.motivo === 'sem_login' ? 'o SIAPI não está logado (entre na aba que abriu e atribua por lá)' : (r.erro || r.motivo || 'erro');
-  kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, 'Atribuir no SIAPI falhou: ' + motivo); });
-  aviso('Não atribuiu no SIAPI: ' + motivo + '. O processo continua marcado para você aqui no app.', 'erro', 15000);
+  const res = r.resultados || []; const bons = res.filter(x => x.ok); const ruins = res.filter(x => !x.ok);
+  kAplicar(q => { for (const x of res) { const c = kPorProtocolo(q, x.protocolo); if (!c) continue;
+    if (x.ok) { kHist(c, 'Atribuído no SIAPI a ' + x.nomeSiapi); c.siapi_analista = x.nomeSiapi; c.siapi_coluna = x.coluna || 'Distribuido'; }
+    else kHist(c, 'Atribuir no SIAPI falhou: ' + (x.erro || x.motivo)); } });
+  kFaixaAtribuir();
+  if (!ruins.length) aviso(`Atribuído no SIAPI: ${bons.map(x => x.protocolo + ' → ' + x.nomeSiapi).join('; ')}.`, 'ok', 8000);
+  else aviso(`${bons.length} atribuído(s) no SIAPI. Não atribuídos: ${ruins.map(x => x.protocolo + ' (' + (x.erro || x.motivo) + ')').join('; ')}.`, 'erro', 20000);
+  setTimeout(() => kSincronizar(), 1500);
 }
 
 // ---------- editar cartão ----------
@@ -2074,6 +2105,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#k-como').onclick = kMostrarAtalho;
   $('#k-atalho-fechar').onclick = () => $('#dlg-atalho').close();
   $('#k-atualizar').onclick = async () => { await kCarregar(); kSincronizar(true); };
+  $('#k-atribuir-siapi').onclick = () => kAtribuirPendentes('botao');
   $('#k-feriados').onclick = kConfigFeriados;
   $('#k-busca').oninput = e => { K.filtro.busca = e.target.value; kDesenhar(); };
   $('#k-so-fat').onchange = e => { K.filtro.fat = e.target.checked; kDesenhar(); };
