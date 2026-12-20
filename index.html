@@ -710,7 +710,54 @@ const Logica = (() => {
     return { blob: gravarZip(files), achou: [...achou] };
   }
 
-  return { partir, juntar, normalizar, historico, gerarDocx, dataExtenso, lerZip };
+  // ---------- cópia do .docx só para o PDF do Google ----------
+  // O Google Docs lê as larguras das colunas pela grade da tabela (w:gridCol), e no modelo oficial a grade não bate com a
+  // largura das células (w:tcW), que é o que o Word usa; e trata mal os brasões "flutuantes". Resultado: bordas fora do
+  // lugar e brasões sobre as linhas. Aqui, só na cópia que vai para o Google: a grade passa a ser igual às células,
+  // ajustada à largura útil da página, a tabela fica com largura fixa e os brasões viram imagens na linha, centradas.
+  // O .docx entregue ao analista não muda.
+  async function ajustarParaGoogle(docx) {
+    const files = await lerZip(await docx.arrayBuffer()), td = new TextDecoder(), te = new TextEncoder();
+    const doc = files.find(f => f.nome === 'word/document.xml'); if (!doc) return docx;
+    const dx = td.decode(doc.dados);
+    const pg = dx.match(/<w:pgSz [^>]*w:w="(\d+)"/), ml = dx.match(/<w:pgMar [^>]*w:left="(\d+)"/), mr = dx.match(/<w:pgMar [^>]*w:right="(\d+)"/);
+    if (!pg || !ml || !mr) return docx;
+    const largura = +pg[1] - +ml[1] - +mr[1];
+    const tabela = t => {
+      const linha = (t.match(/<w:tr[ >][\s\S]*?<\/w:tr>/) || [''])[0];
+      const ws = [...linha.matchAll(/<w:tcW w:w="(\d+)" w:type="dxa"\/>/g)].map(m => +m[1]);
+      if (!ws.length || /<w:gridSpan /.test(t)) return t;
+      const soma = ws.reduce((a, b) => a + b, 0), nw = ws.map(w => Math.round(w * largura / soma));
+      nw[nw.length - 1] += largura - nw.reduce((a, b) => a + b, 0);
+      t = t.replace(/<w:tblGrid>[\s\S]*?<\/w:tblGrid>/, '<w:tblGrid>' + nw.map(w => `<w:gridCol w:w="${w}"/>`).join('') + '</w:tblGrid>');
+      let i = 0; t = t.replace(/<w:tcW w:w="\d+" w:type="dxa"\/>/g, () => `<w:tcW w:w="${nw[i++ % nw.length]}" w:type="dxa"/>`);
+      t = t.replace(/<w:tblLayout [^>]*\/>/g, '').replace(/<w:tblW [^>]*\/>/, `<w:tblW w:w="${largura}" w:type="dxa"/><w:tblLayout w:type="fixed"/>`);
+      return t;
+    };
+    const ancora = a => {
+      const ext = (a.match(/<wp:extent [^>]*\/>/) || [''])[0], eff = (a.match(/<wp:effectExtent [^>]*\/>/) || [''])[0];
+      const resto = a.slice(a.indexOf('<wp:docPr'), a.lastIndexOf('</wp:anchor>'));
+      return ext && resto ? `<wp:inline distT="0" distB="0" distL="0" distR="0">${ext}${eff}${resto}</wp:inline>` : a;
+    };
+    const paragrafo = p => {
+      if (!p.includes('<wp:anchor')) return p;
+      p = p.replace(/<wp:anchor [\s\S]*?<\/wp:anchor>/g, ancora).replace(/<w:jc w:val="[^"]*"\/>/g, '');
+      // w:jc vem depois de pStyle/keepNext/.../ind no pPr: põe antes do rPr do parágrafo (ou no fim do pPr)
+      if (/<w:pPr>[\s\S]*?<\/w:pPr>/.test(p)) return p.replace(/<w:pPr>([\s\S]*?)<\/w:pPr>/, (m, c) =>
+        '<w:pPr>' + (c.includes('<w:rPr>') ? c.replace('<w:rPr>', '<w:jc w:val="center"/><w:rPr>') : c + '<w:jc w:val="center"/>') + '</w:pPr>');
+      return p.replace(/^(<w:p(?: [^>]*)?>)/, '$1<w:pPr><w:jc w:val="center"/></w:pPr>');
+    };
+    let mudou = false;
+    for (const f of files) {
+      if (!/^word\/header\d*\.xml$/.test(f.nome)) continue;
+      const x0 = td.decode(f.dados);
+      const x = x0.replace(/<w:tbl>[\s\S]*?<\/w:tbl>/g, tabela).replace(/<w:p(?: [^>]*)?>[\s\S]*?<\/w:p>/g, paragrafo);
+      if (x !== x0) { f.dados = te.encode(x); mudou = true; }
+    }
+    return mudou ? gravarZip(files) : docx;
+  }
+
+  return { partir, juntar, normalizar, historico, gerarDocx, dataExtenso, lerZip, ajustarParaGoogle };
 })();
 if (typeof module !== 'undefined') module.exports = Logica;
 
@@ -920,6 +967,7 @@ const G = {
   // exporta em PDF e apaga a cópia na hora. Precisa estar conectado ao Drive.
   async docxParaPdf(docx, nome) {
     if (this.modoTeste || (!this.token && !this.email && !localStorage.getItem('rev.ponte.senha'))) throw new Error('para gerar PDF é preciso estar conectado ao Google (Entrar).');
+    try { docx = await Logica.ajustarParaGoogle(docx); } catch (e) { console.warn('ajuste do cabeçalho para o PDF falhou; segue com o original', e); }
     const b = 'revpscip' + Math.random().toString(36).slice(2);
     const meta = { name: nome.replace(/\.docx$/i, ''), mimeType: 'application/vnd.google-apps.document', parents: [cfg().pastaRaiz] };
     const corpo = new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document\r\n\r\n`, docx, `\r\n--${b}--`]);
