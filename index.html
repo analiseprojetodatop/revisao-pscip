@@ -461,6 +461,12 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
   <p><button id="md-mover">Não, só mover</button><br><span class="muted small">Não manda nada ao Drive. Dá para analisar ou enviar depois pelo cartão, em "Em análise".</span></p>
   <p style="text-align:right"><button id="md-cancelar" class="link">Cancelar (não mover agora)</button></p>
 </dialog>
+<dialog id="dlg-iniciar" style="max-width:520px">
+  <h2 style="margin-top:0">Iniciar análise?</h2>
+  <p class="small" id="ini-texto"></p>
+  <p><button id="ini-sim" class="prim">Sim</button> <span class="muted small">Inicia a análise do Claude na nuvem (usa o limite da assinatura).</span></p>
+  <p><button id="ini-nao">Não</button> <span class="muted small">Os arquivos ficam no Drive, e a análise pode ser pedida depois.</span></p>
+</dialog>
 <dialog id="dlg-cartao">
   <div id="kc-corpo"></div>
   <p><button id="kc-salvar" class="prim">Salvar</button> <button id="kc-cancelar">Cancelar</button> <span class="grow"></span> <button id="kc-excluir" class="link" style="color:var(--er)">Tirar do quadro</button></p>
@@ -2247,7 +2253,7 @@ function kCartaoEl(c, hj) {
         c.coluna === 'analise' && !a ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); kPegar(c.id); } }, 'Pegar') : null,
         c.coluna === 'triagem' && typeof tAbrir === 'function' ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); tAbrir(c.id); } }, 'Triar') : null,
         c.aprovacao?.em ? h('div', { class: 'muted small' }, 'Arquivos da aprovação: ' + hora(c.aprovacao.em) + (c.aprovacao.avisos ? ` · ⚠ ${c.aprovacao.avisos}` : '')) : null,
-        (c.coluna === 'analise' || c.coluna === 'aprovados') && typeof apAbrir === 'function' ? h('button', { class: 'k-pegar', title: 'Preenche a chancela das pranchas e o carimbo do Anexo B', onclick: e => { e.stopPropagation(); apAbrir(c.id); } }, 'Aprovar') : null]);
+        c.coluna === 'analise' && typeof apAbrir === 'function' ? h('button', { class: 'k-pegar', title: 'Preenche a chancela das pranchas e o carimbo do Anexo B', onclick: e => { e.stopPropagation(); apAbrir(c.id); } }, 'Aprovar') : null]);
   el.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', c.id));
   return el;
 }
@@ -3780,11 +3786,11 @@ async function aAnalisar(c, dir, n, soEnviar) {
   }
 }
 // dispara de novo, com os arquivos que já estão no Drive (botão no cartão)
-async function aDispararDeNovo(id) {
+async function aDispararDeNovo(id, semPerguntar) { // v31: semPerguntar = o analista já respondeu "Sim" na janela "Iniciar análise?"
   const c = kCartao(K.q, id); const a = c?.analise_auto; if (!a?.pasta_id) return aviso('Ainda não há arquivos no Drive para este processo: use a triagem.', 'erro');
   if (!cfg().ponte) return aviso('Falta o endereço da ponte (⚙).', 'erro', 8000);
   const noDrive = a.estado === 'no_drive';
-  if (!confirm(noDrive ? `Disparar a análise automática na nuvem de ${c.protocolo}, com os arquivos que já estão no Drive?\n\nUse só se ninguém pediu esta análise ao Claude à parte. A análise usa o limite da assinatura do Claude.`
+  if (!semPerguntar && !confirm(noDrive ? `Disparar a análise automática na nuvem de ${c.protocolo}, com os arquivos que já estão no Drive?\n\nUse só se ninguém pediu esta análise ao Claude à parte. A análise usa o limite da assinatura do Claude.`
     : `Disparar a análise automática de ${c.protocolo} de novo?`)) return;
   try {
     const r = await aPonte({ acao: 'analisar', protocolo: c.protocolo, analise_n: a.analise_n || c.analise_n || 1, pasta_id: a.pasta_id, entrada_id: a.entrada_id });
@@ -4605,6 +4611,7 @@ function anBotao(c) {
   return h('div', { class: 'k-campo' }, h('span', {}, 'Análise automática'),
     h('div', {}, h('button', { id: 'kc-analisar', class: 'prim', title: 'Manda os arquivos da pasta do processo ao Drive e dispara a análise do Claude', onclick: () => anAnalisar(c.id) }, 'Analisar'), ' ',
       h('button', { id: 'kc-so-drive', title: 'Manda os arquivos ao Drive igual ao Analisar, mas sem iniciar a análise (para pedir ao Claude à parte, ex.: Duet)', onclick: () => anAnalisar(c.id, true) }, 'Só enviar ao Drive'),
+      ' ', h('button', { id: 'kc-do-siapi', title: 'Baixa do SIAPI a versão mais recente de cada documento (sem usar a pasta da rede), gera os PDFs dos DWF e manda ao Drive. Serve para mandar de casa.', onclick: () => anDoSiapi(c.id) }, 'Mandar ao Drive a partir do SIAPI'),
       a?.estado === 'no_drive' && aMostrarPedido() ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null,
       h('span', { class: 'muted small' }, ' ' + (a ? `${A_ROTULO[a.estado] || a.estado}` + (a.em ? ` (${hora(a.em)})` : '') + (a.estado === 'pronta' && a.pendencias != null ? ` · ${a.pendencias} pend.` : '') : 'ainda não analisado pelo app'))));
 }
@@ -4709,6 +4716,136 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#et-enviar').onclick = etEnviar;
   $('#et-fechar').onclick = () => { if (!ET.enviando) $('#dlg-enviar-todos').close(); };
 });
+
+// ===== "Mandar ao Drive a partir do SIAPI" (v31) =====
+// Para mandar de qualquer lugar (ex.: de casa), sem a pasta da rede: só em "Em análise" (já triado, já está na pasta da rede).
+// 1) lê o processo no SIAPI pela extensão (só leitura: nunca finaliza nem devolve);
+// 2) pega a versão mais recente de cada documento em TODOS os blocos (no retorno, Declaração e ART ficam nos blocos antigos);
+//    se houver anexo "Em análise" daquele tipo, vale o mais recente deles;
+// 3) baixa tudo para a memória do navegador (sem pasta intermediária), gera o PDF de cada DWF e junta o relatório anterior do SIAPI;
+// 4) confere o Drive: com pendencias.json (já analisada) não envia; com arquivos na "entrada", pergunta e limpa antes de substituir;
+// 5) envia igual ao "Só enviar ao Drive" e pergunta "Iniciar análise?" (Sim/Não).
+function anRecentesSiapi(anexos) {
+  const por = {};
+  for (const a of anexos) {
+    const b = por[a.chave];
+    const melhor = !b || (tEmAnalise(a) && !tEmAnalise(b)) || (tEmAnalise(a) === tEmAnalise(b) && tDataIso(a.data) > tDataIso(b.data));
+    if (melhor) por[a.chave] = a;
+  }
+  return por;
+}
+function anListaSiapi(proc) {
+  const rec = anRecentesSiapi(proc.anexos.filter(a => !T_RE_REL.test(a.chave)));
+  const lista = [];
+  for (const d of T_DOCS) { const a = Object.values(rec).find(x => x.chave.startsWith(d.chave)); lista.push({ doc: d, anexo: a || null }); }
+  for (const a of Object.values(rec)) if (!tDocDe(a.chave)) lista.push({ doc: { nome: a.tipo.replace(/[\\/:*?"<>|]/g, '-'), obrig: false }, anexo: a });
+  return lista;
+}
+// o que já existe no Drive para esta Nª Análise (sem criar pasta nenhuma)
+async function anEstadoDrive(protocolo, n) {
+  const ach = async (nome, pai, pasta) => (await G.listar(`'${pai}' in parents and name='${nome.replace(/'/g, "\\'")}' and trashed=false` + (pasta ? ` and mimeType='${PASTA}'` : ''), 'id,name'))[0] || null;
+  const prot = await ach(protocolo, cfg().pastaRaiz, true); if (!prot) return { entrada: [], analisada: false };
+  const sub = await ach(tNomeAnalise(n), prot.id, true); if (!sub) return { entrada: [], analisada: false };
+  const analisada = !!(await ach(ARQ.p1, sub.id));
+  const ent = await ach(A_ENTRADA, sub.id, true);
+  const entrada = ent ? await G.listar(`'${ent.id}' in parents and trashed=false`, 'id,name') : [];
+  return { entrada, analisada };
+}
+function anPerguntarIniciar(c) {
+  const d = $('#dlg-iniciar');
+  $('#ini-texto').textContent = `Os arquivos de ${c.protocolo} já estão no Drive. Iniciar a análise do Claude agora?`;
+  return new Promise(ok => {
+    let r = false;
+    $('#ini-sim').onclick = () => { r = true; d.close(); };
+    $('#ini-nao').onclick = () => { r = false; d.close(); };
+    d.onclose = () => { d.onclose = null; ok(r); };
+    d.showModal();
+  });
+}
+async function anDoSiapi(id) {
+  const c = kCartao(K.q, id); if (!c) return;
+  const NOME = 'Mandar ao Drive a partir do SIAPI';
+  if (c.coluna !== 'analise') return aviso(`O botão "${NOME}" só vale para processos em "Em análise".`, 'erro');
+  if (!kModoDrive()) return aviso('Para enviar ao Drive, o app precisa estar conectado ao Drive.', 'erro', 8000);
+  if (!kTemExtensao()) return aviso('A extensão "PSCIP – Ponte SIAPI" não está instalada neste navegador (Ferramentas ▾ › Extensão).', 'erro', 10000);
+  const btn = $('#kc-do-siapi'), outros = ['#kc-analisar', '#kc-so-drive'].map(s => $(s)).filter(Boolean);
+  const passo = t => { if (btn) btn.textContent = t; };
+  const volta = () => { if (btn) { btn.disabled = false; btn.textContent = NOME; } outros.forEach(b => b.disabled = false); };
+  if (btn) btn.disabled = true; outros.forEach(b => b.disabled = true);
+  try {
+    passo('Lendo o processo no SIAPI…');
+    const caminho = new URL(c.siapi_url || ('/analise-projeto/processo/ver/' + c.protocolo), 'https://siapi.cbmac.ac.gov.br').pathname;
+    const r = await kExt('processo', 30000, { caminho });
+    if (!r.ok) throw new Error(r.motivo === 'sem_aba' || r.motivo === 'sem_login' ? 'abra o SIAPI (logado) numa aba deste navegador e clique de novo.' : (r.erro || r.motivo));
+    const proc = tLerProcesso(new DOMParser().parseFromString(r.html, 'text/html'));
+    const n = c.analise_n || proc.blocos, avisos = [];
+    if (c.analise_n && proc.blocos && c.analise_n !== proc.blocos) avisos.push(`O cartão diz ${c.analise_n}ª análise e o SIAPI tem ${proc.blocos} bloco(s). Vou usar "${tNomeAnalise(n)}".`);
+    const lista = anListaSiapi(proc).filter(x => x.anexo || x.doc.obrig);
+    if (!lista.some(x => x.doc.nome === 'PSCIP' && x.anexo)) throw new Error('não há "Pranchas do PSCIP" no SIAPI.');
+    for (const x of lista) if (!x.anexo && x.doc.nome !== 'ART ARQ') avisos.push(`Falta "${x.doc.nome}" no SIAPI.`);
+    const rel = n > 1 ? tRelAnterior((proc.relatorios || []).concat(proc.anexos), n) : null;
+    if (n > 1 && !rel) avisos.push(`Retorno sem o ${n - 1}º Relatório de análise no SIAPI: o Claude vai usar só o que estiver no Drive.`);
+    passo('Conferindo o Drive…');
+    const dr = await anEstadoDrive(c.protocolo, n);
+    if (dr.analisada) { volta(); return aviso(`"${tNomeAnalise(n)}" de ${c.protocolo} já foi analisada (tem pendencias.json no Drive). Nada foi enviado.`, 'erro', 12000); }
+    const vai = lista.filter(x => x.anexo);
+    const msg = `${NOME}: ${c.protocolo} (${tNomeAnalise(n)})?\n\nDo SIAPI (versão mais recente de cada documento):\n`
+      + vai.map(x => `• ${x.doc.nome}.${x.anexo.ext}  (enviado em ${x.anexo.data.slice(0, 16)}${x.anexo.bloco ? `, bloco ${x.anexo.bloco}` : ''})` + (/^dwfx?$/.test(x.anexo.ext) ? ' + PDF gerado pelo app' : '')).join('\n')
+      + (rel ? `\n• ${T_REL_ANTERIOR}.${rel.ext || 'pdf'}  (${rel.tipo})` : '')
+      + (avisos.length ? '\n\nAtenção:\n' + avisos.map(a => '• ' + a).join('\n') : '')
+      + (dr.entrada.length ? `\n\n⚠ Já há ${dr.entrada.length} arquivo(s) desta análise no Drive (pasta "entrada"). Eles vão para a lixeira e serão substituídos por estes.` : '')
+      + `\n\nVai para Análises PSCIP › ${c.protocolo} › ${tNomeAnalise(n)} › entrada. A pasta da rede não é alterada.`;
+    if (!confirm(msg)) { volta(); return; }
+    // baixa para a memória
+    const envio = [], arquivos = [];
+    let i = 0;
+    for (const { doc, anexo } of vai) {
+      passo(`Baixando ${++i}/${vai.length} do SIAPI…`);
+      const b = await kExt('anexo', 180000, { caminho: anexo.caminho });
+      if (!b.ok) throw new Error(`"${anexo.tipo}" não baixou do SIAPI (${b.erro || b.motivo || b.status}). Nada foi enviado.`);
+      const blob = await (await fetch(b.dados)).blob();
+      if (blob.size < 200) throw new Error(`"${anexo.tipo}" veio vazio ou corrompido do SIAPI. Nada foi enviado.`);
+      const nome = doc.nome + '.' + anexo.ext;
+      envio.push({ nome, f: blob }); arquivos.push({ nome, tamanho: blob.size, de_siapi: { tipo: anexo.tipo, data: anexo.data, bloco: anexo.bloco, status: anexo.status } });
+      if (/^dwfx?$/.test(anexo.ext)) {
+        passo(`Gerando ${doc.nome}.pdf…`);
+        try {
+          const pdf = await DWF.paraPdf(await blob.arrayBuffer());
+          envio.push({ nome: doc.nome + '.pdf', f: pdf.pdf }); arquivos.push({ nome: doc.nome + '.pdf', tamanho: pdf.pdf.size, paginas: pdf.paginas });
+          if (pdf.avisos.length) avisos.push(`${doc.nome}.pdf gerado com ressalvas (${pdf.avisos.join('; ')}).`);
+        } catch (e) { avisos.push(`Não gerou ${doc.nome}.pdf a partir do DWF (${e.message}): vai só o DWF.`); }
+      }
+    }
+    let relBaixado = null;
+    if (rel) {
+      passo('Baixando o relatório anterior…');
+      const b = await kExt('anexo', 180000, { caminho: rel.caminho });
+      if (b.ok) { const blob = await (await fetch(b.dados)).blob(); const nome = T_REL_ANTERIOR + '.' + (rel.ext || 'pdf'); envio.push({ nome, f: blob }); relBaixado = { nome, tipo: rel.tipo, tamanho: blob.size }; }
+      else avisos.push(`"${rel.tipo}" (relatório anterior) não baixou do SIAPI: o Claude vai usar só o que estiver no Drive.`);
+    }
+    const tj = { formato: 'triagem-pscip/1', origem: 'siapi-direto', protocolo: c.protocolo, analise_n: n, lido_em: agora(), por: kQuem(),
+      status_siapi: proc.status, servico: proc.servico, dados_siapi: proc.dados,
+      anexos: proc.anexos.map(({ data, tipo, url, ext, bloco, status }) => ({ data, tipo, url, ext, bloco, status })),
+      arquivos, relatorio_anterior: relBaixado, avisos: avisos.map(texto => ({ grave: false, texto })),
+      nota: 'Arquivos baixados direto do SIAPI pelo botão "Mandar ao Drive a partir do SIAPI" (versão mais recente de cada documento, em todos os blocos). A triagem já tinha sido feita antes.' };
+    envio.push({ nome: 'triagem.json', f: new Blob([JSON.stringify(tj, null, 2)], { type: 'application/json' }) });
+    // substituir: o que estava na "entrada" vai para a lixeira (não mistura versões)
+    if (dr.entrada.length) {
+      passo('Limpando a pasta entrada do Drive…');
+      for (const f of dr.entrada) await G.api(`https://www.googleapis.com/drive/v3/files/${f.id}?supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+    }
+    passo('Enviando ao Drive…');
+    kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, `${NOME}: ${envio.length} arquivos (${tNomeAnalise(n)})` + (dr.entrada.length ? `, substituindo ${dr.entrada.length} que já estavam no Drive` : '')); });
+    const ok = await aAnalisar(c, envio, n, true);
+    if (!ok) { volta(); return; }
+    if (avisos.length) aviso('Enviado, com avisos: ' + avisos.join(' '), 'erro', 12000);
+    $('#dlg-cartao').close();
+    volta();
+    if (!cfg().ponte) return aviso('Arquivos no Drive. Para iniciar a análise automática, falta o endereço da ponte (⚙).', 'ok', 10000);
+    if (await anPerguntarIniciar(c)) await aDispararDeNovo(id, true);
+    else kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, 'Análise não iniciada (arquivos ficam no Drive)'); });
+  } catch (e) { aviso(NOME + ': ' + e.message, 'erro', 12000); volta(); }
+}
 
 </script>
 <script>
