@@ -2085,7 +2085,11 @@ function kOrdenarBase(col, cs) {
 function kDesenhar() {
   if (!K.q || $('#t-kanban').hidden) return;
   kFaixaAtribuir();
-  const alvo = $('#k-colunas'); alvo.innerHTML = '';
+  const alvo = $('#k-colunas');
+  // v24: guarda onde a pessoa estava (página, rolagem lateral e de cada coluna) para não pular para o topo ao redesenhar
+  const pos = { y: window.scrollY, x: alvo.scrollLeft, cols: {} };
+  alvo.querySelectorAll('.k-col').forEach(cl => { const b = cl.querySelector('.k-corpo'); if (b) pos.cols[cl.dataset.col] = b.scrollTop; });
+  alvo.innerHTML = '';
   const cs = kFiltrados(); const hj = kHojeIso();
   for (const col of K_COLUNAS) {
     if (col.oculta && !K.filtro.fora) continue;
@@ -2108,6 +2112,9 @@ function kDesenhar() {
     if (!lista.length) corpo.append(h('p', { class: 'muted small', style: 'padding:6px' }, col.id === 'triagem' ? 'Vazia: nenhum processo em Aguardando Triagem no SIAPI.' : col.id === 'fora' ? 'Nenhum processo guardado fora da fila.' : '—'));
     alvo.append(coluna);
   }
+  alvo.scrollLeft = pos.x;
+  alvo.querySelectorAll('.k-col').forEach(cl => { const b = cl.querySelector('.k-corpo'); if (b && pos.cols[cl.dataset.col]) b.scrollTop = pos.cols[cl.dataset.col]; });
+  if (window.scrollY !== pos.y) window.scrollTo(0, pos.y);
   const total = K.q.cartoes.filter(c => c.coluna !== 'fora').length, fora = K.q.cartoes.length - total;
   $('#k-resumo').textContent = total || fora ? `${total} cartões` + (fora ? ` (+${fora} fora da fila)` : '') : 'Fila vazia: traga os processos do SIAPI (botões ao lado).';
 }
