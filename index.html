@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Revisão de pendências – PSCIP (DAT/CBMAC)</title>
+<title>LEO – Análise de Projetos (DAT/CBMAC)</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20xmlns%3Ac2pa%3D%22http%3A//c2pa.org/manifest%22%3E%3Crect%20x%3D%224%22%20y%3D%226%22%20width%3D%2244%22%20height%3D%2244%22%20rx%3D%225%22%20fill%3D%22%231f4e79%22/%3E%3Cg%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.45%22%20stroke-width%3D%221.5%22%20fill%3D%22none%22%3E%3Cpath%20d%3D%22M10%2014%20H42%20M10%2022%20H26%20M10%2030%20H22%20M10%2038%20H24%20M30%2022%20V40%20H42%22/%3E%3C/g%3E%3Ccircle%20cx%3D%2240%22%20cy%3D%2236%22%20r%3D%2212%22%20fill%3D%22%23e9eef5%22%20stroke%3D%22%231f4e79%22%20stroke-width%3D%224.5%22/%3E%3Cpath%20d%3D%22M33.5%2036.5%20L38%2041%20L46.5%2031.5%22%20fill%3D%22none%22%20stroke%3D%22%231f4e79%22%20stroke-width%3D%223.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3Cpath%20d%3D%22M49%2045%20L59%2055%22%20stroke%3D%22%231f4e79%22%20stroke-width%3D%226%22%20stroke-linecap%3D%22round%22/%3E%3Cmetadata%3E%3Cc2pa%3Amanifest%3EAAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpmZDY4ZTE4ZC1lYTg0LTQxMjMtYWU3Yy00NzU2NGUzYzUwOTIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaBkPcT12FOwAAOlPfoaKWmwAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDowZTZmMDYxYi03ZjZmLTQ1MzctOGEyOC05ZmQ4YzYzODFlNjFscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNot0W6kDiS8X9OlxJGvFmdPAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg15fmfdaxGLi1ROCUlHcqfWIAkDI73dSM02nnHg1YpJikZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaPPc5OkHHxa3F2wlynzXIMoAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIIE1XX2fmlu81iMN4DXyFRSRNL9ZyCEH2AzvshgvLYCkZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GQJ2Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmZkNjhlMThkLWVhODQtNDEyMy1hZTdjLTQ3NTY0ZTNjNTA5Mi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmZmZTJmZWQzLTMwODctNDYyYy05N2U4LWM0YzE4YzUyOWI2ZHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDXl%2BZ91rEYuLVE4JSUdyp9YgCQMjvd1IzTaeceDVikmKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggqScqTElYz3cGe1rx48bwRXsGUKVsRX1VKRPZcM9hyWyiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggUGPhONhBGij3KRKcpmlOaFfZzQ4G8aKwebuMtUNyKtR0Y2xhaW1fZ2VuZXJhdG9yX2luZm%2BjZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj%2BOPEz5o%2BnMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1%2BUCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9%2B1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQJOsiCYMN8NZHY5Hz7B3gAmynMGxT3fVLS2VTFPv5Wf8uqQVnKxQL/WiVPvJHry9mHjMn9%2BEmRdyfUPAjDnyQMU%3D%3C/c2pa%3Amanifest%3E%3C/metadata%3E%3C/svg%3E">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script>try{if(localStorage.getItem('rev.tema')==='escuro')document.documentElement.dataset.tema='escuro'}catch(e){}</script>
 <style>
@@ -69,6 +70,11 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
 /* v22: cabeçalho e barra da fila */
 header{flex-wrap:nowrap;gap:14px;padding:8px 20px;min-height:56px;box-shadow:0 1px 2px #1018280d}
 header .marca{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;letter-spacing:.01em;margin:0 4px 0 0;white-space:nowrap}
+.marca-nome{font-size:22px;font-weight:800;letter-spacing:.08em;line-height:1;color:#1f4e79}
+html[data-tema=escuro] .marca-nome{color:#9cc3ee}
+.marca-logo{width:30px;height:30px;flex:0 0 30px;color:#1f4e79}
+html[data-tema=escuro] .marca-logo{color:#9cc3ee}
+.marca-sub{display:block;font-size:11px;font-weight:500;color:var(--mu);letter-spacing:0;line-height:1.2;white-space:nowrap}
 .marca-selo{background:var(--pri);color:#fff;font-size:11px;font-weight:700;letter-spacing:.06em;border-radius:6px;padding:3px 6px}
 header select{min-width:0;width:260px;flex:0 1 260px}
 header .nav,header .cab-acoes{flex:0 0 auto}
@@ -230,14 +236,14 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
 </head>
 <body>
 <header>
-  <h1 class="marca"><span class="marca-selo">DAT</span>PSCIP</h1>
+  <h1 class="marca"><svg class="marca-logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" xmlns:c2pa="http://c2pa.org/manifest"><rect x="4" y="6" width="44" height="44" rx="5" fill="currentColor"/><g stroke="#fff" stroke-opacity=".45" stroke-width="1.5" fill="none"><path d="M10 14 H42 M10 22 H26 M10 30 H22 M10 38 H24 M30 22 V40 H42"/></g><circle cx="40" cy="36" r="12" fill="#e9eef5" stroke="currentColor" stroke-width="4.5"/><path d="M33.5 36.5 L38 41 L46.5 31.5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M49 45 L59 55" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpmZDY4ZTE4ZC1lYTg0LTQxMjMtYWU3Yy00NzU2NGUzYzUwOTIAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaBkPcT12FOwAAOlPfoaKWmwAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDowZTZmMDYxYi03ZjZmLTQ1MzctOGEyOC05ZmQ4YzYzODFlNjFscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNot0W6kDiS8X9OlxJGvFmdPAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg15fmfdaxGLi1ROCUlHcqfWIAkDI73dSM02nnHg1YpJikZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaPPc5OkHHxa3F2wlynzXIMoAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIIE1XX2fmlu81iMN4DXyFRSRNL9ZyCEH2AzvshgvLYCkZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GQJ2Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmZkNjhlMThkLWVhODQtNDEyMy1hZTdjLTQ3NTY0ZTNjNTA5Mi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmZmZTJmZWQzLTMwODctNDYyYy05N2U4LWM0YzE4YzUyOWI2ZHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDXl+Z91rEYuLVE4JSUdyp9YgCQMjvd1IzTaeceDVikmKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggqScqTElYz3cGe1rx48bwRXsGUKVsRX1VKRPZcM9hyWyiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggUGPhONhBGij3KRKcpmlOaFfZzQ4G8aKwebuMtUNyKtR0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQJOsiCYMN8NZHY5Hz7B3gAmynMGxT3fVLS2VTFPv5Wf8uqQVnKxQL/WiVPvJHry9mHjMn9+EmRdyfUPAjDnyQMU=</c2pa:manifest></metadata></svg><span class="marca-nome">LEO</span><span class="marca-sub">Análise de Projetos<br>DAT/CBMAC</span></h1>
   <span class="nav"><button id="nav-fila">Fila de processos <span id="nav-fila-n" class="nav-n" hidden></span></button><button id="nav-revisao" class="on">Revisão de pendências</button></span>
   <select id="sel-analista" aria-label="Analista"></select>
   <span id="estado-login" class="muted small"></span>
   <span class="grow"></span>
   <span class="cab-acoes">
     <button id="b-entrar" class="prim">Entrar com Google</button>
-    <button id="b-sugestao" class="sem-borda" title="Mandar uma sugestão de melhoria do app">💡 Sugestões</button>
+    <button id="b-sugestao" class="sem-borda" title="Mandar uma sugestão para melhorar o LEO">💡 Sugestões</button>
     <button id="b-tema" class="icone" type="button" title="Tema claro / escuro (só neste navegador)" aria-label="Tema claro ou escuro">🌙</button>
     <button id="b-config" class="icone" title="Configuração" aria-label="Configuração">⚙</button>
   </span>
@@ -314,7 +320,7 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
     <button id="b-add">+ Acrescentar pendência</button>
     <h3 class="secao">Observações do relatório (opcional – vão ao .docx, uma por linha)</h3>
     <textarea id="obs-rel" rows="2" placeholder="Deixe em branco para o relatório sair sem observações"></textarea>
-    <h3 class="secao">Observações do agente para conferir <span id="obs-conta" class="muted"></span></h3>
+    <h3 class="secao">Observações do LEO para conferir <span id="obs-conta" class="muted"></span></h3>
     <div id="obs"></div>
   </section>
 </main>
@@ -355,8 +361,8 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
 </dialog>
 
 <dialog id="dlg-sugestao" style="max-width:620px;width:94vw">
-  <h2 style="margin-top:0">💡 Sugestão de melhoria</h2>
-  <p class="small muted">O que poderia ser melhor no app? Um erro, algo confuso, uma ideia. Vai para a pasta _Sugestões no Drive e o Datop avalia com a equipe.</p>
+  <h2 style="margin-top:0">💡 Sugestão para melhorar o LEO</h2>
+  <p class="small muted">O que poderia ser melhor no LEO? Um erro, algo confuso, uma ideia. Vai para a pasta _Sugestões no Drive e o Datop avalia com a equipe.</p>
   <p><select id="sug-analista"></select> &nbsp; Tela: <input id="sug-tela" style="width:55%"></p>
   <p><textarea id="sug-texto" rows="6" style="width:100%" placeholder="Ex.: na lista de protocolos, mostrar o nome da edificação."></textarea></p>
   <p><button id="sug-ok" class="prim">Enviar sugestão</button> <button id="sug-cancelar">Cancelar</button></p>
@@ -456,7 +462,7 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
 <dialog id="dlg-modo" style="max-width:560px">
   <h2 style="margin-top:0">Iniciar a análise automática?</h2>
   <p class="small">Nos três casos os arquivos vão para a pasta de destino do processo.</p>
-  <p><button id="md-analisar" class="prim">Sim, analisar agora</button><br><span class="muted small">Envia os arquivos ao Drive e inicia a análise do Claude na nuvem (usa o limite da assinatura).</span></p>
+  <p><button id="md-analisar" class="prim">Sim, analisar agora</button><br><span class="muted small">Envia os arquivos ao Drive e inicia a análise do LEO na nuvem (usa o limite da assinatura do Claude).</span></p>
   <p><button id="md-drive">Só enviar ao Drive</button><br><span class="muted small">Envia os arquivos ao Drive, mas não inicia a análise. A análise pode ser pedida à parte depois (ex.: ao Claude Duet).</span></p>
   <p><button id="md-mover">Não, só mover</button><br><span class="muted small">Não manda nada ao Drive. Dá para analisar ou enviar depois pelo cartão, em "Em análise".</span></p>
   <p style="text-align:right"><button id="md-cancelar" class="link">Cancelar (não mover agora)</button></p>
@@ -1368,7 +1374,7 @@ function cartao(p, i) {
 function desenharRevisao() {
   const proc = S.processo || {};
   $('#rev-titulo').textContent = `${S.protocolo} · ${S.analise_n}ª análise`;
-  $('#rev-sub').textContent = [proc.edificacao, proc.interessado, proc.data ? 'arquivo do Claude de ' + proc.data : ''].filter(Boolean).join(' · ');
+  $('#rev-sub').textContent = [proc.edificacao, proc.interessado, proc.data ? 'análise do LEO de ' + proc.data : ''].filter(Boolean).join(' · ');
   $('#rev-ro').hidden = !S.soLeitura;
   for (const b of ['#b-finalizar', '#b-importar-lbl']) $(b).hidden = S.soLeitura;
   $('#b-reabrir').hidden = !(S.soLeitura && itemAberto && itemAberto.p2);
@@ -1492,7 +1498,7 @@ function previa() {
   }
   const fin = pendenciasFinais();
   const P = S.pendencias;
-  $('#prev-resumo').textContent = `${P.filter(p => !p.manual).length} propostas pelo Claude, ${P.filter(p => !p.manual && !p.usar).length} recusadas, ${P.filter(p => p.manual && p.usar).length} acrescentadas → ${fin.length} pendências no relatório (pendências de mesma chave juntadas em subitens).`;
+  $('#prev-resumo').textContent = `${P.filter(p => !p.manual).length} propostas pelo LEO, ${P.filter(p => !p.manual && !p.usar).length} recusadas, ${P.filter(p => p.manual && p.usar).length} acrescentadas → ${fin.length} pendências no relatório (pendências de mesma chave juntadas em subitens).`;
   const ol = $('#prev-lista'); ol.innerHTML = '';
   fin.forEach(f => ol.append(h('li', {}, f.n > 1 ? h('span', { class: 'chip warn' }, `${f.n} juntadas`) : null, ' ', f.texto)));
   $('#prev-analista').textContent = nomeAnalista(analistaPorId(S.analista_id));
@@ -3216,7 +3222,7 @@ function tConferir(proc, cartao) {
   }
   const n = cartao?.analise_n || proc.blocos;
   const relAnterior = n > 1 ? tRelAnterior((proc.relatorios || []).concat(proc.anexos), n) : null;
-  if (n > 1 && !relAnterior) av.push({ grave: false, texto: `Retorno sem o ${n - 1}º Relatório de análise no SIAPI: o Claude vai usar só o que estiver no Drive.` });
+  if (n > 1 && !relAnterior) av.push({ grave: false, texto: `Retorno sem o ${n - 1}º Relatório de análise no SIAPI: o LEO vai usar só o que estiver no Drive.` });
   if (n > 1 || proc.blocos > 1) {
     // envio atual = o dos anexos "Em análise"; sem status, o do anexo mais recente pela data
     const em = proc.anexos.filter(tEmAnalise);
@@ -3399,7 +3405,7 @@ async function tBaixar() {
       if (r.ok) {
         const bytes = await (await fetch(r.dados)).blob(); const nome = T_REL_ANTERIOR + '.' + (rel.ext || 'pdf');
         await tGravar(tri, nome, bytes); T.relBaixado = { nome, tipo: rel.tipo, tamanho: bytes.size };
-      } else T.conf.avisos.push({ grave: false, texto: `"${rel.tipo}" (relatório anterior) não baixou do SIAPI: o Claude vai usar só o que estiver no Drive.` });
+      } else T.conf.avisos.push({ grave: false, texto: `"${rel.tipo}" (relatório anterior) não baixou do SIAPI: o LEO vai usar só o que estiver no Drive.` });
     }
     // todo DWF → PDF (o analista confere no navegador e a análise automática lê os PDFs). Fica junto na pasta e vai para o destino com os outros.
     for (const { doc, anexo } of itens) {
@@ -3686,7 +3692,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // O app confere essas subpastas a cada minuto e mostra o estado no cartão.
 
 const A_AUTO = 'analise_auto.json', A_ENTRADA = 'entrada';
-const A_ROTULO = { enviando: 'Análise: enviando arquivos', na_fila: 'Análise: disparando', disparada: 'Análise: rodando', rodando: 'Análise: rodando', pronta: 'Análise pronta', erro: 'Análise: erro',
+const A_ROTULO = { enviando: 'Análise: enviando arquivos', na_fila: 'Análise: disparando', disparada: 'LEO está analisando…', rodando: 'LEO está analisando…', pronta: 'Análise do LEO pronta', erro: 'Análise do LEO: erro',
   no_drive: 'No Drive: aguardando análise' }; // v19: "Só enviar ao Drive" (análise pedida à parte, ex.: Claude Duet)
 // v29: o link "copiar pedido ao Claude" só aparece se o analista ligar a opção na ⚙ (só neste navegador; padrão desligado)
 const aMostrarPedido = () => localStorage.getItem('rev.pedidoClaude') === '1';
@@ -3778,7 +3784,7 @@ async function aAnalisar(c, dir, n, soEnviar) {
     if (!r.ok) throw new Error(r.erro === 'senha' ? 'senha da equipe recusada pela ponte' : (r.erro || 'a ponte não respondeu'));
     estado.estado = 'disparada'; estado.sessao_url = r.sessao_url || ''; estado.disparada_em = agora(); await aGravarEstado(sub, estado);
     aMarcar(c.id, 'disparada', { pasta_id: sub, entrada_id: ent, analise_n: n, sessao_url: estado.sessao_url, motivo: '' }, `Análise automática disparada (${nomes.length} arquivos no Drive)`);
-    aviso('Análise automática disparada. O cartão mostra "Análise pronta" quando o Claude terminar.', 'ok', 10000);
+    aviso('Análise automática disparada. LEO está analisando. O cartão mostra quantas pendências o LEO encontrou quando terminar.', 'ok', 10000);
     return true;
   } catch (e) {
     aMarcar(c.id, 'erro', { motivo: e.message }, oQue + ': ' + e.message);
@@ -3816,7 +3822,7 @@ async function aConferir() {
       else if (p1 && (!j || j.estado === 'pronta' || (j.estado === 'no_drive' && p1Novo))) {
         let pend = j?.estado === 'pronta' ? j.pendencias ?? null : null, obs = j?.estado === 'pronta' ? j.observacoes ?? null : null;
         if (pend == null) try { const pj = JSON.parse(await G.texto(p1.id)); if (Array.isArray(pj.pendencias)) pend = pj.pendencias.length; if (Array.isArray(pj.observacoes)) obs = pj.observacoes.length; } catch (e) {}
-        aMarcar(c.id, 'pronta', { pendencias: pend, observacoes: obs }, (c.analise_auto.estado === 'no_drive' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (${pend} pendências)` : ''));
+        aMarcar(c.id, 'pronta', { pendencias: pend, observacoes: obs }, (c.analise_auto.estado === 'no_drive' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''));
       }
       else if (j?.estado === 'rodando' && c.analise_auto.estado !== 'rodando') aMarcar(c.id, 'rodando');
     } catch (e) { /* tenta no próximo minuto */ }
@@ -3828,7 +3834,7 @@ function aChip(c) {
   const cls = a.estado === 'pronta' ? 'ok' : a.estado === 'erro' ? 'warn' : 'novo';
   const txt = A_ROTULO[a.estado] || 'Análise: ' + a.estado;
   return h('div', { class: 'small', onclick: e => e.stopPropagation() },
-    h('span', { class: 'chip ' + cls, title: a.motivo || (a.em ? 'desde ' + hora(a.em) : '') }, txt + (a.estado === 'pronta' && a.pendencias != null ? ` · ${a.pendencias} pend.` : '')),
+    h('span', { class: 'chip ' + cls, title: a.motivo || (a.em ? 'desde ' + hora(a.em) : '') }, (a.estado === 'pronta' && a.pendencias != null ? `LEO encontrou ${a.pendencias} ${a.pendencias === 1 ? 'pendência' : 'pendências'}` : txt)),
     a.estado === 'erro' && a.pasta_id ? [' ', h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, 'disparar de novo')] : null,
     a.estado === 'no_drive' && aMostrarPedido() ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null);
 }
@@ -4563,7 +4569,7 @@ async function anMontar(c, dest) {
       if (pontos > melhor) { melhor = pontos; rel = [nome, x, a.nome]; }
     }
     if (rel) envio.push({ nome: T_REL_ANTERIOR + '.' + nExt(rel[0]), f: await rel[1].getFile(), de: `${rel[2]}/${rel[0]}` });
-    if (!rel) avisos.push(`Retorno sem o relatório da ${atual.n - 1}ª análise na pasta: o Claude vai procurar no Drive.`);
+    if (!rel) avisos.push(`Retorno sem o relatório da ${atual.n - 1}ª análise na pasta: o LEO vai procurar no Drive.`);
   }
   // processo antigo sem triagem pelo app: triagem.json mínimo, para o Claude saber de onde veio
   if (!envio.some(x => x.nome === 'triagem.json')) {
@@ -4590,7 +4596,7 @@ async function anAnalisar(id, soEnviar) {
     const docs = AN_DOCS.filter(d => m.envio.some(x => anBase(x.nome) === d));
     if (!docs.includes('PSCIP')) { volta(); return aviso('Não achei as pranchas do PSCIP (PSCIP.pdf ou PSCIP.dwf) na pasta do processo.', 'erro', 10000); }
     const emAndamento = ['enviando', 'na_fila', 'disparada', 'rodando'].includes(c.analise_auto?.estado);
-    const msg = (soEnviar ? `Só enviar ${c.protocolo} (${m.atual.nome}) ao Drive, SEM iniciar a análise?\n\n` : `Analisar ${c.protocolo} (${m.atual.nome}) com o Claude na nuvem?\n\n`)
+    const msg = (soEnviar ? `Só enviar ${c.protocolo} (${m.atual.nome}) ao Drive, SEM iniciar a análise?\n\n` : `Analisar ${c.protocolo} (${m.atual.nome}) com o LEO na nuvem?\n\n`)
       + `Arquivos (${m.envio.length}):\n` + m.envio.map(x => `• ${x.nome}` + (x.de !== m.atual.nome ? `  (de ${x.de})` : '')).join('\n')
       + (m.avisos.length ? '\n\nAtenção:\n' + m.avisos.map(a => '• ' + a).join('\n') : '')
       + (emAndamento ? '\n\n⚠ Já há uma análise em andamento para este processo.' : '')
@@ -4609,11 +4615,11 @@ function anBotao(c) {
   if (c.coluna !== 'analise' || c.tipo === 'fat') return null;
   const a = c.analise_auto;
   return h('div', { class: 'k-campo' }, h('span', {}, 'Análise automática'),
-    h('div', {}, h('button', { id: 'kc-analisar', class: 'prim', title: 'Manda os arquivos da pasta do processo ao Drive e dispara a análise do Claude', onclick: () => anAnalisar(c.id) }, 'Analisar'), ' ',
+    h('div', {}, h('button', { id: 'kc-analisar', class: 'prim', title: 'Manda os arquivos da pasta do processo ao Drive e dispara a análise do LEO', onclick: () => anAnalisar(c.id) }, 'Analisar'), ' ',
       h('button', { id: 'kc-so-drive', title: 'Manda os arquivos ao Drive igual ao Analisar, mas sem iniciar a análise (para pedir ao Claude à parte, ex.: Duet)', onclick: () => anAnalisar(c.id, true) }, 'Só enviar ao Drive'),
       ' ', h('button', { id: 'kc-do-siapi', title: 'Baixa do SIAPI a versão mais recente de cada documento (sem usar a pasta da rede), gera os PDFs dos DWF e manda ao Drive. Serve para mandar de casa.', onclick: () => anDoSiapi(c.id) }, 'Mandar ao Drive a partir do SIAPI'),
       a?.estado === 'no_drive' && aMostrarPedido() ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null,
-      h('span', { class: 'muted small' }, ' ' + (a ? `${A_ROTULO[a.estado] || a.estado}` + (a.em ? ` (${hora(a.em)})` : '') + (a.estado === 'pronta' && a.pendencias != null ? ` · ${a.pendencias} pend.` : '') : 'ainda não analisado pelo app'))));
+      h('span', { class: 'muted small' }, ' ' + (a ? `${A_ROTULO[a.estado] || a.estado}` + (a.em ? ` (${hora(a.em)})` : '') + (a.estado === 'pronta' && a.pendencias != null ? ` · LEO encontrou ${a.pendencias} ${a.pendencias === 1 ? 'pendência' : 'pendências'}` : '') : 'ainda não analisado pelo app'))));
 }
 
 // ===== "Enviar todos ao Drive" (v20) =====
@@ -4753,7 +4759,7 @@ async function anEstadoDrive(protocolo, n) {
 }
 function anPerguntarIniciar(c) {
   const d = $('#dlg-iniciar');
-  $('#ini-texto').textContent = `Os arquivos de ${c.protocolo} já estão no Drive. Iniciar a análise do Claude agora?`;
+  $('#ini-texto').textContent = `Os arquivos de ${c.protocolo} já estão no Drive. Iniciar a análise do LEO agora?`;
   return new Promise(ok => {
     let r = false;
     $('#ini-sim').onclick = () => { r = true; d.close(); };
@@ -4784,7 +4790,7 @@ async function anDoSiapi(id) {
     if (!lista.some(x => x.doc.nome === 'PSCIP' && x.anexo)) throw new Error('não há "Pranchas do PSCIP" no SIAPI.');
     for (const x of lista) if (!x.anexo && x.doc.nome !== 'ART ARQ') avisos.push(`Falta "${x.doc.nome}" no SIAPI.`);
     const rel = n > 1 ? tRelAnterior((proc.relatorios || []).concat(proc.anexos), n) : null;
-    if (n > 1 && !rel) avisos.push(`Retorno sem o ${n - 1}º Relatório de análise no SIAPI: o Claude vai usar só o que estiver no Drive.`);
+    if (n > 1 && !rel) avisos.push(`Retorno sem o ${n - 1}º Relatório de análise no SIAPI: o LEO vai usar só o que estiver no Drive.`);
     passo('Conferindo o Drive…');
     const dr = await anEstadoDrive(c.protocolo, n);
     if (dr.analisada) { volta(); return aviso(`"${tNomeAnalise(n)}" de ${c.protocolo} já foi analisada (tem pendencias.json no Drive). Nada foi enviado.`, 'erro', 12000); }
@@ -4821,7 +4827,7 @@ async function anDoSiapi(id) {
       passo('Baixando o relatório anterior…');
       const b = await kExt('anexo', 180000, { caminho: rel.caminho });
       if (b.ok) { const blob = await (await fetch(b.dados)).blob(); const nome = T_REL_ANTERIOR + '.' + (rel.ext || 'pdf'); envio.push({ nome, f: blob }); relBaixado = { nome, tipo: rel.tipo, tamanho: blob.size }; }
-      else avisos.push(`"${rel.tipo}" (relatório anterior) não baixou do SIAPI: o Claude vai usar só o que estiver no Drive.`);
+      else avisos.push(`"${rel.tipo}" (relatório anterior) não baixou do SIAPI: o LEO vai usar só o que estiver no Drive.`);
     }
     const tj = { formato: 'triagem-pscip/1', origem: 'siapi-direto', protocolo: c.protocolo, analise_n: n, lido_em: agora(), por: kQuem(),
       status_siapi: proc.status, servico: proc.servico, dados_siapi: proc.dados,
