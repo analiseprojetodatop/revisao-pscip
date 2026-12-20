@@ -254,7 +254,7 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
     <input id="cfg-raiz">
     <label for="cfg-modelos">Nome do modelo do relatório no Drive (procurados nesta ordem, separados por vírgula)</label>
     <input id="cfg-modelos">
-    <p><button id="cfg-salvar" class="prim">Salvar</button> <button id="cfg-voltar">Voltar</button></p>
+    <p><button id="cfg-salvar" class="prim">Salvar</button> <button id="cfg-voltar">Voltar</button> <button id="cfg-padrao" title="Volta os quatro campos acima aos valores embutidos no app">Restaurar padrão</button></p>
     <h3 class="cfg-sub">Só neste navegador</h3>
     <p class="muted small">Estas opções valem só para este computador e navegador. Não mudam nada para os outros analistas.</p>
     <div class="cfg-linha"><span><b>Tema</b><br><span class="muted small">Escuro deixa o app com fundo escuro, mais confortável à noite.</span></span>
@@ -987,10 +987,28 @@ function telaConfig() {
   $('#cfg-origem').textContent = location.origin;
   tela('config');
 }
+const CFG_CAMPOS = [['ponte', '#cfg-ponte', 'Endereço da ponte de login'], ['clientId', '#cfg-client', 'ID do cliente OAuth'], ['pastaRaiz', '#cfg-raiz', 'ID da pasta raiz'], ['modelos', '#cfg-modelos', 'Nome do modelo do relatório']];
 function salvarConfig() {
-  localStorage.setItem('rev.cfg', JSON.stringify({ ponte: $('#cfg-ponte').value.trim(), clientId: $('#cfg-client').value.trim(), pastaRaiz: $('#cfg-raiz').value.trim(), modelos: $('#cfg-modelos').value.trim() }));
+  // v25: confirma antes de gravar quando algum valor muda (campo vazio = usa o padrão do app)
+  const atual = cfg(), novo = {}, mudou = [];
+  for (const [k, sel, rot] of CFG_CAMPOS) {
+    novo[k] = $(sel).value.trim();
+    const efetivo = novo[k] || CONFIG_PADRAO[k] || '';
+    if (efetivo !== (atual[k] || '')) mudou.push(`• ${rot}${efetivo === CONFIG_PADRAO[k] ? ' (volta ao padrão)' : ''}`);
+  }
+  if (!mudou.length) { aviso('Nada mudou na configuração.', 'ok'); telaLista(); return; }
+  if (!confirm(`Salvar a mudança destes valores?\n\n${mudou.join('\n')}\n\nVale só neste navegador. Se algum estiver errado, o login, o Drive ou o relatório podem parar de funcionar aqui. Para desfazer, use "Restaurar padrão".`)) return;
+  localStorage.setItem('rev.cfg', JSON.stringify(novo));
   G.cliente = null; G.token = null;
   aviso('Configuração salva neste navegador.', 'ok'); telaLista();
+}
+function restaurarConfigPadrao() {
+  // v25: volta aos valores embutidos no app (ponte, ID OAuth, pasta raiz e modelos)
+  if (!confirm('Voltar a ponte de login, o ID OAuth, a pasta raiz e o nome do modelo aos valores padrão do app?\n\nVale só neste navegador. Tema e feriados não mudam.')) return;
+  localStorage.removeItem('rev.cfg');
+  G.cliente = null; G.token = null;
+  telaConfig();
+  aviso('Configuração voltou ao padrão do app neste navegador.', 'ok');
 }
 
 function pedirSenhaEquipe() {
@@ -1596,7 +1614,7 @@ async function enviarSugestao() {
 window.addEventListener('beforeunload', e => { if (S && sujo && !S.soLeitura) { salvarRascunho(); e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('DOMContentLoaded', () => {
   montarCabecalho();
-  $('#b-config').onclick = telaConfig; $('#cfg-salvar').onclick = salvarConfig; $('#cfg-voltar').onclick = telaLista;
+  $('#b-config').onclick = telaConfig; $('#cfg-salvar').onclick = salvarConfig; $('#cfg-padrao').onclick = restaurarConfigPadrao; $('#cfg-voltar').onclick = telaLista;
   $('#b-entrar').onclick = entrar; $('#b-atualizar').onclick = () => G.token ? carregarLista() : entrar();
   $('#busca').oninput = desenharLista;
   $('#arq-local').onchange = e => { if (e.target.files[0]) abrirLocal(e.target.files[0]); e.target.value = ''; };
@@ -3384,7 +3402,6 @@ function aChip(c) {
   const txt = A_ROTULO[a.estado] || 'Análise: ' + a.estado;
   return h('div', { class: 'small', onclick: e => e.stopPropagation() },
     h('span', { class: 'chip ' + cls, title: a.motivo || (a.em ? 'desde ' + hora(a.em) : '') }, txt + (a.estado === 'pronta' && a.pendencias != null ? ` · ${a.pendencias} pend.` : '')),
-    a.sessao_url && a.estado !== 'pronta' ? [' ', h('a', { href: a.sessao_url, target: '_blank', class: 'small' }, 'acompanhar')] : null,
     a.estado === 'erro' && a.pasta_id ? [' ', h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, 'disparar de novo')] : null,
     a.estado === 'no_drive' ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null);
 }
