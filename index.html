@@ -2136,8 +2136,12 @@ async function kExtPasta(trocar) {
     } catch (e) {}
   }
   let d; try { d = await window.showDirectoryPicker({ id: 'pscip-extensao', mode: 'readwrite', startIn: 'documents' }); } catch (e) { return null; }
+  // Grava direto na pasta escolhida se ela já parece a da extensão (nome com "extens", com ou sem acento), se está vazia
+  // ou se já tem os arquivos da extensão. Só cria a subpasta extensao-siapi se escolherem outra pasta qualquer com coisas dentro.
   let rotulo = d.name;
-  if (d.name.toLowerCase() !== 'extensao-siapi') { d = await d.getDirectoryHandle('extensao-siapi', { create: true }); rotulo += '\\extensao-siapi'; }
+  const nomeOk = d.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes('extens');
+  let vazia = true, temManifest = false; for await (const [n] of d.entries()) { vazia = false; if (n === 'manifest.json') temManifest = true; }
+  if (!nomeOk && !vazia && !temManifest) { d = await d.getDirectoryHandle('extensao-siapi', { create: true }); rotulo += '\\extensao-siapi'; }
   await tIdb('readwrite', s => s.put(d, 'pasta_extensao')); await tIdb('readwrite', s => s.put(rotulo, 'pasta_extensao_rotulo'));
   return d;
 }
