@@ -260,6 +260,8 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
     <p class="muted small">Estas opções valem só para este computador e navegador. Não mudam nada para os outros analistas.</p>
     <div class="cfg-linha"><span><b>Tema</b><br><span class="muted small">Escuro deixa o app com fundo escuro, mais confortável à noite.</span></span>
       <span class="nav" id="cfg-tema"><button type="button" data-tema="claro">☀ Claro</button><button type="button" data-tema="escuro">🌙 Escuro</button></span></div>
+    <div class="cfg-linha"><span><b>Pedido ao Claude nos cartões</b><br><span class="muted small">Mostra o link "copiar pedido ao Claude" nos cartões enviados ao Drive sem análise. Só serve para quem usa o Claude (ex.: Duet).</span></span>
+      <span class="nav" id="cfg-pedido"><button type="button" data-v="0">Esconder</button><button type="button" data-v="1">Mostrar</button></span></div>
     <div class="cfg-linha"><span><b>Feriados</b><br><span class="muted small">Dias que não contam no prazo de entrega da fila.</span></span>
       <button id="k-feriados" title="Feriados que não contam no prazo">Editar feriados</button></div>
   </section>
@@ -455,7 +457,7 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
   <h2 style="margin-top:0">Iniciar a análise automática?</h2>
   <p class="small">Nos três casos os arquivos vão para a pasta de destino do processo.</p>
   <p><button id="md-analisar" class="prim">Sim, analisar agora</button><br><span class="muted small">Envia os arquivos ao Drive e inicia a análise do Claude na nuvem (usa o limite da assinatura).</span></p>
-  <p><button id="md-drive">Só enviar ao Drive</button><br><span class="muted small">Envia os arquivos ao Drive, mas não inicia a análise. Depois, no cartão, "copiar pedido ao Claude" dá o texto para pedir a análise à parte (ex.: ao Duet).</span></p>
+  <p><button id="md-drive">Só enviar ao Drive</button><br><span class="muted small">Envia os arquivos ao Drive, mas não inicia a análise. A análise pode ser pedida à parte depois (ex.: ao Claude Duet).</span></p>
   <p><button id="md-mover">Não, só mover</button><br><span class="muted small">Não manda nada ao Drive. Dá para analisar ou enviar depois pelo cartão, em "Em análise".</span></p>
   <p style="text-align:right"><button id="md-cancelar" class="link">Cancelar (não mover agora)</button></p>
 </dialog>
@@ -3349,6 +3351,8 @@ document.addEventListener('DOMContentLoaded', () => {
 const A_AUTO = 'analise_auto.json', A_ENTRADA = 'entrada';
 const A_ROTULO = { enviando: 'Análise: enviando arquivos', na_fila: 'Análise: disparando', disparada: 'Análise: rodando', rodando: 'Análise: rodando', pronta: 'Análise pronta', erro: 'Análise: erro',
   no_drive: 'No Drive: aguardando análise' }; // v19: "Só enviar ao Drive" (análise pedida à parte, ex.: Claude Duet)
+// v29: o link "copiar pedido ao Claude" só aparece se o analista ligar a opção na ⚙ (só neste navegador; padrão desligado)
+const aMostrarPedido = () => localStorage.getItem('rev.pedidoClaude') === '1';
 // v19: texto para colar no Claude (Duet) pedindo a análise de um processo que foi "Só enviado ao Drive"
 function aTextoPedido(c) {
   const a = c.analise_auto || {}, n = a.analise_n || c.analise_n || 1, sub = tNomeAnalise(n);
@@ -3429,7 +3433,7 @@ async function aAnalisar(c, dir, n, soEnviar) {
       estado.estado = 'no_drive'; estado.modo = 'so_drive'; estado.enviado_em = agora(); await aGravarEstado(sub, estado);
       aMarcar(c.id, 'no_drive', { pasta_id: sub, entrada_id: ent, analise_n: n, enviado_em: estado.enviado_em, sessao_url: '', motivo: '', pendencias: null, observacoes: null },
         `Só enviado ao Drive (${nomes.length} arquivos em ${c.protocolo}/${nomeSub}/${A_ENTRADA}), sem análise: aguardando análise pedida à parte`);
-      aviso(`Arquivos no Drive (${c.protocolo} › ${nomeSub} › ${A_ENTRADA}). Nenhuma análise foi iniciada. Para pedir ao Claude, abra o cartão e clique em "Copiar pedido ao Claude".`, 'ok', 12000);
+      aviso(`Arquivos no Drive (${c.protocolo} › ${nomeSub} › ${A_ENTRADA}). Nenhuma análise foi iniciada.` + (aMostrarPedido() ? ' Para pedir ao Claude, abra o cartão e clique em "copiar pedido ao Claude".' : ''), 'ok', 12000);
       return true;
     }
     estado.estado = 'na_fila'; await aGravarEstado(sub, estado);
@@ -3489,7 +3493,7 @@ function aChip(c) {
   return h('div', { class: 'small', onclick: e => e.stopPropagation() },
     h('span', { class: 'chip ' + cls, title: a.motivo || (a.em ? 'desde ' + hora(a.em) : '') }, txt + (a.estado === 'pronta' && a.pendencias != null ? ` · ${a.pendencias} pend.` : '')),
     a.estado === 'erro' && a.pasta_id ? [' ', h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, 'disparar de novo')] : null,
-    a.estado === 'no_drive' ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null);
+    a.estado === 'no_drive' && aMostrarPedido() ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null);
 }
 
 </script>
@@ -4254,7 +4258,7 @@ async function anAnalisar(id, soEnviar) {
       + (m.avisos.length ? '\n\nAtenção:\n' + m.avisos.map(a => '• ' + a).join('\n') : '')
       + (emAndamento ? '\n\n⚠ Já há uma análise em andamento para este processo.' : '')
       + (c.analise_auto?.estado === 'pronta' ? (soEnviar ? '\n\n⚠ Já existe uma análise pronta: se o Claude analisar de novo, o pendencias.json desta análise será substituído.' : '\n\n⚠ Já existe uma análise pronta: o pendencias.json desta análise será substituído pelo novo.') : '')
-      + (soEnviar ? `\n\nOs arquivos vão para Análises PSCIP › ${c.protocolo} › ${m.atual.nome} › entrada. Depois, no cartão, "copiar pedido ao Claude" copia o texto para pedir a análise (ex.: ao Duet).`
+      + (soEnviar ? `\n\nOs arquivos vão para Análises PSCIP › ${c.protocolo} › ${m.atual.nome} › entrada. ` + (aMostrarPedido() ? ' Depois, no cartão, "copiar pedido ao Claude" copia o texto para pedir a análise (ex.: ao Duet).' : '')
         : '\n\nA análise usa o limite da assinatura do Claude.');
     if (!confirm(msg)) { volta(); return; }
     if (btn) btn.textContent = 'Enviando ao Drive…';
@@ -4270,7 +4274,7 @@ function anBotao(c) {
   return h('div', { class: 'k-campo' }, h('span', {}, 'Análise automática'),
     h('div', {}, h('button', { id: 'kc-analisar', class: 'prim', title: 'Manda os arquivos da pasta do processo ao Drive e dispara a análise do Claude', onclick: () => anAnalisar(c.id) }, 'Analisar'), ' ',
       h('button', { id: 'kc-so-drive', title: 'Manda os arquivos ao Drive igual ao Analisar, mas sem iniciar a análise (para pedir ao Claude à parte, ex.: Duet)', onclick: () => anAnalisar(c.id, true) }, 'Só enviar ao Drive'),
-      a?.estado === 'no_drive' ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null,
+      a?.estado === 'no_drive' && aMostrarPedido() ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null,
       h('span', { class: 'muted small' }, ' ' + (a ? `${A_ROTULO[a.estado] || a.estado}` + (a.em ? ` (${hora(a.em)})` : '') + (a.estado === 'pronta' && a.pendencias != null ? ` · ${a.pendencias} pend.` : '') : 'ainda não analisado pelo app'))));
 }
 
@@ -4390,6 +4394,14 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelect
       if(b.dataset.tema==='escuro'){document.documentElement.dataset.tema='escuro';localStorage.setItem('rev.tema','escuro');}
       else{delete document.documentElement.dataset.tema;localStorage.removeItem('rev.tema');}
       marcar(); }));});
+})();
+(function(){ // v29: mostrar/esconder "copiar pedido ao Claude" nos cartões, salvo só neste navegador (padrão: esconder)
+  function marcar(){ const v=localStorage.getItem('rev.pedidoClaude')==='1'?'1':'0';
+    document.querySelectorAll('#cfg-pedido button').forEach(b=>b.classList.toggle('on',b.dataset.v===v)); }
+  document.addEventListener('DOMContentLoaded',()=>{ marcar();
+    document.querySelectorAll('#cfg-pedido button').forEach(b=>b.addEventListener('click',()=>{
+      if(b.dataset.v==='1')localStorage.setItem('rev.pedidoClaude','1'); else localStorage.removeItem('rev.pedidoClaude');
+      marcar(); try{ if(typeof K!=='undefined'&&K.q) kDesenhar(); }catch(e){} }));});
 })();
 </script>
 <script>
