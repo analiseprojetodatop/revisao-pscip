@@ -2437,7 +2437,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // ===== DWF (AutoCAD ePlot, W2D) → PDF, no navegador =====
 // Lê o .dwf (zip), interpreta o fluxo W2D de cada prancha e escreve um PDF vetorial (linhas, polígonos, arcos e textos).
 // Sem bibliotecas externas: usa DecompressionStream/CompressionStream do navegador (e do Node 18+ nos testes).
-// Limites: textos saem em Helvetica, ajustada à largura original (não usa as fontes embutidas .ef_); imagens JPEG/PNG entram; o AutoCAD já recorta as viewports.
+// v30: também lê DWFx (XPS). Limites: textos saem em Helvetica/Times, ajustada à largura original (não usa as fontes embutidas .ef_); imagens JPEG/PNG entram; o AutoCAD já recorta as viewports.
 
 var DWF_DEBUG = typeof process !== 'undefined' && !!process.env.DWF_DEBUG;
 const DWF = (() => {
@@ -2479,6 +2479,35 @@ const DWF = (() => {
   // ---------- paleta padrão (cores indexadas do AutoCAD) ----------
   // paleta padrão do WHIP! (DWF 0.55+), a mesma que o Design Review usa quando o arquivo não traz ColorMap
   const ACI = (() => { const v = [0,0,0,128,0,0,0,128,0,128,128,0,0,0,128,128,0,128,0,128,128,192,192,192,192,220,192,166,202,240,0,0,0,0,0,51,0,0,102,0,0,153,0,0,204,0,0,255,0,51,0,0,51,51,0,51,102,0,51,153,0,51,204,0,51,255,0,102,0,0,102,51,0,102,102,0,102,153,0,102,204,0,102,255,0,153,0,0,153,51,0,153,102,0,153,153,0,153,204,0,153,255,0,204,0,0,204,51,0,204,102,0,204,153,0,204,204,0,204,255,0,255,0,0,255,51,0,255,102,0,255,153,0,255,204,0,255,255,51,0,0,51,0,51,51,0,102,51,0,153,51,0,204,51,0,255,51,51,0,51,51,51,51,51,102,51,51,153,51,51,204,51,51,255,51,102,0,51,102,51,51,102,102,51,102,153,51,102,204,51,102,255,51,153,0,51,153,51,51,153,102,51,153,153,51,153,204,51,153,255,51,204,0,51,204,51,51,204,102,51,204,153,51,204,204,51,204,255,51,255,0,51,255,51,51,255,102,51,255,153,51,255,204,51,255,255,102,0,0,102,0,51,102,0,102,102,0,153,102,0,204,102,0,255,102,51,0,102,51,51,102,51,102,102,51,153,102,51,204,102,51,255,102,102,0,102,102,51,102,102,102,102,102,153,102,102,204,102,102,255,102,153,0,102,153,51,102,153,102,102,153,153,102,153,204,102,153,255,102,204,0,102,204,51,102,204,102,102,204,153,102,204,204,102,204,255,102,255,0,102,255,51,102,255,102,102,255,153,102,255,204,102,255,255,153,0,0,153,0,51,153,0,102,153,0,153,153,0,204,153,0,255,153,51,0,153,51,51,153,51,102,153,51,153,153,51,204,153,51,255,153,102,0,153,102,51,153,102,102,153,102,153,153,102,204,153,102,255,153,153,0,153,153,51,153,153,102,153,153,153,153,153,204,153,153,255,153,204,0,153,204,51,153,204,102,153,204,153,153,204,204,153,204,255,153,255,0,153,255,51,153,255,102,153,255,153,153,255,204,153,255,255,204,0,0,204,0,51,204,0,102,204,0,153,204,0,204,204,0,255,204,51,0,204,51,51,204,51,102,204,51,153,204,51,204,204,51,255,204,102,0,204,102,51,204,102,102,204,102,153,204,102,204,204,102,255,204,153,0,204,153,51,204,153,102,204,153,153,204,153,204,204,153,255,204,204,0,204,204,51,204,204,102,204,204,153,204,204,204,204,204,255,204,255,0,204,255,51,204,255,102,204,255,153,204,255,204,204,255,255,255,0,0,255,0,51,255,0,102,255,0,153,255,0,204,255,0,255,255,51,0,255,51,51,255,51,102,255,51,153,255,51,204,255,51,255,255,102,0,255,102,51,255,102,102,255,102,153,255,102,204,255,102,255,255,153,0,255,153,51,255,153,102,255,153,153,255,153,204,255,153,255,255,204,0,255,204,51,255,204,102,255,204,153,255,204,204,255,204,255,255,255,0,255,255,51,255,255,102,255,255,153,255,255,204,255,255,255,0,0,0,13,13,13,26,26,26,40,40,40,53,53,53,67,67,67,80,80,80,93,93,93,107,107,107,120,120,120,134,134,134,147,147,147,161,161,161,174,174,174,187,187,187,201,201,201,214,214,214,228,228,228,241,241,241,255,255,255,255,251,240,160,160,164,128,128,128,255,0,0,0,255,0,255,255,0,0,0,255,255,0,255,0,255,255,255,255,255]; const p = []; for (let i = 0; i < 768; i += 3) p.push([v[i], v[i + 1], v[i + 2]]); return p; })();
+
+  // ---------- imagem bitonal (v30): TIFF sem compressão ou CCITT G4, ou bits crus ----------
+  // devolve { w, h, dados, g4, inverte } – bit 1 = índice 1 do mapa de cores
+  function bitonal(d, col, lin) {
+    if (d.length > 8 && ((d[0] === 0x49 && d[1] === 0x49) || (d[0] === 0x4D && d[1] === 0x4D))) {
+      const le = d[0] === 0x49, dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+      const g16 = o => dv.getUint16(o, le), g32 = o => dv.getUint32(o, le);
+      const ifd = g32(4); if (ifd + 2 > d.length) return null;
+      const ne = g16(ifd), tag = {};
+      for (let k = 0; k < ne; k++) {
+        const e = ifd + 2 + k * 12, t = g16(e), ty = g16(e + 2), n = g32(e + 4);
+        const val = j => ty === 3 ? g16((n > 2 ? g32(e + 8) : e + 8) + j * 2) : g32((n > 1 ? g32(e + 8) : e + 8) + j * 4);
+        tag[t] = Array.from({ length: Math.min(n, 4096) }, (_, j) => val(j));
+      }
+      const w = tag[256]?.[0] || col, h = tag[257]?.[0] || lin, comp = tag[259]?.[0] || 1, foto = tag[262]?.[0] ?? 0;
+      if ((tag[258]?.[0] || 1) !== 1 || (tag[284]?.[0] || 1) !== 1) return null;
+      const offs = tag[273] || [], tams = tag[279] || [];
+      if (comp === 1) {
+        const lin8 = Math.ceil(w / 8), out = new Uint8Array(lin8 * h); let q = 0;
+        for (let k = 0; k < offs.length && q < out.length; k++) { const pd = d.subarray(offs[k], offs[k] + tams[k]); out.set(pd.subarray(0, out.length - q), q); q += pd.length; }
+        if (tag[266]?.[0] === 2) for (let k = 0; k < out.length; k++) { let b = out[k], r = 0; for (let j = 0; j < 8; j++) { r = (r << 1) | (b & 1); b >>= 1; } out[k] = r; }
+        return { w, h, dados: out, g4: false, inverte: foto === 1 };
+      }
+      if (comp === 4 && offs.length === 1 && !(tag[266]?.[0] === 2)) return { w, h, dados: d.slice(offs[0], offs[0] + tams[0]), g4: true, inverte: foto === 1 };
+      return null;
+    }
+    const lin8 = Math.ceil(col / 8); if (d.length < lin8 * lin) return null;
+    return { w: col, h: lin, dados: d.subarray(0, lin8 * lin), g4: false, inverte: false };
+  }
 
   // ---------- W2D ----------
   function lerW2D(u) {
@@ -2530,6 +2559,14 @@ const DWF = (() => {
           if ((cod === 0x08 || cod === 0x0C) && n > 30) { // imagem JPEG (0x08) ou PNG (0x0C)
             const col = u16(), lin = u16(), a = p32(), b = p32(); i32(); const tam = u32();
             if (st.visivel) ops.push({ t: 'I', fmt: cod === 0x08 ? 'jpg' : 'png', col, lin, a, b, dados: u.slice(i, i + tam) });
+          } else if ((cod === 0x0D || cod === 0x02 || cod === 0x09) && n > 20) { // v30: bitonal (ex.: brasão da chancela em Group4X): entra como máscara
+            const col = u16(), lin = u16(), a = p32(), b = p32(); i32();
+            let mapa = [[255, 255, 255], [0, 0, 0]];
+            if (cod !== 0x09) { let nc = u8(); if (nc === 0) nc = 256; mapa = []; for (let k = 0; k < nc; k++) mapa.push(rgba()); }
+            const tam = u32(), dados = u.slice(i, Math.min(fim, i + tam));
+            const bits = bitonal(dados, col, lin);
+            if (bits && st.visivel) ops.push({ t: 'I', fmt: 'mask', col, lin, a, b, bits, mapa });
+            else if (!bits) avisoImg[cod] = (avisoImg[cod] || 0) + 1;
           } else if (((cod >= 0x02 && cod <= 0x09) || cod === 0x0D) && n > 20) {
             // outras imagens (bitonal, indexada, RGB, Group4…): não desenha, mas os cantos são relativos e mudam o ponto atual
             // (sem isso, tudo o que vem depois sai deslocado – ex.: brasão da chancela em Group4X, 0x0D)
@@ -2678,11 +2715,20 @@ const DWF = (() => {
     let s = '1 J 1 j\n', corAtual = '', espAtual = -1;
     const cor = (c, f) => { const t = c.map(z => n2(z / 255)).join(' ') + (f ? ' rg' : ' RG'); return t; };
     for (const o of ops) {
-      if (o.t === 'I') { if (o.nome) s += `q ${n2((o.b[0] - o.a[0]) * k)} 0 0 ${n2((o.b[1] - o.a[1]) * k)} ${X(o.a)} ${Y(o.a)} cm /${o.nome} Do Q\n`; continue; }
+      if (o.t === 'I') {
+        if (!o.nome) continue;
+        const cm = `${n2((o.b[0] - o.a[0]) * k)} 0 0 ${n2((o.b[1] - o.a[1]) * k)} ${X(o.a)} ${Y(o.a)} cm`;
+        if (o.fmt === 'mask') { // pinta só os pixels de cada cor do mapa que não é branca (o fundo branco não cobre o desenho)
+          for (const [ix, nm] of [[1, o.nome], [0, o.nome + 'z']]) { const c = o.mapa[ix]; if (!c || (c[0] > 250 && c[1] > 250 && c[2] > 250) || (ix === 0 && !o.nome0)) continue;
+            s += `q ${cor(c, true)} ${cm} /${ix ? nm : o.nome0} Do Q\n`; }
+          corAtual = ''; continue;
+        }
+        s += `q ${cm} /${o.nome} Do Q\n`; continue;
+      }
       const c = o.cor; // cores como no Design Review (sem trocar branco por preto)
       const sc = cor(c, false) + ' ' + cor(c, true);
       if (sc !== corAtual) { s += sc + '\n'; corAtual = sc; }
-      const e = Math.max(0.15, o.esp * k);
+      const e = Math.max(0.38, o.esp * k); // v30: traço mínimo igual ao do Design Review impresso em PDF (0,38 pt); antes 0,15 pt deixava tudo apagado
       if (o.t !== 'X' && e !== espAtual) { s += n2(e) + ' w\n'; espAtual = e; }
       if (o.t === 'L' || o.t === 'G') { s += o.p.map((p, j) => `${X(p)} ${Y(p)} ${j ? 'l' : 'm'}`).join(' ') + (o.t === 'G' ? ' h f\n' : ' S\n'); }
       else if (o.t === 'K') { s += o.cs.map(p => p.map((q, j) => `${X(q)} ${Y(q)} ${j ? 'l' : 'm'}`).join(' ') + ' h').join(' ') + ' f*\n'; }
@@ -2699,15 +2745,20 @@ const DWF = (() => {
         const cs = Math.cos(a), sn = Math.sin(a);
         let esc = ws; // largura: ajusta a Helvetica à caixa do texto original, quando o DWF informa
         if (o.largura > 0) { const est = larguraHelv(o.s) * h; if (est > 0) esc = Math.min(3, Math.max(0.3, o.largura * k / est)); }
-        s += `BT /F1 ${n2(h)} Tf ${n2(cs * esc)} ${n2(sn * esc)} ${n2(-sn)} ${n2(cs)} ${X(o.p)} ${Y(o.p)} Tm (${winAnsi(o.s)}) Tj ET\n`;
+        s += `BT /${fonteDe(o.f.nome)} ${n2(h)} Tf ${n2(cs * esc)} ${n2(sn * esc)} ${n2(-sn)} ${n2(cs)} ${X(o.p)} ${Y(o.p)} Tm (${winAnsi(o.s)}) Tj ET\n`;
       }
     }
     return s;
   }
+  // v30: fontes padrão do PDF pelo nome da fonte original (serifada → Times; o resto → Helvetica)
+  const SERIF = /times|cambria|georgia|garamond|roman|book ?antiqua|palatino|century|bookman|serif(?!.*sans)/i;
+  function fonteDe(nome, negrito) { const sf = SERIF.test(nome || '') && !/sans/i.test(nome || ''); return (sf ? 'F3' : 'F1') + (negrito ? 'b' : ''); }
+  const FONTES = { F1: 'Helvetica', F1b: 'Helvetica-Bold', F3: 'Times-Roman', F3b: 'Times-Bold' };
   async function montarPdf(paginas) {
     const objs = []; const add = (b) => { objs.push(b); return objs.length; };
     const enc = s => { const b = new Uint8Array(s.length); for (let j = 0; j < s.length; j++) b[j] = s.charCodeAt(j) & 255; return b; };
-    const cat = add(null), raiz = add(null), fonte = add(enc('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'));
+    const cat = add(null), raiz = add(null);
+    const fontes = Object.entries(FONTES).map(([k, f]) => `/${k} ${add(enc(`<< /Type /Font /Subtype /Type1 /BaseFont /${f} /Encoding /WinAnsiEncoding >>`))} 0 R`).join(' ');
     const kids = [];
     const stream = (dic, dados) => add([enc(`<< ${dic} /Length ${dados.length} >>\nstream\n`), dados, enc('\nendstream')]);
     for (const pg of paginas) {
@@ -2715,7 +2766,14 @@ const DWF = (() => {
       for (const im of pg.imagens) {
         try {
           let id;
-          if (im.fmt === 'jpg') {
+          if (im.fmt === 'mask') {
+            const b = im.bits, fil = b.g4 ? `/Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns ${b.w} /Rows ${b.h} /BlackIs1 true >>` : '/Filter /FlateDecode';
+            const dados = b.g4 ? b.dados : await deflar(b.dados);
+            const um = b.inverte ? '[0 1]' : '[1 0]', zero = b.inverte ? '[1 0]' : '[0 1]'; // pinta o bit 1 (ou o 0, para o índice 0 do mapa)
+            xo.push(`/${im.nome} ${stream(`/Type /XObject /Subtype /Image /Width ${b.w} /Height ${b.h} /ImageMask true /BitsPerComponent 1 /Decode ${um} ${fil}`, dados)} 0 R`);
+            if (im.nome0) xo.push(`/${im.nome0} ${stream(`/Type /XObject /Subtype /Image /Width ${b.w} /Height ${b.h} /ImageMask true /BitsPerComponent 1 /Decode ${zero} ${fil}`, dados)} 0 R`);
+            continue;
+          } else if (im.fmt === 'jpg') {
             const inf = infoJpeg(im.dados); if (!inf) continue;
             id = stream(`/Type /XObject /Subtype /Image /Width ${inf.w} /Height ${inf.h} /ColorSpace /${inf.comp === 1 ? 'DeviceGray' : inf.comp === 4 ? 'DeviceCMYK' : 'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode`, im.dados);
           } else {
@@ -2728,7 +2786,7 @@ const DWF = (() => {
       }
       const z = await deflar(enc(pg.conteudo));
       const cont = stream('/Filter /FlateDecode', z);
-      kids.push(add(enc(`<< /Type /Page /Parent ${raiz} 0 R /MediaBox [0 0 ${n2(pg.w)} ${n2(pg.h)}] /Resources << /Font << /F1 ${fonte} 0 R >>${xo.length ? ' /XObject << ' + xo.join(' ') + ' >>' : ''} >> /Contents ${cont} 0 R >>`)));
+      kids.push(add(enc(`<< /Type /Page /Parent ${raiz} 0 R /MediaBox [0 0 ${n2(pg.w)} ${n2(pg.h)}] /Resources << /Font << ${fontes} >>${xo.length ? ' /XObject << ' + xo.join(' ') + ' >>' : ''} >> /Contents ${cont} 0 R >>`)));
     }
     objs[cat - 1] = enc(`<< /Type /Catalog /Pages ${raiz} 0 R >>`);
     objs[raiz - 1] = enc(`<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`);
@@ -2739,6 +2797,275 @@ const DWF = (() => {
     }
     partes.push(enc(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + xref.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${pos}\n%%EOF\n`));
     return new Blob(partes, { type: 'application/pdf' });
+  }
+
+  // ---------- DWFx (XPS) → PDF (v30) ----------
+  // O DWFx é um pacote XPS: cada prancha é um FixedPage (Canvas, Path, Glyphs) com recursos (ImageBrush, fontes TTF).
+  // Caminhos e cores entram vetoriais; textos em Helvetica/Times ajustados à largura medida na fonte TTF embutida;
+  // imagens (JPEG/PNG) esticadas no Viewport do ImageBrush (o AutoCAD grava o Viewbox com largura e altura trocadas).
+  function xml(txt) {
+    // leitor de XML mínimo: { nome, at: {}, filhos: [] }
+    const raiz = { nome: '#raiz', at: {}, filhos: [] }, pilha = [raiz];
+    const re = /<(\/?)([A-Za-z_][\w.:-]*)((?:\s+[\w.:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<![^>]*>/g;
+    const ent = v => v.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()]);
+    let m;
+    while ((m = re.exec(txt))) {
+      if (!m[2]) continue;
+      if (m[1]) { if (pilha.length > 1) pilha.pop(); continue; }
+      const at = {}; const ra = /([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g; let a;
+      while ((a = ra.exec(m[3]))) at[a[1].replace(/^\w+:(?=Key$)/, 'x:')] = ent(a[2] ?? a[3]);
+      const no = { nome: m[2].replace(/^\w+:/, ''), at, filhos: [] };
+      pilha[pilha.length - 1].filhos.push(no);
+      if (!m[4]) pilha.push(no);
+    }
+    return raiz;
+  }
+  const mul = (a, b) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+  const inv = m => { const d = m[0] * m[3] - m[1] * m[2] || 1e-30; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]; };
+  const ap = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  const matriz = s => { const v = (s || '').split(/[\s,]+/).filter(Boolean).map(Number); return v.length === 6 && v.every(isFinite) ? v : null; };
+  const nm = v => { if (!isFinite(v)) return '0'; const a = Math.abs(v); if (a === 0) return '0'; const dec = Math.max(0, Math.min(14, 7 - Math.floor(Math.log10(a)))); return v.toFixed(dec).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); };
+  const mPdf = m => m.map(nm).join(' ') + ' cm';
+  function corXps(c) {
+    if (!c) return null; c = c.trim();
+    let m = /^#([0-9a-f]{2})?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c);
+    if (m) return { rgb: [m[2], m[3], m[4]].map(h => parseInt(h, 16)), a: m[1] ? parseInt(m[1], 16) / 255 : 1 };
+    m = /^sc#\s*([\d.eE+-]+)\s*,\s*([\d.eE+-]+)\s*,\s*([\d.eE+-]+)(?:\s*,\s*([\d.eE+-]+))?/.exec(c);
+    if (m) { const v = m.slice(1).filter(x => x != null).map(Number), [a, r, g, b] = v.length === 4 ? v : [1, ...v]; const lin = x => Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(Math.max(0, x), 1 / 2.4) - 0.055)); return { rgb: [lin(r), lin(g), lin(b)].map(x => Math.max(0, Math.min(255, x))), a }; }
+    return null;
+  }
+  // geometria abreviada do XPS → operadores PDF (m l c h); devolve { ops, parOuImpar, caixa }
+  function geometria(d) {
+    const tk = (d || '').match(/[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || [];
+    let i = 0, cx = 0, cy = 0, sx = 0, sy = 0, cmd = 'M', ult = null, par = true; const o = []; const cx0 = [1e300, 1e300, -1e300, -1e300];
+    const ehCmd = t => /^[A-Za-z]$/.test(t); const num = () => +tk[i++]; const temNum = () => i < tk.length && !ehCmd(tk[i]);
+    const caixa = (x, y) => { cx0[0] = Math.min(cx0[0], x); cx0[1] = Math.min(cx0[1], y); cx0[2] = Math.max(cx0[2], x); cx0[3] = Math.max(cx0[3], y); };
+    const mv = (x, y) => { o.push(`${n2(x)} ${n2(y)} m`); cx = sx = x; cy = sy = y; caixa(x, y); };
+    const ln = (x, y) => { o.push(`${n2(x)} ${n2(y)} l`); cx = x; cy = y; caixa(x, y); };
+    const cu = (x1, y1, x2, y2, x, y) => { o.push(`${n2(x1)} ${n2(y1)} ${n2(x2)} ${n2(y2)} ${n2(x)} ${n2(y)} c`); cx = x; cy = y; caixa(x, y); caixa(x1, y1); caixa(x2, y2); };
+    function arco(rx, ry, rot, grande, horario, x, y) {
+      if (!rx || !ry || (x === cx && y === cy)) return ln(x, y);
+      rx = Math.abs(rx); ry = Math.abs(ry); const fi = rot * Math.PI / 180, cs = Math.cos(fi), sn = Math.sin(fi);
+      const dx = (cx - x) / 2, dy = (cy - y) / 2, x1 = cs * dx + sn * dy, y1 = -sn * dx + cs * dy;
+      let l = x1 * x1 / (rx * rx) + y1 * y1 / (ry * ry); if (l > 1) { rx *= Math.sqrt(l); ry *= Math.sqrt(l); }
+      const sg = (grande === horario ? -1 : 1) * Math.sqrt(Math.max(0, (rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1) / (rx * rx * y1 * y1 + ry * ry * x1 * x1)));
+      const ccx = sg * rx * y1 / ry, ccy = -sg * ry * x1 / rx, mx = cs * ccx - sn * ccy + (cx + x) / 2, my = sn * ccx + cs * ccy + (cy + y) / 2;
+      const ang = (ux, uy, vx, vy) => { const a = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy); return a; };
+      let t0 = ang(1, 0, (x1 - ccx) / rx, (y1 - ccy) / ry), dt = ang((x1 - ccx) / rx, (y1 - ccy) / ry, (-x1 - ccx) / rx, (-y1 - ccy) / ry);
+      if (!horario && dt > 0) dt -= 2 * Math.PI; else if (horario && dt < 0) dt += 2 * Math.PI;
+      const nseg = Math.max(1, Math.ceil(Math.abs(dt) / (Math.PI / 2))), dd = dt / nseg, kk = 4 / 3 * Math.tan(dd / 4);
+      for (let s = 0; s < nseg; s++) {
+        const a1 = t0 + s * dd, a2 = a1 + dd, p = (a, dx2, dy2) => [mx + cs * (rx * Math.cos(a) + dx2) - sn * (ry * Math.sin(a) + dy2), my + sn * (rx * Math.cos(a) + dx2) + cs * (ry * Math.sin(a) + dy2)];
+        const q1 = p(a1, -kk * rx * Math.sin(a1), kk * ry * Math.cos(a1)), q2 = p(a2, kk * rx * Math.sin(a2), -kk * ry * Math.cos(a2)), q3 = s === nseg - 1 ? [x, y] : p(a2, 0, 0);
+        cu(q1[0], q1[1], q2[0], q2[1], q3[0], q3[1]);
+      }
+    }
+    while (i < tk.length) {
+      if (ehCmd(tk[i])) cmd = tk[i++];
+      const rel = cmd === cmd.toLowerCase() && cmd !== 'F', C = cmd.toUpperCase();
+      const px = v => rel ? cx + v : v, py = v => rel ? cy + v : v;
+      if (C === 'F') { par = num() === 0; continue; }
+      if (C === 'Z') { o.push('h'); cx = sx; cy = sy; ult = null; if (!temNum()) continue; cmd = 'M'; continue; }
+      if (!temNum()) { i++; continue; }
+      switch (C) {
+        case 'M': { const x = px(num()), y = py(num()); mv(x, y); cmd = rel ? 'l' : 'L'; ult = null; break; }
+        case 'L': { const x = px(num()), y = py(num()); ln(x, y); ult = null; break; }
+        case 'H': ln(px(num()), cy); ult = null; break;
+        case 'V': ln(cx, py(num())); ult = null; break;
+        case 'C': { const a = [px(num()), py(num())], b = [px(num()), py(num())], c = [px(num()), py(num())]; cu(...a, ...b, ...c); ult = b; break; }
+        case 'S': { const a = ult ? [2 * cx - ult[0], 2 * cy - ult[1]] : [cx, cy], b = [px(num()), py(num())], c = [px(num()), py(num())]; cu(...a, ...b, ...c); ult = b; break; }
+        case 'Q': { const a = [px(num()), py(num())], c = [px(num()), py(num())]; cu(cx + 2 / 3 * (a[0] - cx), cy + 2 / 3 * (a[1] - cy), c[0] + 2 / 3 * (a[0] - c[0]), c[1] + 2 / 3 * (a[1] - c[1]), ...c); ult = null; break; }
+        case 'A': { const rx = num(), ry = num(), r = num(), g = num(), sw = num(), x = px(num()), y = py(num()); arco(rx, ry, r, !!g, !!sw, x, y); ult = null; break; }
+        default: i++;
+      }
+    }
+    return { ops: o.join(' '), par, caixa: cx0 };
+  }
+  // fonte TTF: largura do texto (cmap 4/12 + hmtx), nome da família, se é negrito
+  function ttf(b) {
+    try {
+      const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), nt = dv.getUint16(4), tab = {};
+      for (let k = 0; k < nt; k++) { const e = 12 + k * 16; tab[String.fromCharCode(...b.subarray(e, e + 4))] = dv.getUint32(e + 8); }
+      const upm = dv.getUint16(tab.head + 18), nh = dv.getUint16(tab.hhea + 34), adv = []; for (let k = 0; k < nh; k++) adv.push(dv.getUint16(tab.hmtx + k * 4));
+      const mapa = new Map(), cm = tab.cmap, nsub = dv.getUint16(cm + 2); let melhor = null;
+      for (let k = 0; k < nsub; k++) { const pid = dv.getUint16(cm + 4 + k * 8), eid = dv.getUint16(cm + 6 + k * 8), off = cm + dv.getUint32(cm + 8 + k * 8), fmt = dv.getUint16(off);
+        if ((fmt === 4 || fmt === 12) && (pid === 3 || pid === 0) && (!melhor || fmt === 12)) melhor = { off, fmt, sym: pid === 3 && eid === 0 }; }
+      if (melhor) { const o = melhor.off;
+        if (melhor.fmt === 4) { const sc = dv.getUint16(o + 6) / 2, fins = o + 14, inis = fins + sc * 2 + 2, dels = inis + sc * 2, roff = dels + sc * 2;
+          for (let s = 0; s < sc; s++) { const f = dv.getUint16(fins + s * 2), ini = dv.getUint16(inis + s * 2), de = dv.getInt16(dels + s * 2), ro = dv.getUint16(roff + s * 2);
+            for (let c = ini; c <= f && c !== 0xFFFF; c++) { let g; if (!ro) g = (c + de) & 0xFFFF; else { const p = roff + s * 2 + ro + (c - ini) * 2; g = p + 2 <= b.length ? dv.getUint16(p) : 0; if (g) g = (g + de) & 0xFFFF; }
+              if (g) { mapa.set(c, g); if (melhor.sym && c >= 0xF000) mapa.set(c - 0xF000, g); } } } }
+        else { const ng = dv.getUint32(o + 12); for (let s = 0; s < ng; s++) { const e = o + 16 + s * 12, a = dv.getUint32(e), z = dv.getUint32(e + 4), g0 = dv.getUint32(e + 8); for (let c = a; c <= z && c - a < 65536; c++) mapa.set(c, g0 + c - a); } } }
+      let nome = ''; if (tab.name) { const n = tab.name, cnt = dv.getUint16(n + 2), so = n + dv.getUint16(n + 4);
+        for (let k = 0; k < cnt; k++) { const e = n + 6 + k * 12, pid = dv.getUint16(e), id = dv.getUint16(e + 6), len = dv.getUint16(e + 8), off = dv.getUint16(e + 10);
+          if (id === 1 || id === 4) { const s = b.subarray(so + off, so + off + len); const t = pid === 3 || pid === 0 ? String.fromCharCode(...Array.from({ length: len / 2 }, (_, j) => (s[2 * j] << 8) | s[2 * j + 1])) : String.fromCharCode(...s); if (t && (!nome || id === 4)) nome = t; } } }
+      const negrito = tab['OS/2'] ? dv.getUint16(tab['OS/2'] + 4) >= 600 : /bold/i.test(nome);
+      const media = adv.reduce((a, v) => a + v, 0) / (adv.length || 1);
+      const larg = g => (adv[Math.min(g, adv.length - 1)] ?? media) / upm;
+      return {
+        nome, negrito,
+        largura(s) { let w = 0; for (const ch of s) { const c = ch.codePointAt(0); let g = mapa.get(c); if (g == null) { const base = ch.normalize('NFD')[0]; g = mapa.get(base.codePointAt(0)); } w += g != null ? larg(g) : larguraHelv(ch); } return w; },
+      };
+    } catch (e) { return null; }
+  }
+  async function xpsParaPdf(z) {
+    const dec = b => new TextDecoder().decode(b);
+    const norm = p => { const r = []; for (const s of p.split('/')) { if (s === '..') r.pop(); else if (s && s !== '.') r.push(s); } return r.join('/'); };
+    const resolver = (base, uri) => { uri = decodeURIComponent((uri || '').split('#')[0]); return norm(uri.startsWith('/') ? uri : base.replace(/[^/]*$/, '') + uri); };
+    const nomes = new Map(z.nomes.map(n => [n.toLowerCase(), n]));
+    const ler = async p => { const n = nomes.get(p.toLowerCase()); return n ? z.ler(n) : null; };
+    // ordem das páginas: FixedDocumentSequence → FixedDocument → PageContent
+    let paginasUri = [];
+    const rels = await ler('_rels/.rels');
+    const seq = rels && (/Target="([^"]+)"[^>]*Type="[^"]*fixedrepresentation"/i.exec(dec(rels)) || /Type="[^"]*fixedrepresentation"[^>]*Target="([^"]+)"/i.exec(dec(rels)));
+    const seqUri = seq ? norm(seq[1]) : (z.nomes.find(n => /\.fdseq$/i.test(n)) || '');
+    const sb = seqUri && await ler(seqUri);
+    if (sb) for (const m of dec(sb).matchAll(/<DocumentReference[^>]*Source="([^"]+)"/g)) {
+      const du = resolver(seqUri, m[1]), db = await ler(du); if (!db) continue;
+      for (const p of dec(db).matchAll(/<PageContent[^>]*Source="([^"]+)"/g)) paginasUri.push(resolver(du, p[1]));
+    }
+    if (!paginasUri.length) paginasUri = z.nomes.filter(n => /\.fpage$/i.test(n));
+    if (!paginasUri.length) throw new Error('DWFx sem páginas (FixedPage)');
+    const paginas = [], avisos = new Set(), cacheFonte = new Map();
+    for (const pu of paginasUri) {
+      const pb = await ler(pu); if (!pb) continue;
+      const fp = xml(dec(pb)).filhos.find(f => f.nome === 'FixedPage');
+      if (!fp) continue;
+      const W = +fp.at.Width || 816, H = +fp.at.Height || 1056;
+      const imagens = [], imgPorUri = new Map();
+      let s = `0.75 0 0 -0.75 0 ${n2(H * 0.75)} cm 1 J 1 j\n`;
+      // dicionários de recursos (pilha)
+      async function dicionario(no, base) {
+        const d = {};
+        for (const rd of no.filhos.filter(f => f.nome === 'ResourceDictionary')) {
+          let alvo = rd, b = base;
+          if (rd.at.Source) { b = resolver(base, rd.at.Source); const x = await ler(b); if (!x) continue; alvo = xml(dec(x)).filhos.find(f => f.nome === 'ResourceDictionary') || { filhos: [] }; }
+          for (const f of alvo.filhos) if (f.at['x:Key']) d[f.at['x:Key']] = { no: f, base: b };
+        }
+        return d;
+      }
+      const pilhaRec = [];
+      const recurso = k => { for (let j = pilhaRec.length - 1; j >= 0; j--) if (pilhaRec[j][k]) return pilhaRec[j][k]; return null; };
+      const ref = v => { const m = /^\{StaticResource\s+([^}\s]+)\s*\}$/.exec((v || '').trim()); return m ? recurso(m[1]) : null; };
+      async function imagem(uri) {
+        if (imgPorUri.has(uri)) return imgPorUri.get(uri);
+        const b = await ler(uri); let r = null;
+        if (b) { const fmt = b[0] === 0xFF && b[1] === 0xD8 ? 'jpg' : b[0] === 0x89 && b[1] === 0x50 ? 'png' : null;
+          if (fmt) { r = { nome: 'Im' + (paginas.length + 1) + '_' + imagens.length, fmt, dados: b }; imagens.push(r); } else avisos.add('imagem em formato não suportado (' + uri.split('.').pop() + ')'); }
+        imgPorUri.set(uri, r); return r;
+      }
+      const filho = (no, nome) => no.filhos.find(f => f.nome === nome);
+      // pincel: { cor } ou { img, transf, vp } – do atributo, de recurso ou de elemento filho
+      async function pincel(no, prop, base) {
+        let v = no.at[prop], b = base, el = null;
+        if (v) { const r = ref(v); if (r) { el = r.no; b = r.base; } else { const c = corXps(v); return c && c.a > 0.004 ? { cor: c.rgb } : null; } }
+        else { const f = filho(no, no.nome + '.' + prop); el = f && f.filhos[0]; }
+        if (!el) return null;
+        if (el.nome === 'SolidColorBrush') { const c = corXps(el.at.Color); const op = el.at.Opacity != null ? +el.at.Opacity : 1; return c && c.a * op > 0.004 ? { cor: c.rgb } : null; }
+        if (el.nome === 'ImageBrush') {
+          const img = await imagem(resolver(b, el.at.ImageSource)); if (!img) return null;
+          let t = matriz(el.at.Transform); if (!t) { const mt = filho(el, 'ImageBrush.Transform'); t = matriz(mt?.filhos[0]?.at.Matrix); }
+          const vp = (el.at.Viewport || '0,0,1,1').split(/[\s,]+/).map(Number);
+          return { img, transf: t || [1, 0, 0, 1, 0, 0], vp, tile: el.at.TileMode && el.at.TileMode !== 'None' };
+        }
+        if (/GradientBrush$/.test(el.nome)) { const st = (filho(el, el.nome + '.GradientStops')?.filhos || []).map(g => corXps(g.at.Color)).filter(Boolean); if (st.length) return { cor: st[0].rgb }; }
+        avisos.add('pincel não suportado: ' + el.nome); return null;
+      }
+      function dadosGeom(no, prop) {
+        const v = no.at[prop];
+        if (v) { const r = ref(v); if (!r) return v; return r.no.at.Figures || ''; }
+        const f = filho(no, no.nome + '.' + prop), pg = f && f.filhos[0];
+        if (pg?.nome === 'PathGeometry') {
+          if (pg.at.Figures) return (pg.at.FillRule === 'NonZero' ? 'F1 ' : '') + pg.at.Figures;
+          // PathFigure / PolyLineSegment / PolyBezierSegment / ArcSegment em elementos
+          let d = pg.at.FillRule === 'NonZero' ? 'F1 ' : '';
+          for (const fig of pg.filhos.filter(x => x.nome === 'PathFigure')) {
+            d += 'M' + fig.at.StartPoint + ' ';
+            for (const sg of fig.filhos) {
+              if (sg.nome === 'PolyLineSegment') d += 'L' + sg.at.Points + ' ';
+              else if (sg.nome === 'PolyBezierSegment') d += 'C' + sg.at.Points + ' ';
+              else if (sg.nome === 'PolyQuadraticBezierSegment') d += 'Q' + sg.at.Points + ' ';
+              else if (sg.nome === 'ArcSegment') d += `A${sg.at.Size} ${sg.at.RotationAngle || 0} ${sg.at.IsLargeArc === 'true' ? 1 : 0} ${sg.at.SweepDirection === 'Clockwise' ? 1 : 0} ${sg.at.Point} `;
+            }
+            if (fig.at.IsClosed === 'true') d += 'Z ';
+          }
+          return d;
+        }
+        return '';
+      }
+      function transfDe(no) { const t = matriz(no.at.RenderTransform); if (t) return t; const f = filho(no, no.nome + '.RenderTransform'); return matriz(f?.filhos[0]?.at.Matrix); }
+      async function aplicarRecorte(no, ct) {
+        const d = dadosGeom(no, 'Clip'); if (!d) return;
+        const g = geometria(d); if (g.ops) s += g.ops + (g.par ? ' W* n\n' : ' W n\n');
+      }
+      async function desenharImagem(p, g, ctm) { // ImageBrush dentro do caminho g (já em coordenadas do elemento)
+        s += 'q ' + g.ops + (g.par ? ' W* n\n' : ' W n\n');
+        const [vx, vy, vw, vh] = p.vp; let tx = [0], ty = [0];
+        if (p.tile && vw && vh && g.caixa[0] < 1e299) { // repete o ladrilho para cobrir o caminho (limitado)
+          const iv = inv(p.transf), cs = [[g.caixa[0], g.caixa[1]], [g.caixa[2], g.caixa[1]], [g.caixa[0], g.caixa[3]], [g.caixa[2], g.caixa[3]]].map(([x, y]) => ap(iv, x, y));
+          const x0 = Math.floor((Math.min(...cs.map(c => c[0])) - vx) / vw), x1 = Math.ceil((Math.max(...cs.map(c => c[0])) - vx) / vw), y0 = Math.floor((Math.min(...cs.map(c => c[1])) - vy) / vh), y1 = Math.ceil((Math.max(...cs.map(c => c[1])) - vy) / vh);
+          if ((x1 - x0) * (y1 - y0) <= 64) { tx = []; ty = []; for (let k = x0; k < Math.max(x1, x0 + 1); k++) tx.push(k); for (let k = y0; k < Math.max(y1, y0 + 1); k++) ty.push(k); }
+        }
+        s += mPdf(p.transf) + '\n';
+        for (const a of tx) for (const b of ty) s += `q ${n2(vw)} 0 0 ${n2(-vh)} ${n2(vx + a * vw)} ${n2(vy + (b + 1) * vh)} cm /${p.img.nome} Do Q\n`;
+        s += 'Q\n';
+      }
+      async function fonte(uri) {
+        if (cacheFonte.has(uri)) return cacheFonte.get(uri);
+        const b = await ler(uri); let f = null;
+        if (b) { let u = b; if (/\.odttf$/i.test(uri)) { // fonte ofuscada: XOR dos 32 primeiros bytes com o GUID do nome
+            const g = (/([0-9a-f]{8})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{12})/i.exec(uri) || []).slice(1).join('');
+            if (g.length === 32) { u = b.slice(); const k = []; for (let j = 30; j >= 0; j -= 2) k.push(parseInt(g.substr(j, 2), 16)); for (let j = 0; j < 32; j++) u[j] ^= k[j % 16]; } }
+          f = ttf(u); }
+        cacheFonte.set(uri, f); return f;
+      }
+      async function no(el, base, ctm) {
+        if (el.nome === 'Canvas' || el.nome === 'Path' || el.nome === 'Glyphs') {
+          const t = transfDe(el), m = t ? mul(t, ctm) : ctm;
+          s += 'q\n'; if (t) s += mPdf(t) + '\n';
+          await aplicarRecorte(el, m);
+          if (el.nome === 'Canvas') {
+            const rs = filho(el, 'Canvas.Resources'); pilhaRec.push(rs ? await dicionario(rs, base) : {});
+            for (const f of el.filhos) await no(f, base, m);
+            pilhaRec.pop();
+          } else if (el.nome === 'Path') {
+            const d = dadosGeom(el, 'Data'), g = geometria(d);
+            if (g.ops) {
+              const pf = await pincel(el, 'Fill', base);
+              if (pf?.cor) s += pf.cor.map(v => n2(v / 255)).join(' ') + ' rg ' + g.ops + (g.par ? ' f*\n' : ' f\n');
+              else if (pf?.img) await desenharImagem(pf, g, m);
+              const ps = await pincel(el, 'Stroke', base);
+              if (ps?.cor) {
+                const esc = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) * 0.75; // pontos por unidade do elemento
+                const e = Math.max(0.38 / (esc || 1), +(el.at.StrokeThickness ?? 1));
+                const cap = { Flat: 0, Round: 1, Square: 2, Triangle: 1 }[el.at.StrokeStartLineCap || 'Flat'] ?? 0, jn = { Miter: 0, Round: 1, Bevel: 2 }[el.at.StrokeLineJoin || 'Miter'] ?? 0;
+                const tr = el.at.StrokeDashArray ? `[${el.at.StrokeDashArray.split(/[\s,]+/).filter(Boolean).map(v => n2(+v * e)).join(' ')}] ${n2(+(el.at.StrokeDashOffset || 0) * e)} d ` : '';
+                s += `${ps.cor.map(v => n2(v / 255)).join(' ')} RG ${n2(e)} w ${cap} J ${jn} j ${tr}${g.ops} S\n`;
+              }
+            }
+          } else { // Glyphs
+            const txt = (el.at.UnicodeString || '').replace(/^\{\}/, '');
+            const pf = await pincel(el, 'Fill', base);
+            if (txt.trim() && pf?.cor) {
+              const em = +el.at.FontRenderingEmSize || 12, ox = +el.at.OriginX || 0, oy = +el.at.OriginY || 0;
+              const f = await fonte(resolver(base, el.at.FontUri));
+              const neg = /Bold/.test(el.at.StyleSimulations || '') || f?.negrito;
+              // largura: Indices com avanço (1/100 em) quando há; senão a da fonte TTF
+              let alvo = f ? f.largura(txt) : larguraHelv(txt);
+              if (el.at.Indices) { const it = el.at.Indices.split(';'); let w = 0, ok = it.length >= [...txt].length; for (const x of it) { const a = x.split(',')[1]; if (a === undefined || a === '') { ok = false; break; } w += +a / 100; } if (ok) alvo = w; }
+              const hel = larguraHelv(txt) * (neg ? 1.08 : 1), hs = hel > 0 ? Math.min(3, Math.max(0.3, alvo / hel)) : 1;
+              const fn = fonteDe(f?.nome, neg);
+              s += `${pf.cor.map(v => n2(v / 255)).join(' ')} rg BT /${fn} 1 Tf ${n2(em * hs)} 0 0 ${n2(-em)} ${n2(ox)} ${n2(oy)} Tm (${winAnsi(txt)}) Tj ET\n`;
+            }
+          }
+          s += 'Q\n';
+        }
+      }
+      const rs = filho(fp, 'FixedPage.Resources'); pilhaRec.push(rs ? await dicionario(rs, pu) : {});
+      for (const f of fp.filhos) await no(f, pu, [0.75, 0, 0, -0.75, 0, H * 0.75]);
+      paginas.push({ w: W * 0.75, h: H * 0.75, conteudo: s, n: s.length, imagens });
+    }
+    return { pdf: await montarPdf(paginas), paginas: paginas.length, objetos: paginas.map(p => p.n), avisos: [...avisos] };
   }
 
   // ---------- DWF → PDF ----------
@@ -2755,7 +3082,10 @@ const DWF = (() => {
       const fator = pap && pap[1] === 'in' ? 25.4 : 1;
       desc.push({ ordem, un: pap ? pap[1] : 'mm', w: pap ? +pap[2] * fator : 841, h: pap ? +pap[3] * fator : 594, w2d: gr[1].replace(/\\/g, '/'), t: gr[2].split(/\s+/).map(Number) });
     }
-    if (!desc.length) throw new Error('nenhuma prancha 2D (W2D) encontrada no DWF');
+    if (!desc.length) { // v30: DWFx (XPS) – ou DWF 6 só com páginas XPS
+      if (z.nomes.some(n => /\.fpage$/i.test(n))) return xpsParaPdf(z);
+      throw new Error('nenhuma prancha 2D (W2D) encontrada no DWF');
+    }
     desc.sort((a, b) => a.ordem - b.ordem);
     const paginas = [], avisos = [];
     for (const d of desc) {
@@ -2763,7 +3093,7 @@ const DWF = (() => {
       if (Object.keys(desconhecidos).length) avisos.push('códigos ignorados: ' + Object.keys(desconhecidos).map(c => '0x' + (+c).toString(16)).join(' '));
       const fator = d.un === 'in' ? 72 : 72 / 25.4; // pontos por unidade do papel
       const k = (d.t[0] || 1) * fator, ox = (d.t[12] || 0) * fator, oy = (d.t[13] || 0) * fator; // transform do descriptor (papel por unidade lógica)
-      const imagens = ops.filter(o => o.t === 'I'); imagens.forEach((o, j) => o.nome = 'Im' + (paginas.length + 1) + '_' + j);
+      const imagens = ops.filter(o => o.t === 'I'); imagens.forEach((o, j) => { o.nome = 'Im' + (paginas.length + 1) + '_' + j; const c0 = o.fmt === 'mask' && o.mapa[0]; if (c0 && !(c0[0] > 250 && c0[1] > 250 && c0[2] > 250)) o.nome0 = o.nome + 'z'; });
       const cont = pagina(ops, k, ox, oy);
       paginas.push({ w: d.w * 72 / 25.4, h: d.h * 72 / 25.4, conteudo: cont, n: ops.length, imagens });
     }
@@ -2792,7 +3122,8 @@ const T_DOCS = [ // tipo no SIAPI (sem acento, minúsculo) → nome do arquivo, 
   { chave: 'art/rrt do projeto arquitetonico', nome: 'ART ARQ', obrig: false },
 ];
 const T_MAX_MB = 10;
-const T_EXT_PRANCHA = ['dwf', 'dwfx', 'pdf'];
+// v30: pranchas do PSCIP e do Arquitetônico só em DWF ou DWFx (regra da DAT; o DWFx abre no Design Review). PDF ou outro formato = devolver.
+const T_EXT_PRANCHA = ['dwf', 'dwfx'];
 const T = { pasta: null, proc: null, cartao: null, baixados: {} };
 
 // ---------- leitura da página do processo ----------
@@ -2874,7 +3205,7 @@ function tConferir(proc, cartao) {
       else if (doc.obrig) av.push({ grave: true, texto: `Falta o documento "${doc.nome}".` });
       continue;
     }
-    if (doc.prancha && !T_EXT_PRANCHA.includes(anexo.ext)) av.push({ grave: true, texto: `"${anexo.tipo}" veio em .${anexo.ext} (esperado DWF ou PDF).` });
+    if (doc.prancha && !T_EXT_PRANCHA.includes(anexo.ext)) av.push({ grave: true, texto: `"${anexo.tipo}" veio em .${anexo.ext || '?'}: as pranchas têm que ser enviadas em formato .dwf (ou .dwfx).` });
     if (!doc.prancha && doc.chave && anexo.ext !== 'pdf') av.push({ grave: true, texto: `"${anexo.tipo}" veio em .${anexo.ext}, e não em PDF.` });
   }
   const n = cartao?.analise_n || proc.blocos;
@@ -3066,7 +3397,7 @@ async function tBaixar() {
     }
     // todo DWF → PDF (o analista confere no navegador e a análise automática lê os PDFs). Fica junto na pasta e vai para o destino com os outros.
     for (const { doc, anexo } of itens) {
-      if (anexo.ext !== 'dwf' || !T.baixados[anexo.url]?.nome) continue;
+      if (!/^dwfx?$/.test(anexo.ext) || !T.baixados[anexo.url]?.nome) continue; // v30: DWFx também vira PDF
       btn.textContent = `Gerando ${doc.nome}.pdf…`;
       try {
         const arq = await (await tri.getFileHandle(T.baixados[anexo.url].nome)).getFile();
@@ -3785,7 +4116,7 @@ async function apAcharArquivos(dest, protocolo) {
     return null;
   };
   arqs[AP_NOMES.anexo] = await procurar(AP_NOMES.anexo, ['pdf']);
-  for (const p of AP_NOMES.pranchas) arqs[p] = await procurar(p, ['dwf', 'pdf']);
+  for (const p of AP_NOMES.pranchas) arqs[p] = await procurar(p, ['dwf', 'dwfx', 'pdf']);
   return { ultima: analises[0], arqs, pasta: `${dest.name}/${protocolo}/${analises[0].nome}` };
 }
 async function apAbrir(id) {
@@ -3813,7 +4144,7 @@ function apDesenhar() {
   const tab = h('table', { class: 'tg-tab' }, h('tr', {}, ...['Documento', 'Arquivo usado', 'Sai como'].map(x => h('th', {}, x))));
   for (const nome of [AP_NOMES.anexo, ...AP_NOMES.pranchas]) {
     const a = L.arqs[nome];
-    tab.append(h('tr', { class: a ? '' : 'falta' }, h('td', {}, nome), h('td', {}, a ? `${a.analise}/${a.base}.${a.ext}` + (a.ext === 'dwf' ? ' (convertido de novo em PDF)' : '') : 'não achei'),
+    tab.append(h('tr', { class: a ? '' : 'falta' }, h('td', {}, nome), h('td', {}, a ? `${a.analise}/${a.base}.${a.ext}` + (/^dwfx?$/.test(a.ext) ? ' (convertido de novo em PDF)' : '') : 'não achei'),
       h('td', {}, a ? (AP.res?.[nome]?.nome ? tLinkArqDe(AP.res[nome].nome, L.ultima.dir) : nome + AP_SUFIXO + '.pdf') : '—')));
   }
   corpo.append(h('p', { class: 'small' }, h('b', {}, 'Pasta: '), L.pasta + ' (os preenchidos ficam aqui; ART e Declaração não mudam)'), tab,
@@ -3849,7 +4180,7 @@ async function apGerar() {
       btn.textContent = `Preparando ${nome}…`;
       try {
         let bytes = await (await a.f.getFile()).arrayBuffer();
-        if (a.ext === 'dwf') bytes = await (await DWF.paraPdf(bytes)).pdf.arrayBuffer();
+        if (/^dwfx?$/.test(a.ext)) bytes = await (await DWF.paraPdf(bytes)).pdf.arrayBuffer();
         const r = await apChancelarPrancha(PDFLib, bytes, `${c.protocolo} de ${dataBR}`);
         const saida = nome + AP_SUFIXO + '.pdf'; await tGravar(dir, saida, new Blob([r.bytes], { type: 'application/pdf' }));
         AP.res[nome] = { nome: saida };
@@ -3947,7 +4278,7 @@ async function nTipoConteudo(file, it) {
   try {
     let buf = await file.arrayBuffer();
     if (it && /^dwfx?$/.test(it.ext)) { // DWF com nome de código: gera o PDF (fica guardado para a cópia) e lê o texto
-      if (it.ext !== 'dwf') return '';
+      // v30: DWFx também
       const r = await DWF.paraPdf(buf); it.pdfGerado = r.pdf; buf = await r.pdf.arrayBuffer();
       const s = ' ' + tNorm(await tTextoPdf(buf, 3)) + ' ';
       return / (incendio|extintor|extintores|hidrante|hidrantes|rota de fuga|emergencia|pscip|cbmac) /.test(s) ? 'PSCIP' : 'ARQ';
@@ -4003,7 +4334,7 @@ async function nPlanejarProtocolo(pp, avisoPasso) {
       if (it.ext === 'pdf') try { const s = ' ' + tNorm(await tTextoPdf(await (await it.h.getFile()).arrayBuffer(), 2)) + ' ';
         if (!/ (incendio|panico|preventivo|pscip|ppci|pcip) /.test(s) && / arquitet\w* /.test(s)) { it.tipo = 'ART ARQ'; it.porConteudo = true; } } catch (e) {}
     }
-    if (!it.tipo && (it.ext === 'pdf' || it.ext === 'dwf') && it.n > 0) { avisoPasso?.(it.nome); it.tipo = await nTipoConteudo(await it.h.getFile(), it); if (it.tipo) it.porConteudo = true; }
+    if (!it.tipo && (it.ext === 'pdf' || it.ext === 'dwf' || it.ext === 'dwfx') && it.n > 0) { avisoPasso?.(it.nome); it.tipo = await nTipoConteudo(await it.h.getFile(), it); if (it.tipo) it.porConteudo = true; }
     it.auto = it.tipo;
   }
   return { protocolo: pp.protocolo, nomeOrig: pp.nomeOrig, itens, incluir: true };
@@ -4135,7 +4466,7 @@ async function nCopiar() {
         catch (e) { erros++; reg.arquivos.push({ origem: it.rel, erro: e.message }); }
       }
       // DWF → PDF das pranchas (igual à triagem), quando não há o PDF de mesmo nome
-      if (gerarPdf) for (const it of p.itens.filter(i => i.destino && i.n > 0 && i.ext === 'dwf' && subs[i.destino.pasta])) {
+      if (gerarPdf) for (const it of p.itens.filter(i => i.destino && i.n > 0 && (i.ext === 'dwf' || i.ext === 'dwfx') && subs[i.destino.pasta])) {
         const sd = subs[it.destino.pasta], pdfNome = it.destino.nome.replace(/\.dwf$/i, '.pdf');
         let existe = false; try { await sd.getFileHandle(pdfNome); existe = true; } catch (e) {}
         if (existe) continue;
@@ -4191,7 +4522,7 @@ async function anMontar(c, dest) {
   const envio = [], tem = new Set();
   // DWF sem PDF: gera o PDF (igual à triagem) e grava na mesma pasta
   for (const [nome, x] of [...arqAtual]) {
-    if (!/\.dwf$/i.test(nome) || arqAtual.has(anBase(nome) + '.pdf')) continue;
+    if (!/\.dwfx?$/i.test(nome) || arqAtual.has(anBase(nome) + '.pdf')) continue;
     try {
       aviso(`Gerando ${anBase(nome)}.pdf…`, 'info', 4000);
       const r = await DWF.paraPdf(await (await x.getFile()).arrayBuffer());
