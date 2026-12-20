@@ -93,7 +93,7 @@ button.icone{width:36px;padding:0;font-size:17px}
 .k-grupo-tit{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin-right:2px}
 .k-grupo button{height:30px;border-color:transparent;background:#f5f6f8;font-size:14px}.k-grupo button:hover:not(:disabled){background:#e9ecf1}
 .k-siapi{border:1px solid var(--bd);border-left-width:4px;background:#fff;color:var(--tx);padding:8px 12px}
-.k-siapi:empty{display:none}
+.k-siapi:empty{display:none}.k-siapi.fechado{display:none!important}
 .k-siapi.info{border-left-color:#98a2b3}
 .k-siapi.ok{background:#fff;color:var(--tx);border-left-color:var(--ok)}
 .k-siapi.erro{background:#fffcf5;color:#7a2e0e;border-color:#fedf89;border-left-color:#f79009}
@@ -125,18 +125,119 @@ html[data-tema=escuro] .nz-falta{background:#3a2e0c}
 html[data-tema=escuro] button.voltar,html[data-tema=escuro] button.virar,html[data-tema=escuro] .k-pegar{border-color:#84adff;color:#b2ccff}
 html[data-tema=escuro] #prev-reaberta{background:#2d220c!important;border-color:#7a5a14!important}
 html[data-tema=escuro] a{color:var(--ac)}
+
+/* v23: tudo na mesma altura, fonte e alinhamento */
+header,header button,header select,.k-topo,.k-barra,.k-barra button,.k-barra select,.k-barra input,.k-toggle,.k-topo button{font-size:14px}
+header button,header select,.k-topo button,.k-barra button,.k-barra select,.k-barra input:not([type=checkbox]),.k-toggle{height:36px;line-height:1;padding-top:0;padding-bottom:0}
+header select{padding-left:10px}
+#estado-login{font-size:13px;color:var(--mu)}
+#estado-login.conectado{color:var(--ok)}#estado-login.conectado::before{content:"●";margin-right:6px;font-size:10px;vertical-align:1px}
+.k-topo{display:flex;align-items:center;gap:12px;flex-wrap:nowrap;margin-bottom:12px}
+.k-topo h2{margin:0;font-size:22px;line-height:36px;white-space:nowrap}
+.k-topo #k-resumo,.k-topo #k-estado{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k-barra{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+#k-busca{width:260px}#k-filtro-analista{width:200px}
+.k-toggle{padding:0 12px;font-size:14px}
+.k-acoes{gap:0;margin-bottom:14px}
+.k-grupo{background:none;border:0;border-radius:0;padding:0 14px;gap:8px;border-left:1px solid var(--bd)}
+.k-grupo:first-child{padding-left:0;border-left:0}
+.k-grupo-tit{font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--mu);margin:0;min-width:0}
+.k-grupo button{height:36px;font-size:14px;background:#fff;border-color:var(--bd)}.k-grupo button:hover:not(:disabled){background:#f2f4f7}
+html[data-tema=escuro] .k-grupo{background:none}html[data-tema=escuro] .k-grupo button{background:#222a36;border-color:var(--bd)}
+
+/* v23b: painel enxuto */
+header{min-height:52px;padding:6px 20px}
+header button,header select{height:34px}
+.k-painel{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:8px 10px 8px 16px;margin-bottom:12px;box-shadow:0 1px 2px #1018280a}
+.k-painel button,.k-painel select,.k-painel input:not([type=checkbox]),.k-painel .k-toggle,.k-mais summary{height:34px;font-size:14px;line-height:1;padding-top:0;padding-bottom:0}
+.k-titulo{display:flex;flex-direction:column;justify-content:center;margin-right:10px;min-width:0}
+.k-titulo h2{margin:0;font-size:17px;line-height:1.2;white-space:nowrap}
+.k-titulo #k-resumo,.k-titulo #k-estado{font-size:12px;line-height:1.3;white-space:nowrap}
+.k-titulo #k-estado:empty{display:none}
+.k-busca-box{position:relative;display:inline-flex}
+.k-busca-box::before{content:"";position:absolute;left:11px;top:50%;width:9px;height:9px;margin-top:-7px;border:2px solid var(--mu);border-radius:50%;pointer-events:none}
+.k-busca-box::after{content:"";position:absolute;left:21px;top:50%;width:6px;height:2px;margin-top:3px;background:var(--mu);transform:rotate(45deg);pointer-events:none}
+#k-busca{width:220px;padding-left:32px}
+#k-filtro-analista{width:170px}
+.k-toggle{padding:0 11px;font-size:13.5px}
+.k-painel button.icone{width:34px;font-size:17px}
+.k-acao:not(:disabled){border-color:#1f4e79;color:#1f4e79;font-weight:600}
+.k-acao:disabled{display:none}
+.k-mais{position:relative}
+.k-mais summary{list-style:none;display:inline-flex;align-items:center;padding:0 12px;border:1px solid var(--bd);border-radius:8px;background:#fff;cursor:pointer;user-select:none;white-space:nowrap}
+.k-mais summary::-webkit-details-marker{display:none}
+.k-mais summary:hover,.k-mais[open] summary{background:#f2f4f7}
+.k-menu{position:absolute;right:0;top:40px;z-index:30;min-width:230px;background:var(--card);border:1px solid var(--bd);border-radius:10px;box-shadow:0 10px 30px #1018282e;padding:6px}
+.k-menu button{display:flex;width:100%;justify-content:flex-start;align-items:center;border:0;background:none;border-radius:6px;height:34px;padding:0 10px;font-size:14px}
+.k-menu button:hover:not(:disabled){background:#f2f4f7}
+.k-menu-tit{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);padding:8px 10px 2px}
+.k-menu-tit:first-child{padding-top:4px}
+@media (max-width:1250px){.k-painel{flex-wrap:wrap}.k-titulo{flex-basis:100%;flex-direction:row;justify-content:flex-start;align-items:baseline;gap:10px;margin-bottom:4px}}
+html[data-tema=escuro] .k-painel{background:var(--card)}
+html[data-tema=escuro] .k-mais summary{background:#222a36;color:var(--tx)}
+html[data-tema=escuro] .k-mais summary:hover,html[data-tema=escuro] .k-mais[open] summary,html[data-tema=escuro] .k-menu button:hover:not(:disabled){background:#2c3644}
+html[data-tema=escuro] .k-menu button{background:none}
+html[data-tema=escuro] .k-acao:not(:disabled){border-color:#84adff;color:#b2ccff}
+
+/* v23c: painel no estilo da referência */
+.k-painel{background:none;border:0;box-shadow:none;padding:0;margin-bottom:12px}
+.nav-n{display:inline-block;min-width:22px;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:12px;font-weight:600;line-height:18px;background:#e4e7ec;color:#344054;text-align:center}
+.nav button.on .nav-n{background:#ffffff33;color:#fff}
+header button.sem-borda{border-color:transparent;background:none}header button.sem-borda:hover{background:#f2f4f7}
+#estado-login.conectado{flex:0 0 auto;order:0;color:var(--ok);background:var(--okbg);border:1px solid #abefc6;border-radius:999px;padding:0 12px;height:30px;line-height:28px;font-weight:600;font-size:13px}
+header .cab-acoes{margin-left:auto}
+.k-toggle{border-radius:999px;padding:0 14px}
+.k-toggle input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.k-toggle:has(input:focus-visible){outline:2px solid #2e6db4;outline-offset:2px}
+.k-toggle:has(input:checked){background:#1f4e79;border-color:#1f4e79;color:#fff}
+.k-toggle:has(input:checked) .muted{color:#ffffffcc}
+.k-toggle:has(input:checked)::before{content:"✓";font-weight:700;margin-right:2px}
+#k-estado{white-space:nowrap;margin-right:4px}
+.k-mais summary .seta{font-size:11px;color:var(--mu);margin-left:2px}
+.k-avisos{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.k-avisos>.k-siapi{flex:1 1 420px;margin:0;min-height:42px}
+.k-avisos>.k-siapi[hidden]{display:none}
+.k-siapi .k-fechar{margin-left:auto;border:0;background:none;color:var(--mu);font-size:18px;line-height:1;padding:0 4px;height:auto}
+.k-siapi .k-fechar:hover{color:var(--tx);background:none}
+#k-faixa-atrib{border-left-color:#1f4e79}
+#k-faixa-atrib button.prim{margin-left:auto;background:#1f4e79;border-color:#1f4e79}
+#k-faixa-atrib button.prim+span{margin-left:8px}
+.k-col-top .chip{font-weight:600}
+html[data-tema=escuro] .k-painel{background:none}
+html[data-tema=escuro] .nav-n{background:#344054;color:#e4e7ec}
+html[data-tema=escuro] #estado-login.conectado{border-color:#1f6f47}
+html[data-tema=escuro] header button.sem-borda{background:none;border-color:transparent}
+html[data-tema=escuro] .k-toggle:has(input:checked){background:#2e6db4;border-color:#2e6db4;color:#fff}
+html[data-tema=escuro] #k-faixa-atrib button.prim{background:#2e6db4;border-color:#2e6db4}
+html[data-tema=escuro] .k-siapi .k-fechar{background:none}
+.k-avisos>.k-siapi{font-size:13.5px;padding:6px 10px 6px 12px;gap:10px}
+.k-avisos>.k-siapi>span{flex:0 1 auto;min-width:0}
+.k-avisos button{white-space:nowrap;flex:0 0 auto}
+.k-avisos button.link{font-size:13.5px}
+.k-avisos button.prim{height:30px;padding:0 12px;font-size:13px}
+.k-siapi .k-fechar{flex:0 0 auto}
+.k-siapi>button:not(.k-fechar)+.k-fechar{margin-left:0}
+.k-siapi>button.link{margin-right:auto}
+
+/* v23: Urgente/Evento único (listra preta) e 1 dia para vencer (listra amarela) */
+.k-card.urg{border-left:4px solid #101828}.k-card.quase{border-left:4px solid #f5b700}
+.chip.urg{background:#101828;color:#fff}
+.k-prazo.quase{color:#7a4b00;background:#fef0c7;display:inline-block;border-radius:6px;padding:1px 6px}
+html[data-tema=escuro] .k-card.urg{border-left-color:#f2f4f7}html[data-tema=escuro] .chip.urg{background:#f2f4f7;color:#101828}
+html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
 </style>
 </head>
 <body>
 <header>
   <h1 class="marca"><span class="marca-selo">DAT</span>PSCIP</h1>
-  <span class="nav"><button id="nav-fila">Fila de processos</button><button id="nav-revisao" class="on">Revisão de pendências</button></span>
+  <span class="nav"><button id="nav-fila">Fila de processos <span id="nav-fila-n" class="nav-n" hidden></span></button><button id="nav-revisao" class="on">Revisão de pendências</button></span>
   <select id="sel-analista" aria-label="Analista"></select>
   <span id="estado-login" class="muted small"></span>
   <span class="grow"></span>
   <span class="cab-acoes">
     <button id="b-entrar" class="prim">Entrar com Google</button>
-    <button id="b-sugestao" title="Mandar uma sugestão de melhoria do app">💡 Sugestões</button>
+    <button id="b-sugestao" class="sem-borda" title="Mandar uma sugestão de melhoria do app">💡 Sugestões</button>
+    <button id="b-tema" class="icone" type="button" title="Tema claro / escuro (só neste navegador)" aria-label="Tema claro ou escuro">🌙</button>
     <button id="b-config" class="icone" title="Configuração" aria-label="Configuração">⚙</button>
   </span>
 </header>
@@ -163,30 +264,30 @@ html[data-tema=escuro] a{color:var(--ac)}
   </section>
 
   <section id="t-kanban" hidden>
-    <div class="k-topo">
-      <div class="k-titulo"><h2>Fila de processos</h2><span id="k-resumo" class="muted small"></span><span id="k-estado" class="muted small"></span></div>
-      <div class="k-filtros">
-        <input id="k-busca" type="search" placeholder="Buscar protocolo ou FAT">
-        <select id="k-filtro-analista"></select>
-        <label class="k-toggle"><input type="checkbox" id="k-so-fat"> Só FAT a responder</label>
-        <label class="k-toggle"><input type="checkbox" id="k-fora"> Mostrar fora da fila</label>
-        <button id="k-atualizar">↻ Atualizar</button>
-      </div>
+    <div class="k-painel">
+      <span class="k-titulo" hidden><span id="k-resumo"></span></span>
+      <span class="k-busca-box"><input id="k-busca" type="search" placeholder="Buscar protocolo ou FAT"></span>
+      <select id="k-filtro-analista"></select>
+      <label class="k-toggle"><input type="checkbox" id="k-so-fat"> Só FAT a responder</label>
+      <label class="k-toggle"><input type="checkbox" id="k-fora"> Mostrar fora da fila <span id="k-fora-n" class="muted"></span></label>
+      <span class="grow"></span>
+      <span id="k-estado" class="muted small"></span>
+      <details class="k-mais"><summary title="Outras ações">Ferramentas <span class="seta">▾</span></summary>
+        <div class="k-menu">
+          <div class="k-menu-tit">SIAPI</div>
+          <button id="k-atribuir-siapi" title="Atribui no SIAPI, ao mesmo analista da fila, os processos de Aguardando Distribuição que já têm analista aqui (ex.: retorno)">Atribuir no SIAPI (0)</button>
+          <button id="k-como" title="Como instalar ou atualizar a extensão do SIAPI">Extensão do SIAPI</button>
+          <div class="k-menu-tit">Drive</div>
+          <button id="k-enviar-todos" title="Manda ao Drive, sem analisar, os processos de Em análise que ainda não estão lá">Enviar todos ao Drive</button>
+          <button id="k-pastas-antigas" title="Copia os processos antigos da pasta da rede para o destino, com nomes e pastas normalizados">Pastas antigas</button>
+          <div class="k-menu-tit">Fila</div>
+          <button id="k-copias" title="Cópias de segurança da fila">Cópias de segurança</button>
+        </div>
+      </details>
+      <button id="k-atualizar" title="Atualizar a fila agora">↻ Atualizar</button>
     </div>
-    <div class="k-acoes">
-      <span class="k-grupo"><span class="k-grupo-tit">SIAPI</span>
-        <button id="k-atribuir-siapi" title="Atribui no SIAPI, ao mesmo analista da fila, os processos de Aguardando Distribuição que já têm analista aqui (ex.: retorno)">Atribuir no SIAPI (0)</button>
-        <button id="k-como" title="Como instalar ou atualizar a extensão do SIAPI">Extensão do SIAPI</button>
-      </span>
-      <span class="k-grupo"><span class="k-grupo-tit">Drive</span>
-        <button id="k-enviar-todos" title="Manda ao Drive, sem analisar, os processos de Em análise que ainda não estão lá">Enviar todos ao Drive</button>
-        <button id="k-pastas-antigas" title="Copia os processos antigos da pasta da rede para o destino, com nomes e pastas normalizados">Pastas antigas</button>
-      </span>
-      <span class="k-grupo"><span class="k-grupo-tit">Fila</span>
-        <button id="k-copias" title="Cópias de segurança da fila">Cópias</button>
-      </span>
+    <div class="k-avisos"><div id="k-siapi" class="k-siapi"></div>
     </div>
-    <div id="k-siapi" class="k-siapi"></div>
     <div id="k-colunas"></div>
   </section>
 
@@ -904,10 +1005,11 @@ function pedirSenhaEquipe() {
   });
 }
 function marcarConectado() {
-  $('#estado-login').textContent = 'Conectado ao Drive' + (G.email ? ' (' + G.email + ')' : '');
+  $('#estado-login').textContent = 'Drive'; $('#estado-login').title = 'Conectado ao Drive' + (G.email ? ' (' + G.email + ')' : ''); $('#estado-login').classList.add('conectado');
   $('#b-entrar').textContent = cfg().ponte ? 'Trocar senha' : 'Trocar conta'; $('#b-entrar').classList.remove('prim');
 }
 function marcarDesconectado(msg) {
+  $('#estado-login').classList.remove('conectado'); $('#estado-login').title = '';
   $('#estado-login').textContent = (msg ? msg + ' ' : '') + (cfg().ponte ? 'Clique em "Entrar" e digite a senha da equipe.' : G.email ? 'Clique em "Entrar com Google" (não precisa escolher a conta de novo).' : '');
   $('#b-entrar').textContent = cfg().ponte ? 'Entrar' : 'Entrar com Google'; $('#b-entrar').classList.add('prim');
 }
@@ -1551,11 +1653,15 @@ const K_COLUNAS = [
   { id: 'fora', nome: 'Fora da fila', oculta: true }, // processo que saiu da fila no SIAPI (pagamento, autorização, cancelado, aprovado antigo): guarda tudo
 ];
 const K_TAXA = 'Gerar taxa';
-const K_ETIQUETAS = ['Urgente', 'Prioridade', 'Evento único', 'Comissão Técnica', 'Substituição', K_TAXA, 'Cancelado', 'Ver situação'];
+const K_ETIQUETAS = ['Urgente', 'Evento único', 'Comissão Técnica', 'Substituição', K_TAXA, 'Cancelado', 'Ver situação'];
 const kTodasEtiquetas = (q, extra = []) => [...new Set([...K_ETIQUETAS, ...((q && q.etiquetas_extra) || []), ...extra])];
 // Acerta quadros gravados por versões anteriores.
 function kMigrar(q) {
   q.etiquetas_extra ||= [];
+  // v23: "Prioridade" é o mesmo que "Urgente"
+  const semPri = l => [...new Set((l || []).map(e => kSemAcento(e) === 'prioridade' ? 'Urgente' : e))];
+  for (const c of q.cartoes || []) { if (c.etiquetas?.length) c.etiquetas = semPri(c.etiquetas); if (c.etq_removidas?.length) c.etq_removidas = semPri(c.etq_removidas); }
+  q.etiquetas_extra = q.etiquetas_extra.filter(e => kSemAcento(e) !== 'prioridade');
   for (const c of q.cartoes || []) if (c.etiquetas?.includes('Gerar taxa (substituição)')) c.etiquetas = [...new Set(c.etiquetas.map(e => e === 'Gerar taxa (substituição)' ? K_TAXA : e))];
   return q;
 }
@@ -1764,8 +1870,7 @@ function kImportarTrello(board) {
     const retorno = low.includes('analisar retorno');
     let n = col === 'analise' ? (concl ? concl + 1 : (retorno ? 2 : 1)) : (concl || null);
     const etiquetas = [];
-    if (low.some(x => x.includes('urgente') || x.includes('adiantamento'))) etiquetas.push('Urgente');
-    if (low.includes('prioridade')) etiquetas.push('Prioridade');
+    if (low.some(x => x.includes('urgente') || x.includes('adiantamento') || x === 'prioridade')) etiquetas.push('Urgente');
     if (low.some(x => x.startsWith('evento'))) etiquetas.push('Evento único');
     if (low.includes('comissão técnica')) etiquetas.push('Comissão Técnica');
     if (low.includes('cancelado')) etiquetas.push('Cancelado');
@@ -1969,7 +2074,10 @@ function kFiltrados() {
     return true;
   });
 }
-function kOrdenar(col, cs) {
+// v23: Urgente e Evento único vão para o início da coluna, qualquer que seja o prazo
+const kUrgente = c => (c.etiquetas || []).some(e => /^(urgente|evento unico)$/.test(kSemAcento(e)));
+function kOrdenar(col, cs) { const r = kOrdenarBase(col, cs); return [...r.filter(kUrgente), ...r.filter(c => !kUrgente(c))]; }
+function kOrdenarBase(col, cs) {
   if (col === 'analise') return cs.sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999') || (a.movido || '').localeCompare(b.movido || ''));
   if (col === 'triagem') return cs.sort((a, b) => (a.movido || '').localeCompare(b.movido || ''));
   return cs.sort((a, b) => (b.movido || '').slice(0, 16).localeCompare((a.movido || '').slice(0, 16)) || (a.ordem || 0) - (b.ordem || 0));
@@ -2006,8 +2114,10 @@ function kDesenhar() {
 function kCartaoEl(c, hj) {
   const a = analistaPorId(c.analista_id);
   const venc = c.coluna === 'analise' && c.prazo && c.prazo <= hj;
+  const amanha = c.coluna === 'analise' && c.prazo && !venc && c.prazo <= kSomarUteis(hj, 1); // falta 1 dia útil: listra amarela
+  const urg = kUrgente(c);
   const fatsAbertos = (c.fats || []).filter(f => f.status === 'responder').length;
-  const el = h('div', { class: 'k-card' + (venc ? ' venc' : '') + (c.tipo === 'fat' ? ' fat' : ''), draggable: 'true', onclick: () => kEditar(c.id) },
+  const el = h('div', { class: 'k-card' + (urg ? ' urg' : venc ? ' venc' : amanha ? ' quase' : '') + (c.tipo === 'fat' ? ' fat' : ''), draggable: 'true', onclick: () => kEditar(c.id) },
     c.tipo === 'fat'
       ? [h('div', { class: 'k-prot' }, c.titulo), h('div', {}, h('span', { class: 'chip ' + (c.status === 'responder' ? 'warn' : 'ok') }, c.status === 'responder' ? 'FAT: responder' : 'FAT: respondido'))]
       : [h('div', { class: 'k-prot' }, c.protocolo),
@@ -2017,11 +2127,11 @@ function kCartaoEl(c, hj) {
           c.analise_n ? h('span', { class: 'chip ' + (c.analise_n > 1 ? 'novo' : '') }, `${c.analise_n}ª análise`) : null,
           a ? h('span', { class: 'k-anl', style: `background:${K_COR[a.id] || '#475467'}` }, a.nome_guerra) : null,
           !a && c.siapi_analista ? h('span', { class: 'muted small', title: 'Analista que aparece no SIAPI (não é a etiqueta da fila)' }, 'SIAPI: ' + c.siapi_analista) : null,
-          ...(c.etiquetas || []).map(e => h('span', { class: 'chip ' + (/urgente|prioridade/i.test(e) ? 'warn' : '') }, e)),
+          ...(c.etiquetas || []).map(e => h('span', { class: 'chip ' + (/^(urgente|evento unico)$/.test(kSemAcento(e)) ? 'urg' : '') }, e)),
           fatsAbertos ? h('span', { class: 'chip warn' }, 'FAT: responder' + (fatsAbertos > 1 ? ' ×' + fatsAbertos : '')) : null,
           (c.fats || []).length && !fatsAbertos ? h('span', { class: 'chip ok' }, 'FAT respondido') : null),
         c.coluna === 'fora' ? h('div', { class: 'muted small' }, c.fora_manual ? 'Tirado da fila à mão' : 'No SIAPI: ' + (c.siapi_coluna || '?')) : null,
-        c.prazo && c.coluna === 'analise' ? h('div', { class: 'k-prazo' + (venc ? ' venc' : '') }, 'Entregar até ' + kDataBR(c.prazo)) : null,
+        c.prazo && c.coluna === 'analise' ? h('div', { class: 'k-prazo' + (venc ? ' venc' : amanha ? ' quase' : '') }, 'Entregar até ' + kDataBR(c.prazo)) : null,
         c.coluna === 'triagem' && c.triagem?.baixado_em ? h('div', { class: 'muted small' }, 'Arquivos baixados ' + hora(c.triagem.baixado_em) + (c.triagem.avisos ? ` · ⚠ ${c.triagem.avisos} problema(s)` : '')) : null,
         typeof aChip === 'function' ? aChip(c) : null,
         c.coluna === 'analise' && !a ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); kPegar(c.id); } }, 'Pegar') : null,
@@ -4157,6 +4267,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
 </script>
 <script>
+// v23: menu "Mais" fecha ao escolher uma ação, ao clicar fora ou com Esc
+document.addEventListener('click',e=>{document.querySelectorAll('details.k-mais[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('.k-menu button'))d.open=false;});});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('details.k-mais[open]').forEach(d=>d.open=false);});
+</script>
+<script>
 (function(){ // v22: tema claro/escuro, salvo só neste navegador
   function marcar(){ const t=document.documentElement.dataset.tema==='escuro'?'escuro':'claro';
     document.querySelectorAll('#cfg-tema button').forEach(b=>b.classList.toggle('on',b.dataset.tema===t)); }
@@ -4166,6 +4281,29 @@ document.addEventListener('DOMContentLoaded', () => {
       else{delete document.documentElement.dataset.tema;localStorage.removeItem('rev.tema');}
       marcar(); }));});
 })();
+</script>
+<script>
+// v23: detalhes visuais da Fila (só aparência; não muda o que os botões fazem)
+document.addEventListener('DOMContentLoaded',()=>{
+  const $1=s=>document.querySelector(s);
+  // contagem da fila no selo da aba e "(+N)" no filtro "Mostrar fora da fila"
+  const resumo=$1('#k-resumo'),selo=$1('#nav-fila-n'),fora=$1('#k-fora-n');
+  const conta=()=>{const t=resumo.textContent||'';const m=/^(\d+)\s+cart/.exec(t);selo.hidden=!m;selo.textContent=m?m[1]:'';const f=/\+(\d+)\s+fora/.exec(t);fora.textContent=f?'(+'+f[1]+')':'';};
+  new MutationObserver(conta).observe(resumo,{childList:true,characterData:true,subtree:true});conta();
+  // botão × nos avisos da Fila: esconde aquele aviso até o texto dele mudar
+  const fechavel=el=>{const pr=()=>{const txt=[...el.childNodes].filter(n=>!n.classList||!n.classList.contains('k-fechar')).map(n=>n.textContent).join('').trim();
+      if(!txt){el.classList.remove('fechado');return;}
+      el.classList.toggle('fechado',el.dataset.fechado===txt);
+      if(!el.querySelector('.k-fechar')){const b=document.createElement('button');b.className='k-fechar';b.type='button';b.title='Esconder este aviso';b.textContent='×';
+        b.onclick=()=>{el.dataset.fechado=txt;el.classList.add('fechado');};el.append(b);} };
+    new MutationObserver(pr).observe(el,{childList:true,subtree:true,characterData:true});pr();};
+  fechavel($1('#k-siapi'));
+  const av=$1('.k-avisos');new MutationObserver(()=>{const f=$1('#k-faixa-atrib');if(f&&!f.dataset.fechavel){f.dataset.fechavel=1;fechavel(f);}}).observe(av,{childList:true});
+  // lua no topo: troca o tema (o mesmo da engrenagem)
+  const bt=$1('#b-tema');const ic=()=>{bt.textContent=document.documentElement.dataset.tema==='escuro'?'☀':'🌙';};ic();
+  bt.onclick=()=>{const alvo=document.documentElement.dataset.tema==='escuro'?'claro':'escuro';const b=document.querySelector('#cfg-tema button[data-tema='+alvo+']');if(b)b.click();ic();};
+  document.querySelectorAll('#cfg-tema button').forEach(b=>b.addEventListener('click',ic));
+});
 </script>
 </body>
 </html>
