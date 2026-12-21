@@ -5172,6 +5172,15 @@ const Norma = (() => {
         }
       }
     }
+    // forma curta, sem a palavra "Item": "NT-11 5.4.1.2", "5.5.4.2", "NT-22 C.1.7"
+    if (!seqs.length) {
+      const resto = t.replace(/\bNT\s*[-–]?\s*\d{1,2}(?:\s*[-–,]?\s*Parte\s*\d+)?/gi, ' ').replace(/\bNBR\s*\d{4,5}/gi, ' ')
+        .replace(/\bAnexo\s+[A-Z](?:\.\d+)?(?![a-zà-ú])/g, ' ').replace(/\bTabelas?\s+\S+(?:\s+e\s+\S+)?/gi, ' ').replace(/\bnota\s+\S+/gi, ' ');
+      for (const pd of resto.split(/\s+e\s+|[;,]\s*(?=(?:[A-Z]\.)?\d+\.\d)/)) {
+        const tk = tokens(pd);
+        if (tk.length && tk[0].t === 'num' && /\./.test(tk[0].v)) seqs.push(tk);
+      }
+    }
     const refs = [];
     const extra = [];
     if (mNota) extra.push({ t: 'nota', v: mNota[1] }); else if (notaSolta) extra.push({ t: 'notaSolta' });
