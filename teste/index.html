@@ -31,8 +31,10 @@ textarea{width:100%;resize:vertical}
 .card.recusada{border-left-color:var(--er);background:#fffbfa}.card.recusada .txt{opacity:.6;text-decoration:line-through}
 .card-top,.obs-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .num{font-family:ui-monospace,monospace;font-size:12px;color:var(--mu)}.local{font-size:13px;color:#475467}
-.segs{display:inline-flex}.seg{border-radius:0;padding:4px 12px}.seg:first-child{border-radius:8px 0 0 8px}.seg:last-child{border-radius:0 8px 8px 0;border-left:0}
-.seg.on:first-child{background:var(--ok);border-color:var(--ok);color:#fff}.seg.on:last-child{background:var(--er);border-color:var(--er);color:#fff}
+.segs{display:inline-flex}.seg{border-radius:0;padding:4px 12px}.seg:first-child{border-radius:8px 0 0 8px}.seg:last-child{border-radius:0 8px 8px 0}.seg+.seg{border-left:0}
+.seg.neu{padding:4px 10px;min-width:34px;color:var(--mu);font-weight:700}
+.seg.sim.on{background:var(--ok);border-color:var(--ok);color:#fff}.seg.nao.on{background:var(--er);border-color:var(--er);color:#fff}.seg.neu.on{background:#98a2b3;border-color:#98a2b3;color:#fff}
+.card.naover{border-left-color:#98a2b3}
 .linha2{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0;font-size:13px;color:var(--mu)}.linha2 input.item{width:360px;max-width:100%}.linha2 input.chv{width:120px}
 .motivo-box{margin:6px 0}.motivo.falta{border-color:var(--er);background:var(--erbg)}.obs{margin-top:4px}textarea.obs{font-size:13px}
 div.obs{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:10px 14px;margin-bottom:8px;font-size:14px}
@@ -445,6 +447,13 @@ body.v-aberto{overflow:hidden}
   <p class="muted small">A prévia só é baixada (vai para Downloads, com "PREVIA" no nome). Não grava nada no Drive, não finaliza a análise e não conta como entrega. Para o PDF, o Google faz uma cópia temporária e apaga logo em seguida.</p>
   <p><button id="pv-ok" class="prim">Baixar prévia</button> <button id="pv-cancelar">Voltar à revisão</button></p>
 </dialog>
+<dialog id="dlg-naover" style="max-width:600px">
+  <h2 style="margin-top:0">Pendências não verificadas</h2>
+  <p id="nv-texto"></p>
+  <p><b>Se continuar, elas não vão para o relatório</b> e ficam registradas como "não verificadas" no arquivo de revisão. Se ainda não conferiu, volte e marque cada uma.</p>
+  <ul id="nv-lista" class="small" style="max-height:35vh;overflow:auto"></ul>
+  <p><button id="nv-voltar" class="prim">Voltar e verificar</button> <button id="nv-continuar">Continuar mesmo assim</button></p>
+</dialog>
 <dialog id="dlg-prev">
   <h2 style="margin-top:0">Conferir antes de finalizar</h2>
   <p id="prev-resumo"></p>
@@ -705,7 +714,7 @@ const Logica = (() => {
       formato: 'historico-revisao-pscip/1',
       protocolo: st.processo.protocolo, relatorio: st.processo.relatorio,
       analista: analista ? `${analista.posto} ${analista.nome_completo}` : '', gerado_em: new Date().toISOString(),
-      recusadas: P.filter(p => !p.usar && !p.manual).map(p => ({ id: p.id, chave: p.chave, item_nt: p.item_nt, origem: p.origem, texto: p.texto_original, motivo: p.motivo_recusa })),
+      recusadas: P.filter(p => p.usar === false && !p.manual).map(p => ({ id: p.id, chave: p.chave, item_nt: p.item_nt, origem: p.origem, texto: p.texto_original, motivo: p.motivo_recusa })),
       editadas: P.filter(p => p.usar && !p.manual && p.texto !== p.texto_original).map(p => ({ id: p.id, chave: p.chave, item_nt: p.item_nt, origem: p.origem, texto_original: p.texto_original, texto_final: p.texto })),
       manuais: P.filter(p => p.manual && p.usar).map(p => ({ id: p.id, chave: p.chave, item_nt: p.item_nt, texto: p.texto })),
       observacoes_analista: P.filter(p => p.observacao.trim()).map(p => ({ id: p.id, chave: p.chave, observacao: p.observacao })),
@@ -1141,7 +1150,7 @@ function novoEstado(arq1, pasta) {
       chave: String(p.chave || '').trim(), origem: String(p.origem || ''), local: String(p.local || ''),
       item_nt_original: String(p.item_nt || ''), item_nt: String(p.item_nt || ''),
       texto_original: String(p.texto || '').trim(), texto: String(p.texto || '').trim(),
-      usar: p.usar !== false, motivo: '', obs: '', manual: false,
+      usar: null, motivo: '', obs: '', manual: false, // null = não verificada (botão do meio)
     })),
     observacoes: (arq1.observacoes || []).map((o, i) => typeof o === 'string'
       ? { id: `O${String(i + 1).padStart(3, '0')}`, texto: o, local: '', origem: '', conferida: false }
@@ -1491,10 +1500,10 @@ async function salvarRascunho() {
 
 function atualizarContadores() {
   const P = S.pendencias, ag = P.filter(p => !p.manual);
-  const usadas = P.filter(p => p.usar).length, recus = ag.filter(p => !p.usar).length;
+  const usadas = P.filter(p => p.usar === true).length, recus = ag.filter(p => p.usar === false).length, naoVer = ag.filter(p => p.usar == null).length;
   const ed = ag.filter(p => p.texto !== p.texto_original || p.item_nt !== p.item_nt_original).length, man = P.filter(p => p.manual).length;
-  const semMotivo = ag.filter(p => !p.usar && !p.motivo.trim()).length;
-  $('#contadores').textContent = `${ag.length} propostas · ${usadas} usadas · ${recus} recusadas${semMotivo ? ` (${semMotivo} sem motivo)` : ''} · ${ed} editadas · ${man} acrescentadas`;
+  const semMotivo = ag.filter(p => p.usar === false && !p.motivo.trim()).length;
+  $('#contadores').textContent = `${ag.length} propostas · ${naoVer ? naoVer + ' não verificadas · ' : ''}${usadas} usadas · ${recus} recusadas${semMotivo ? ` (${semMotivo} sem motivo)` : ''} · ${ed} editadas · ${man} acrescentadas`;
 }
 
 function cartao(p, i) {
@@ -1506,8 +1515,9 @@ function cartao(p, i) {
   const obs = h('textarea', { class: 'obs', rows: 1, disabled: ro, value: p.obs, placeholder: 'Observações do analista (para a equipe; não vão ao relatório)' });
   const editado = h('span', { class: 'chip warn' }, 'editada');
   const desfazer = h('button', { class: 'link', disabled: ro, onclick: () => { p.texto = p.texto_original; p.item_nt = p.item_nt_original; txt.value = p.texto; item.value = p.item_nt; autoAltura(txt); refrescar(); marcarSujo(); } }, 'desfazer edição');
-  const bUsar = h('button', { class: 'seg', disabled: ro, onclick: () => { p.usar = true; refrescar(); marcarSujo(); if (p.de_observacoes) desenharObs(); } }, 'Usar');
-  const bNao = h('button', { class: 'seg', disabled: ro, onclick: () => { p.usar = false; refrescar(); marcarSujo(); if (p.de_observacoes) desenharObs(); setTimeout(() => motivo.focus(), 0); } }, p.manual ? 'Remover' : 'Não usar');
+  const bUsar = h('button', { class: 'seg sim', disabled: ro, onclick: () => { p.usar = true; refrescar(); marcarSujo(); if (p.de_observacoes) desenharObs(); } }, 'Usar');
+  const bNeu = p.manual ? null : h('button', { class: 'seg neu', disabled: ro, title: 'Não verificada (ponto de partida): não vai ao relatório. Marque Usar ou Não usar.', 'aria-label': 'Não verificada', onclick: () => { p.usar = null; refrescar(); marcarSujo(); } }, '?');
+  const bNao = h('button', { class: 'seg nao', disabled: ro, onclick: () => { p.usar = false; refrescar(); marcarSujo(); if (p.de_observacoes) desenharObs(); setTimeout(() => motivo.focus(), 0); } }, p.manual ? 'Remover' : 'Não usar');
   const caixaMotivo = h('div', { class: 'motivo-box' }, motivo);
   const el = h('div', { class: 'card', id: 'c-' + p.id },
     h('div', { class: 'card-top' },
@@ -1517,17 +1527,17 @@ function cartao(p, i) {
       p.origem ? h('span', { class: 'chip org' }, p.manual ? (p.de_observacoes ? 'da observação ' + p.de_observacoes.join(', ') + (p.origem && p.origem !== 'analista' ? ' · ' + p.origem : '') : 'acrescentada pelo analista') : p.origem) : null,
       p.local ? h('span', { class: 'local' }, '📍 ' + p.local) : null,
       h('span', { class: 'grow' }), editado, desfazer,
-      h('span', { class: 'segs' }, bUsar, bNao)),
+      h('span', { class: 'segs' }, bUsar, bNeu, bNao)),
     txt, h('div', { class: 'linha2' }, h('label', {}, 'Item da NT ', item), p.manual ? h('label', {}, 'Local ', h('input', { class: 'item', value: p.local, disabled: ro, oninput: e => { p.local = e.target.value; marcarSujo(); } })) : null,
       p.manual ? h('label', {}, 'Chave (opcional) ', h('input', { class: 'chv', value: p.chave.startsWith('MANUAL-') ? '' : p.chave, disabled: ro, placeholder: 'ex.: B-10', oninput: e => { p.chave = e.target.value.trim() || 'MANUAL-' + p.id; marcarSujo(); } })) : null),
     p.manual ? null : caixaMotivo, obs);
   function refrescar() {
-    el.classList.toggle('recusada', !p.usar);
-    bUsar.classList.toggle('on', p.usar); bNao.classList.toggle('on', !p.usar);
+    el.classList.toggle('recusada', p.usar === false); el.classList.toggle('naover', p.usar == null);
+    bUsar.classList.toggle('on', p.usar === true); bNao.classList.toggle('on', p.usar === false); if (bNeu) bNeu.classList.toggle('on', p.usar == null);
     const ed = !p.manual && (p.texto !== p.texto_original || p.item_nt !== p.item_nt_original);
     editado.hidden = !ed; desfazer.hidden = !ed;
-    caixaMotivo.hidden = p.usar;
-    motivo.classList.toggle('falta', !p.usar && !p.motivo.trim());
+    caixaMotivo.hidden = p.usar !== false;
+    motivo.classList.toggle('falta', p.usar === false && !p.motivo.trim());
   }
   txt.oninput = () => { p.texto = txt.value; autoAltura(txt); refrescar(); marcarSujo(); };
   item.oninput = () => { p.item_nt = item.value; refrescar(); marcarSujo(); };
@@ -1646,14 +1656,28 @@ function validar() {
   if (!analistaPorId(S.analista_id)) erros.push(['', 'Escolha o analista no alto da página.']);
   for (const p of S.pendencias) {
     if (p.manual && p.usar && !p.texto.trim()) erros.push([p.id, `${p.id}: pendência acrescentada sem texto (preencha ou remova).`]);
-    if (!p.manual && !p.usar && !p.motivo.trim()) erros.push([p.id, `${p.id}: falta o motivo de não usar.`]);
-    if (!p.manual && p.usar && !p.texto.trim()) erros.push([p.id, `${p.id}: texto vazio (use "Não usar" para retirar).`]);
+    if (!p.manual && p.usar === false && !p.motivo.trim()) erros.push([p.id, `${p.id}: falta o motivo de não usar.`]);
+    if (!p.manual && p.usar === true && !p.texto.trim()) erros.push([p.id, `${p.id}: texto vazio (use "Não usar" para retirar).`]);
   }
   return erros;
 }
 function pendenciasFinais() {
-  const itens = S.pendencias.filter(p => p.usar && p.texto.trim()).map(p => ({ id: p.id, chave: p.chave || 'MANUAL-' + p.id, texto: p.texto.trim() }));
+  const itens = S.pendencias.filter(p => p.usar === true && p.texto.trim()).map(p => ({ id: p.id, chave: p.chave || 'MANUAL-' + p.id, texto: p.texto.trim() }));
   return Logica.juntar(itens);
+}
+// Pendências do LEO ainda no meio (nem Usar nem Não usar): avisa antes de finalizar, mas deixa continuar
+let pularNaoVer = false;
+function avisoNaoVerificadas(lista) {
+  const n = lista.length;
+  $('#nv-texto').textContent = n === 1
+    ? 'Ainda há 1 pendência proposta pelo LEO que não foi verificada: ela não está marcada como "Usar" nem como "Não usar" (ficou no meio, com ?).'
+    : `Ainda há ${n} pendências propostas pelo LEO que não foram verificadas: elas não estão marcadas como "Usar" nem como "Não usar" (ficaram no meio, com ?).`;
+  const ul = $('#nv-lista'); ul.innerHTML = '';
+  lista.slice(0, 12).forEach(p => ul.append(h('li', {}, h('button', { class: 'link', onclick: () => { $('#dlg-naover').close(); irPara(p.id); } }, p.id), ' ', (p.texto_original || p.texto).slice(0, 110) + ((p.texto_original || p.texto).length > 110 ? '…' : ''))));
+  if (n > 12) ul.append(h('li', { class: 'muted' }, `e mais ${n - 12}`));
+  $('#nv-voltar').onclick = () => { $('#dlg-naover').close(); irPara(lista[0].id); };
+  $('#nv-continuar').onclick = () => { $('#dlg-naover').close(); pularNaoVer = true; previa(); };
+  $('#dlg-naover').showModal();
 }
 function previa() {
   const erros = validar();
@@ -1662,9 +1686,12 @@ function previa() {
     const c = erros[0][0] && document.getElementById('c-' + erros[0][0]); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
+  const naoVer = S.pendencias.filter(p => !p.manual && p.usar == null);
+  if (naoVer.length && !pularNaoVer) { avisoNaoVerificadas(naoVer); return; }
+  pularNaoVer = false;
   const fin = pendenciasFinais();
   const P = S.pendencias;
-  $('#prev-resumo').textContent = `${P.filter(p => !p.manual).length} propostas pelo LEO, ${P.filter(p => !p.manual && !p.usar).length} recusadas, ${P.filter(p => p.manual && p.usar).length} acrescentadas → ${fin.length} pendências no relatório (pendências de mesma chave juntadas em subitens).`;
+  $('#prev-resumo').textContent = `${P.filter(p => !p.manual).length} propostas pelo LEO, ${P.filter(p => !p.manual && p.usar === false).length} recusadas, ${P.filter(p => p.manual && p.usar).length} acrescentadas${naoVer.length ? `, ${naoVer.length} não verificadas (ficam fora do relatório)` : ''} → ${fin.length} pendências no relatório (pendências de mesma chave juntadas em subitens).`;
   const ol = $('#prev-lista'); ol.innerHTML = '';
   fin.forEach(f => ol.append(h('li', {}, f.n > 1 ? h('span', { class: 'chip warn' }, `${f.n} juntadas`) : null, ' ', f.texto)));
   $('#prev-analista').textContent = nomeAnalista(analistaPorId(S.analista_id));
@@ -1678,8 +1705,9 @@ function previa() {
 function abrirPrevia() {
   if (!analistaPorId(S.analista_id)) { aviso('Escolha o analista no alto da página antes da prévia.', 'erro'); $('#sel-analista').focus(); return; }
   const fin = pendenciasFinais();
-  const semMotivo = S.pendencias.filter(p => !p.manual && !p.usar && !p.motivo.trim()).length;
-  $('#pv-resumo').textContent = `${fin.length} pendências no relatório, do jeito que estão agora.` + (semMotivo ? ` (${semMotivo} recusadas ainda sem motivo: isso só é exigido no Finalizar.)` : '');
+  const semMotivo = S.pendencias.filter(p => !p.manual && p.usar === false && !p.motivo.trim()).length;
+  const naoVer = S.pendencias.filter(p => !p.manual && p.usar == null).length;
+  $('#pv-resumo').textContent = `${fin.length} pendências no relatório, do jeito que estão agora.` + (naoVer ? ` ${naoVer} ainda não verificadas (no meio, com ?) ficam fora da prévia.` : '') + (semMotivo ? ` (${semMotivo} recusadas ainda sem motivo: isso só é exigido no Finalizar.)` : '');
   const f = formatosRel(); $('#pv-docx').checked = !!f.docx; $('#pv-pdf').checked = !!f.pdf;
   $('#dlg-previa').showModal();
 }
@@ -1719,11 +1747,11 @@ function arquivo2(fin, modeloNome) {
     analista: { id: a.id, nome: nomeAnalista(a) },
     revisao_iniciada_em: S.iniciado_em, finalizada_em: agora(), data_relatorio: hoje(),
     modelo_docx: modeloNome || '',
-    resumo: { propostas: P.filter(p => !p.manual).length, usadas: P.filter(p => !p.manual && p.usar).length, recusadas: P.filter(p => !p.manual && !p.usar).length,
+    resumo: { propostas: P.filter(p => !p.manual).length, usadas: P.filter(p => !p.manual && p.usar === true).length, recusadas: P.filter(p => !p.manual && p.usar === false).length, nao_verificadas: P.filter(p => !p.manual && p.usar == null).length,
       editadas: P.filter(editada).length, acrescentadas: P.filter(p => p.manual && p.usar).length, no_relatorio: fin.length },
     decisoes: P.filter(p => !p.manual).map(p => ({ id: p.id, chave: p.chave, origem: p.origem, item_nt_original: p.item_nt_original, local: p.local,
-      decisao: p.usar ? (editada(p) ? 'usada_editada' : 'usada') : 'recusada', motivo_recusa: p.usar ? '' : p.motivo.trim(),
-      texto_original: p.texto_original, texto_final: p.usar ? p.texto.trim() : '', item_nt_final: p.item_nt, observacao_analista: p.obs.trim() })),
+      decisao: p.usar === true ? (editada(p) ? 'usada_editada' : 'usada') : p.usar === false ? 'recusada' : 'nao_verificada', motivo_recusa: p.usar === false ? p.motivo.trim() : '',
+      texto_original: p.texto_original, texto_final: p.usar === true ? p.texto.trim() : '', item_nt_final: p.item_nt, observacao_analista: p.obs.trim() })),
     acrescentadas: P.filter(p => p.manual && p.usar).map(p => Object.assign({ id: p.id, chave: p.chave.startsWith('MANUAL-') ? '' : p.chave, item_nt: p.item_nt, local: p.local, texto: p.texto.trim(), observacao_analista: p.obs.trim() },
       p.de_observacoes ? { de_observacoes: p.de_observacoes } : {})),
     observacoes_agente: S.observacoes.map(o => ({ id: o.id, origem: o.origem, texto: o.texto, conferida: !!o.conferida, virou_pendencia: o.convertida || '' })),
