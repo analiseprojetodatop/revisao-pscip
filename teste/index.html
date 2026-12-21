@@ -632,7 +632,7 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
 
 <dialog id="dlg-enviar-todos" style="max-width:980px;width:96vw">
   <h2 style="margin-top:0">Enviar todos ao Drive (sem analisar)</h2>
-  <p class="small">Para cada cartão de <b>Em análise</b>, pega só a <b>Nª Análise mais recente</b> da pasta de destino e monta os arquivos igual ao botão Analisar (no retorno, com os documentos das análises anteriores e o relatório anterior). Nenhuma análise é iniciada. O que já está no Drive é pulado, então dá para repetir sem duplicar.</p>
+  <p class="small">Para cada cartão de <b>Em análise</b>, pega só a <b>Nª Análise mais recente</b> da pasta de destino e monta os arquivos igual ao botão Só enviar ao Drive (no retorno, com os documentos das análises anteriores e o relatório anterior). Nenhuma análise é iniciada. O que já está no Drive é pulado, então dá para repetir sem duplicar.</p>
   <p id="et-status" class="small muted"></p>
   <div id="et-corpo" style="max-height:60vh;overflow:auto"></div>
   <p class="tg-botoes"><button id="et-enviar" class="prim" disabled>Enviar ao Drive</button> <span class="grow"></span> <button id="et-fechar">Fechar</button></p>
@@ -660,8 +660,14 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
   <p class="small">Nos três casos os arquivos vão para a pasta de destino do processo.</p>
   <p><button id="md-analisar" class="prim">Sim, analisar agora</button><br><span class="muted small">Envia os arquivos ao Drive e inicia a análise do LEO na nuvem (usa o limite da assinatura do Claude).</span></p>
   <p><button id="md-drive">Só enviar ao Drive</button><br><span class="muted small">Envia os arquivos ao Drive, mas não inicia a análise. A análise pode ser pedida à parte depois (ex.: ao Claude Duet).</span></p>
-  <p><button id="md-mover">Não, só mover</button><br><span class="muted small">Não manda nada ao Drive. Dá para analisar ou enviar depois pelo cartão, em "Em análise".</span></p>
+  <p><button id="md-mover">Não, só mover</button><br><span class="muted small">Não manda nada ao Drive. Dá para enviar depois pelo cartão, em "Em análise", e então analisar.</span></p>
   <p style="text-align:right"><button id="md-cancelar" class="link">Cancelar (não mover agora)</button></p>
+</dialog>
+<dialog id="dlg-sem-drive" style="max-width:520px">
+  <h2 style="margin-top:0" id="sd-titulo">Mandar documentos para o drive a partir do SIAPI</h2>
+  <p class="small" id="sd-texto"></p>
+  <p class="small" id="sd-analisada" hidden>Esta análise já foi feita (tem o resultado no Drive), por isso o envio pelo SIAPI não vale para ela. Para analisar de novo, use antes "Só enviar ao Drive".</p>
+  <p><button id="sd-siapi" class="prim">Mandar ao Drive a partir do SIAPI</button> <button id="sd-fechar">Fechar</button></p>
 </dialog>
 <dialog id="dlg-iniciar" style="max-width:520px">
   <h2 style="margin-top:0">Iniciar análise?</h2>
@@ -3863,7 +3869,7 @@ async function tMover(automatico, analisar) {
     if (typeof aAnalisar === 'function') {
       if (modo !== 'mover') {
         const so = modo === 'drive';
-        (async () => { // no retorno, completa com os documentos das análises anteriores (mesma montagem do botão Analisar)
+        (async () => { // no retorno, completa com os documentos das análises anteriores (mesma montagem do Só enviar ao Drive)
           try { if (typeof anMontar === 'function') { const m = await anMontar(c, dest); return aAnalisar(c, m.envio, m.atual.n, so); } } catch (e) { /* cai no envio só da pasta */ }
           return aAnalisar(c, dir, n, so);
         })();
@@ -4184,7 +4190,7 @@ async function aAnalisar(c, dir, n, soEnviar) {
     const prot = await aPasta(c.protocolo, cfg().pastaRaiz), sub = await aPasta(nomeSub, prot), ent = await aPasta(A_ENTRADA, sub);
     const estado = { formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: n, estado: 'enviando', pedido_em: agora(), por: kQuem(), arquivos: [] };
     await aGravarEstado(sub, estado);
-    // lista: [{ nome (como vai ao Drive), f (File) }]. Da triagem: todos os arquivos da pasta. Do botão Analisar: já vem montada.
+    // lista: [{ nome (como vai ao Drive), f (File) }]. Da triagem: todos os arquivos da pasta. Dos botões do cartão: já vem montada.
     const lista = Array.isArray(dir) ? dir : [];
     if (!Array.isArray(dir)) for await (const [nome, x] of dir.entries()) if (x.kind === 'file' && /\.(pdf|dwf|dwfx|json)$/i.test(nome) && nome !== 'triagem_claude.json') lista.push({ nome, f: await x.getFile() });
     const nomes = lista.map(x => x.nome);
@@ -4201,16 +4207,26 @@ async function aAnalisar(c, dir, n, soEnviar) {
       aviso(`Arquivos no Drive (${c.protocolo} › ${nomeSub} › ${A_ENTRADA}). Nenhuma análise foi iniciada.` + (aMostrarPedido() ? ' Para pedir ao Claude, abra o cartão e clique em "copiar pedido ao Claude".' : ''), 'ok', 12000);
       return true;
     }
-    estado.estado = 'na_fila'; await aGravarEstado(sub, estado);
-    const r = await aPonte({ acao: 'analisar', protocolo: c.protocolo, analise_n: n, pasta_id: sub, entrada_id: ent });
-    if (!r.ok) throw new Error(r.erro === 'senha' ? 'senha da equipe recusada pela ponte' : (r.erro || 'a ponte não respondeu'));
-    estado.estado = 'disparada'; estado.sessao_url = r.sessao_url || ''; estado.disparada_em = agora(); await aGravarEstado(sub, estado);
-    aMarcar(c.id, 'disparada', { pasta_id: sub, entrada_id: ent, analise_n: n, sessao_url: estado.sessao_url, motivo: '' }, `Análise automática disparada (${nomes.length} arquivos no Drive)`);
-    aviso('Análise automática disparada. LEO está analisando. O cartão mostra quantas pendências o LEO encontrou quando terminar.', 'ok', 10000);
-    return true;
+    return await aDisparar(c, estado, sub, ent);
   } catch (e) {
     aMarcar(c.id, 'erro', { motivo: e.message }, oQue + ': ' + e.message);
     aviso(oQue + ': ' + e.message, 'erro', 12000);
+  }
+}
+// dispara a tarefa na nuvem com os arquivos que já estão na "entrada" do Drive (fim do aAnalisar e botão Analisar)
+async function aDisparar(c, estado, sub, ent) {
+  const onde = { pasta_id: sub, entrada_id: ent, analise_n: estado.analise_n };
+  try {
+    estado.estado = 'na_fila'; await aGravarEstado(sub, estado);
+    const r = await aPonte({ acao: 'analisar', protocolo: c.protocolo, ...onde });
+    if (!r.ok) throw new Error(r.erro === 'senha' ? 'senha da equipe recusada pela ponte' : (r.erro || 'a ponte não respondeu'));
+    estado.estado = 'disparada'; estado.sessao_url = r.sessao_url || ''; estado.disparada_em = agora(); await aGravarEstado(sub, estado);
+    aMarcar(c.id, 'disparada', { ...onde, sessao_url: estado.sessao_url, motivo: '', pendencias: null, observacoes: null }, `Análise automática disparada (${estado.arquivos.length} arquivos no Drive)`);
+    aviso('Análise automática disparada. LEO está analisando. O cartão mostra quantas pendências o LEO encontrou quando terminar.', 'ok', 10000);
+    return true;
+  } catch (e) {
+    aMarcar(c.id, 'erro', { ...onde, motivo: e.message }, 'Análise automática não disparada: ' + e.message);
+    aviso('Análise automática não disparada: ' + e.message, 'erro', 12000);
   }
 }
 // dispara de novo, com os arquivos que já estão no Drive (botão no cartão)
@@ -4928,12 +4944,13 @@ nIniciar();
 </script>
 <script>
 // ===== Botão "Analisar" (v13) =====
-// Fica só dentro do cartão aberto e só na coluna "Em análise". Monta os arquivos da pasta do processo no destino
-// (<destino>/<protocolo>/<Nª Análise>/) e dispara a mesma análise automática da triagem (analise.js).
+// Fica só dentro do cartão aberto e só na coluna "Em análise". Desde a v47 dispara a análise com os arquivos que já estão no Drive (anAnalisar).
+// anMontar junta os arquivos da pasta do processo no destino (<destino>/<protocolo>/<Nª Análise>/) para a triagem, "Só enviar" e "Enviar todos".
 // Documento que falta na última análise (retorno costuma trazer só o PSCIP corrigido) é buscado nas análises anteriores.
 // No retorno, o relatório da análise anterior vai como relatorio_pendencias_analise_anterior.<pdf|docx>.
 
 const AN_DOCS = ['Anexo B', 'Declaracao do Proprietario', 'PSCIP', 'ARQ', 'ART PSCIP', 'ART ARQ'];
+const AN_RODANDO = ['enviando', 'na_fila', 'disparada', 'rodando'];
 const AN_PULAR = /(_preenchido\.pdf|^triagem_claude\.json|^aprovacao\.json|^normalizacao\.json|^dados_siapi\.json)$/i;
 
 async function anAnalises(dest, protocolo) {
@@ -5002,43 +5019,93 @@ async function anMontar(c, dest) {
   return { atual, envio, avisos };
 }
 
-// v19: soEnviar = "Só enviar ao Drive" (mesma montagem, sem disparar a tarefa na nuvem)
-async function anAnalisar(id, soEnviar) {
+// "Só enviar ao Drive": monta os arquivos da pasta do processo (rede/PC) e manda ao Drive, sem disparar a tarefa na nuvem
+async function anSoEnviar(id) {
   const c = kCartao(K.q, id); if (!c) return;
-  const nomeBotao = soEnviar ? 'Só enviar ao Drive' : 'Analisar';
-  if (c.coluna !== 'analise') return aviso(`O botão ${nomeBotao} só vale para processos em "Em análise".`, 'erro');
-  if (!kModoDrive()) return aviso(soEnviar ? 'Para enviar ao Drive, o app precisa estar conectado ao Drive.' : 'Para analisar, o app precisa estar conectado ao Drive.', 'erro', 8000);
-  if (!soEnviar && !cfg().ponte) return aviso('Falta o endereço da ponte (⚙).', 'erro', 8000);
-  const btn = $(soEnviar ? '#kc-so-drive' : '#kc-analisar'), outro = $(soEnviar ? '#kc-analisar' : '#kc-so-drive');
-  if (btn) { btn.disabled = true; btn.textContent = 'Procurando os arquivos…'; } if (outro) outro.disabled = true;
-  const volta = () => { if (btn) { btn.disabled = false; btn.textContent = nomeBotao; } if (outro) outro.disabled = false; };
+  const NOME = 'Só enviar ao Drive';
+  if (c.coluna !== 'analise') return aviso(`O botão ${NOME} só vale para processos em "Em análise".`, 'erro');
+  if (!kModoDrive()) return aviso('Para enviar ao Drive, o app precisa estar conectado ao Drive.', 'erro', 8000);
+  const t = anTravar('#kc-so-drive', NOME);
   try {
-    const dest = await tPermissao('destino'); if (!dest) { volta(); return aviso('Escolha a pasta de destino dos processos (a mesma da triagem).', 'erro'); }
+    t.passo('Procurando os arquivos…');
+    const dest = await tPermissao('destino'); if (!dest) return aviso('Escolha a pasta de destino dos processos (a mesma da triagem).', 'erro');
     const m = await anMontar(c, dest);
-    const docs = AN_DOCS.filter(d => m.envio.some(x => anBase(x.nome) === d));
-    if (!docs.includes('PSCIP')) { volta(); return aviso('Não achei as pranchas do PSCIP (PSCIP.pdf ou PSCIP.dwf) na pasta do processo.', 'erro', 10000); }
-    const emAndamento = ['enviando', 'na_fila', 'disparada', 'rodando'].includes(c.analise_auto?.estado);
-    const msg = (soEnviar ? `Só enviar ${c.protocolo} (${m.atual.nome}) ao Drive, SEM iniciar a análise?\n\n` : `Analisar ${c.protocolo} (${m.atual.nome}) com o LEO na nuvem?\n\n`)
+    if (!m.envio.some(x => anBase(x.nome) === 'PSCIP')) return aviso('Não achei as pranchas do PSCIP (PSCIP.pdf ou PSCIP.dwf) na pasta do processo.', 'erro', 10000);
+    const msg = `Só enviar ${c.protocolo} (${m.atual.nome}) ao Drive, SEM iniciar a análise?\n\n`
       + `Arquivos (${m.envio.length}):\n` + m.envio.map(x => `• ${x.nome}` + (x.de !== m.atual.nome ? `  (de ${x.de})` : '')).join('\n')
       + (m.avisos.length ? '\n\nAtenção:\n' + m.avisos.map(a => '• ' + a).join('\n') : '')
-      + (emAndamento ? '\n\n⚠ Já há uma análise em andamento para este processo.' : '')
-      + (c.analise_auto?.estado === 'pronta' ? (soEnviar ? '\n\n⚠ Já existe uma análise pronta: se o Claude analisar de novo, o pendencias.json desta análise será substituído.' : '\n\n⚠ Já existe uma análise pronta: o pendencias.json desta análise será substituído pelo novo.') : '')
-      + (soEnviar ? `\n\nOs arquivos vão para Análises PSCIP › ${c.protocolo} › ${m.atual.nome} › entrada. ` + (aMostrarPedido() ? ' Depois, no cartão, "copiar pedido ao Claude" copia o texto para pedir a análise (ex.: ao Duet).' : '')
-        : '\n\nA análise usa o limite da assinatura do Claude.');
-    if (!confirm(msg)) { volta(); return; }
-    if (btn) btn.textContent = 'Enviando ao Drive…';
-    kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, `${nomeBotao}: ${m.envio.length} arquivos de ${m.atual.nome}`); });
-    const ok = await aAnalisar(c, m.envio, m.atual.n, !!soEnviar);
-    if (ok) $('#dlg-cartao').close();
+      + (AN_RODANDO.includes(c.analise_auto?.estado) ? '\n\n⚠ Já há uma análise em andamento para este processo.' : '')
+      + (c.analise_auto?.estado === 'pronta' ? '\n\n⚠ Já existe uma análise pronta: se o Claude analisar de novo, o pendencias.json desta análise será substituído.' : '')
+      + `\n\nOs arquivos vão para Análises PSCIP › ${c.protocolo} › ${m.atual.nome} › entrada.` + (aMostrarPedido() ? ' Depois, no cartão, "copiar pedido ao Claude" copia o texto para pedir a análise (ex.: ao Duet).' : '');
+    if (!confirm(msg)) return;
+    t.passo('Enviando ao Drive…');
+    kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, `${NOME}: ${m.envio.length} arquivos de ${m.atual.nome}`); });
+    if (await aAnalisar(c, m.envio, m.atual.n, true)) $('#dlg-cartao').close();
+  } catch (e) { aviso(NOME + ': ' + e.message, 'erro', 12000); }
+  finally { t.volta(); }
+}
+
+// v47: "Analisar" usa os arquivos que já estão no Drive (<protocolo>/<Nª Análise>/entrada), sem pedir a pasta da rede.
+// Se não estiverem lá (ou o envio não terminou), avisa e oferece "Mandar ao Drive a partir do SIAPI". Nunca usa a entrada de outra Nª Análise.
+async function anAnalisar(id) {
+  const c = kCartao(K.q, id); if (!c) return;
+  if (c.coluna !== 'analise') return aviso('O botão Analisar só vale para processos em "Em análise".', 'erro');
+  if (!kModoDrive()) return aviso('Para analisar, o app precisa estar conectado ao Drive.', 'erro', 8000);
+  if (!cfg().ponte) return aviso('Falta o endereço da ponte (⚙).', 'erro', 8000);
+  const t = anTravar('#kc-analisar', 'Analisar');
+  let doSiapi = false;
+  try {
+    t.passo('Procurando no Drive…');
+    const dr = await anEstadoDrive(c.protocolo, c.analise_n);
+    const nomes = dr.entrada.map(f => f.name), tem = d => nomes.some(x => anBase(x) === d && /\.(pdf|dwfx?)$/i.test(x));
+    const nomeSub = dr.n ? tNomeAnalise(dr.n) : '';
+    const falta = !nomes.length ? `Os documentos de ${c.protocolo}${nomeSub ? ` (${nomeSub})` : ''} ainda não estão no Drive.`
+      : dr.auto?.estado === 'enviando' ? `O envio de ${c.protocolo} (${nomeSub}) ao Drive não terminou. Podem faltar arquivos.`
+        : !tem('PSCIP') ? `A pasta de ${c.protocolo} (${nomeSub}) no Drive não tem as pranchas do PSCIP.` : '';
+    if (falta) { doSiapi = await anAvisarSemDrive(falta, dr.analisada); return; }
+    const avisos = AN_DOCS.filter(d => d !== 'ART ARQ' && !tem(d)).map(d => `Não há "${d}" na pasta do Drive.`);
+    if (dr.n > 1 && !nomes.some(x => x.startsWith(T_REL_ANTERIOR))) avisos.push(`Retorno sem o relatório da ${dr.n - 1}ª análise na pasta: o LEO vai procurar nas outras pastas do Drive.`);
+    const msg = `Analisar ${c.protocolo} (${nomeSub}) com o LEO na nuvem?\n\nArquivos que já estão no Drive (${nomes.length}):\n` + nomes.sort().map(x => '• ' + x).join('\n')
+      + (avisos.length ? '\n\nAtenção:\n' + avisos.map(a => '• ' + a).join('\n') : '')
+      + ([c.analise_auto?.estado, dr.auto?.estado].some(e => ['disparada', 'rodando'].includes(e)) ? '\n\n⚠ Já há uma análise em andamento para este processo.' : '')
+      + (dr.analisada ? '\n\n⚠ Já existe uma análise pronta: o pendencias.json desta análise será substituído pelo novo.' : '')
+      + '\n\nA análise usa o limite da assinatura do Claude.';
+    if (!confirm(msg)) return;
+    t.passo('Iniciando a análise…');
+    // o pedido novo não herda o resultado do anterior (senão o cartão mostraria "pronta" ou "erro" antes da hora)
+    const { terminada_em, iniciada_em, pendencias, observacoes, preventivos, motivo, sessao, sessao_url, ...antes } = dr.auto || {};
+    const estado = { ...antes, formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: dr.n, pedido_em: agora(), por: kQuem(), arquivos: nomes };
+    if (await aDisparar(c, estado, dr.sub, dr.ent)) $('#dlg-cartao').close();
   } catch (e) { aviso('Analisar: ' + e.message, 'erro', 12000); }
-  volta();
+  finally { t.volta(); if (doSiapi) anDoSiapi(id); }
+}
+// trava os três botões do cartão enquanto um deles trabalha; passo() mostra a etapa no botão clicado
+function anTravar(sel, nome) {
+  const btn = $(sel), todos = ['#kc-analisar', '#kc-so-drive', '#kc-do-siapi'].map(s => $(s)).filter(Boolean);
+  todos.forEach(b => b.disabled = true);
+  return { passo: x => { if (btn) btn.textContent = x; }, volta: () => { if (btn) btn.textContent = nome; todos.forEach(b => b.disabled = false); } };
+}
+// janela "Mandar documentos para o drive a partir do SIAPI": devolve true se o analista clicou no botão do SIAPI.
+// Com pendencias.json no Drive, o envio pelo SIAPI é recusado (anDoSiapi): aí só orienta.
+function anAvisarSemDrive(texto, analisada) {
+  const d = $('#dlg-sem-drive');
+  $('#sd-texto').textContent = texto;
+  $('#sd-titulo').textContent = analisada ? 'Documentos fora do Drive' : 'Mandar documentos para o drive a partir do SIAPI';
+  $('#sd-analisada').hidden = !analisada; $('#sd-siapi').hidden = analisada;
+  return new Promise(ok => {
+    let r = false;
+    $('#sd-siapi').onclick = () => { r = true; d.close(); };
+    $('#sd-fechar').onclick = () => d.close();
+    d.onclose = () => { d.onclose = null; ok(r); };
+    d.showModal();
+  });
 }
 function anBotao(c) {
   if (c.coluna !== 'analise' || c.tipo === 'fat') return null;
   const a = c.analise_auto;
   return h('div', { class: 'k-campo' }, h('span', {}, 'Análise automática'),
-    h('div', {}, h('button', { id: 'kc-analisar', class: 'prim', title: 'Manda os arquivos da pasta do processo ao Drive e dispara a análise do LEO', onclick: () => anAnalisar(c.id) }, 'Analisar'), ' ',
-      h('button', { id: 'kc-so-drive', title: 'Manda os arquivos ao Drive igual ao Analisar, mas sem iniciar a análise (para pedir ao Claude à parte, ex.: Duet)', onclick: () => anAnalisar(c.id, true) }, 'Só enviar ao Drive'),
+    h('div', {}, h('button', { id: 'kc-analisar', class: 'prim', title: 'Inicia a análise do LEO com os documentos que já estão na pasta do processo no Drive', onclick: () => anAnalisar(c.id) }, 'Analisar'), ' ',
+      h('button', { id: 'kc-so-drive', title: 'Manda os arquivos da pasta do processo (rede ou PC) ao Drive, sem iniciar a análise', onclick: () => anSoEnviar(c.id) }, 'Só enviar ao Drive'),
       ' ', h('button', { id: 'kc-do-siapi', title: 'Baixa do SIAPI a versão mais recente de cada documento (sem usar a pasta da rede), gera os PDFs dos DWF e manda ao Drive. Serve para mandar de casa.', onclick: () => anDoSiapi(c.id) }, 'Mandar ao Drive a partir do SIAPI'),
       a?.estado === 'no_drive' && aMostrarPedido() ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null,
       h('span', { class: 'muted small' }, ' ' + (a ? `${A_ROTULO[a.estado] || a.estado}` + (a.em ? ` (${hora(a.em)})` : '') + (a.estado === 'pronta' && a.pendencias != null ? ` · LEO encontrou ${a.pendencias} ${a.pendencias === 1 ? 'pendência' : 'pendências'}` : '') : 'ainda não analisado pelo app'))));
@@ -5046,7 +5113,7 @@ function anBotao(c) {
 
 // ===== "Enviar todos ao Drive" (v20) =====
 // Só com clique (decisão do Datop: nada roda sozinho). Para o estoque de processos "Em análise" que não passaram pela triagem nova.
-// Cada rodada: monta (igual ao Analisar), mostra "vai enviar" × "pulado" com o motivo, e só envia depois da confirmação.
+// Cada rodada: monta (igual ao "Só enviar ao Drive"), mostra "vai enviar" × "pulado" com o motivo, e só envia depois da confirmação.
 // Nunca dispara análise. Pode clicar quantas vezes quiser: o que já está no Drive (mesma Nª Análise) é pulado.
 const ET = { plano: null, enviando: false };
 const ET_ATIVOS = ['enviando', 'na_fila', 'disparada', 'rodando', 'no_drive', 'pronta'];
@@ -5169,15 +5236,18 @@ function anListaSiapi(proc) {
   for (const a of Object.values(rec)) if (!tDocDe(a.chave)) lista.push({ doc: { nome: a.tipo.replace(/[\\/:*?"<>|]/g, '-'), obrig: false }, anexo: a });
   return lista;
 }
-// o que já existe no Drive para esta Nª Análise (sem criar pasta nenhuma)
+// o que já existe no Drive para esta Nª Análise, sem criar pasta nenhuma (cartão sem o número: a mais recente do Drive)
 async function anEstadoDrive(protocolo, n) {
   const ach = async (nome, pai, pasta) => (await G.listar(`'${pai}' in parents and name='${nome.replace(/'/g, "\\'")}' and trashed=false` + (pasta ? ` and mimeType='${PASTA}'` : ''), 'id,name'))[0] || null;
-  const prot = await ach(protocolo, cfg().pastaRaiz, true); if (!prot) return { entrada: [], analisada: false };
-  const sub = await ach(tNomeAnalise(n), prot.id, true); if (!sub) return { entrada: [], analisada: false };
+  const prot = await ach(protocolo, cfg().pastaRaiz, true); if (!prot) return { n, entrada: [], analisada: false };
+  if (!n) n = Math.max(0, ...(await G.listar(`'${prot.id}' in parents and mimeType='${PASTA}' and trashed=false`, 'id,name')).map(s => +(RE_ANALISE.exec(s.name.trim())?.[1] || 0)));
+  const sub = n && await ach(tNomeAnalise(n), prot.id, true); if (!sub) return { n, entrada: [], analisada: false };
   const analisada = !!(await ach(ARQ.p1, sub.id));
   const ent = await ach(A_ENTRADA, sub.id, true);
   const entrada = ent ? await G.listar(`'${ent.id}' in parents and trashed=false`, 'id,name') : [];
-  return { entrada, analisada };
+  const arqAuto = await ach(A_AUTO, sub.id);
+  let auto = null; if (arqAuto) try { auto = JSON.parse(await G.texto(arqAuto.id)); } catch (e) { /* estado ilegível: segue sem ele */ }
+  return { n, sub: sub.id, ent: ent?.id, entrada, analisada, auto };
 }
 function anPerguntarIniciar(c) {
   const d = $('#dlg-iniciar');
@@ -5196,10 +5266,7 @@ async function anDoSiapi(id) {
   if (c.coluna !== 'analise') return aviso(`O botão "${NOME}" só vale para processos em "Em análise".`, 'erro');
   if (!kModoDrive()) return aviso('Para enviar ao Drive, o app precisa estar conectado ao Drive.', 'erro', 8000);
   if (!kTemExtensao()) return aviso('A extensão "PSCIP – Ponte SIAPI" não está instalada neste navegador (Ferramentas ▾ › Extensão).', 'erro', 10000);
-  const btn = $('#kc-do-siapi'), outros = ['#kc-analisar', '#kc-so-drive'].map(s => $(s)).filter(Boolean);
-  const passo = t => { if (btn) btn.textContent = t; };
-  const volta = () => { if (btn) { btn.disabled = false; btn.textContent = NOME; } outros.forEach(b => b.disabled = false); };
-  if (btn) btn.disabled = true; outros.forEach(b => b.disabled = true);
+  const { passo, volta } = anTravar('#kc-do-siapi', NOME);
   try {
     passo('Lendo o processo no SIAPI…');
     const caminho = new URL(c.siapi_url || ('/analise-projeto/processo/ver/' + c.protocolo), 'https://siapi.cbmac.ac.gov.br').pathname;
