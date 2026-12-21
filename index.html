@@ -296,6 +296,7 @@ html[data-tema=escuro] .m-quadro{background:#1b2330;border-color:#6b5530;box-sha
 html[data-tema=escuro] .m-nota.preto{color:#e4e7ec}html[data-tema=escuro] .m-nota.vermelho{color:#f97066}
 html[data-tema=escuro] .m-nota.azul{color:#84adff}html[data-tema=escuro] .m-nota.verde{color:#85e05c}
 html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#344054}
+.chip.novo1,html[data-tema=escuro] .chip.novo1{background:#f5cd47;color:#533f04;font-weight:600}
 </style>
 </head>
 <body>
@@ -2439,6 +2440,7 @@ function kCartaoEl(c, hj) {
         c.servico ? h('div', { class: 'muted small' }, c.servico) : null,
         h('div', { class: 'k-chips' },
           c.analise_n ? h('span', { class: 'chip ' + (c.analise_n > 1 ? 'novo' : '') }, `${c.analise_n}ª análise`) : null,
+          (c.analise_n || 1) === 1 && (c.coluna === 'triagem' || c.coluna === 'analise') ? h('span', { class: 'chip novo1', title: '1ª análise (etiqueta automática)' }, 'Novo') : null, // v39: amarela como "Analisar Novo" do Trello
           a ? h('span', { class: 'k-anl', style: `background:${K_COR[a.id] || '#475467'}` }, a.nome_guerra) : null,
           !a && c.siapi_analista ? h('span', { class: 'muted small', title: 'Analista que aparece no SIAPI (não é a etiqueta da fila)' }, 'SIAPI: ' + c.siapi_analista) : null,
           ...(c.etiquetas || []).map(e => h('span', { class: 'chip ' + (/^(urgente|evento unico)$/.test(kSemAcento(e)) ? 'urg' : kSemAcento(e) === 'analisando' ? 'analisando' : '') }, e)),
