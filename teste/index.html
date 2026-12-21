@@ -2747,6 +2747,7 @@ const DWF = (() => {
           const p = p32(), s = texto();
           for (let k = 0; k < 2; k++) { const n = cont() - 1; for (let j = 0; j < n; j++) cont(); }
           const bx = []; for (let j = 0; j < 8; j++) bx.push(i32()); // caixa do texto: 4 deslocamentos encadeados
+          for (let j = 0; j < 8; j += 2) { x = (x + bx[j]) | 0; y = (y + bx[j + 1]) | 0; } // v35: a caixa também move o ponto atual (sem isso, o que vem depois sai deslocado – ex.: AP do Sahara, 21/12)
           const nr = cont() - 1; for (let j = 0; j < nr; j++) cont();
           emitir({ t: 'X', p, s, f: Object.assign({}, st.fonte), largura: Math.hypot(bx[2], bx[3]) }); break;
         }
@@ -3448,7 +3449,22 @@ async function tPermissao(k, escolherSeFaltar = true) {
   } catch (e) {}
   return escolherSeFaltar ? tEscolherPasta(k) : null;
 }
-async function tLimpar(dir) { const nomes = []; for await (const [n] of dir.entries()) nomes.push(n); for (const n of nomes) await dir.removeEntry(n, { recursive: true }); return nomes.length; }
+// v36: apaga um por um; se algum arquivo estiver preso (aberto no Design Review, no leitor de PDF ou na visualização do Explorador),
+// o Windows não deixa apagar e o Chrome só diz "state had changed since it was read from disk". Agora o aviso diz qual arquivo e o que fazer.
+async function tLimpar(dir) {
+  const itens = [];
+  try { for await (const [n, x] of dir.entries()) itens.push([n, x.kind]); }
+  catch (e) { throw new Error(`não consegui abrir a pasta "${dir.name}" (${e.message}). Clique em "escolher" ao lado de Triagem e escolha Downloads de novo.`); }
+  const presos = [];
+  for (const [n, tipo] of itens) {
+    try { await dir.removeEntry(n, { recursive: tipo === 'directory' }); }
+    catch (e) { if (e.name !== 'NotFoundError') presos.push(n); }
+  }
+  if (presos.length) throw new Error(`não consegui apagar ${presos.map(n => '"' + n + '"').join(', ')} da pasta "${dir.name}" (sobrou da triagem anterior). `
+    + 'Normalmente é porque o arquivo está aberto em outro programa (Design Review, leitor de PDF) ou selecionado no Explorador com o painel de visualização. '
+    + 'Feche o programa (ou apague o arquivo à mão) e clique de novo em "Baixar e conferir".');
+  return itens.length;
+}
 // "recortar": move cada arquivo (ou copia e apaga, se o navegador não mover entre pastas)
 async function tMoverTudo(de, para) {
   const nomes = []; for await (const [n, x] of de.entries()) if (x.kind === 'file') nomes.push([n, x]);
@@ -3616,7 +3632,7 @@ async function tBaixar() {
     if (!graves && T.regras.resultado === 'passou') aviso('Triagem passou. Clique em "Mover para o destino" para mandar os arquivos para a pasta do processo.', 'ok', 12000);
     else aviso(graves || T.regras.resultado === 'devolver' ? `A triagem achou problema. Os arquivos ficaram em ${tri.name}: confira (clique no PDF) e copie o texto para Devolver, ou mova para o destino.`
       : `Falta conferir à mão os itens com "?". Abra os PDFs pela janela e, se estiver tudo certo, clique em "Mover para o destino".`, 'erro', 12000);
-  } catch (e) { aviso('Triagem: ' + e.message, 'erro', 10000); }
+  } catch (e) { aviso('Triagem' + (btn.textContent && btn.textContent !== 'Baixar e conferir' ? ' (' + btn.textContent.replace(/…$/, '') + ')' : '') + ': ' + e.message, 'erro', 20000); }
   btn.textContent = 'Baixar e conferir'; tBotoes(); tDesenhar();
 }
 // analisar: true ou 'analisar' = move e dispara a análise; 'drive' (v19) = move e só envia ao Drive; false ou 'mover' = só move
@@ -3661,16 +3677,31 @@ async function tPdfjs() {
   }
   return T_PDFJS;
 }
-async function tTextoPdf(buf, maxPag = 12) {
+// porLinha (v37): remonta o texto pela posição na página (linha a linha, da esquerda para a direita).
+// Alguns Anexos B (ex. AP5107) guardam os rótulos ("Endereço:", "Nome:") longe dos valores na ordem do arquivo;
+// pela posição, rótulo e valor voltam a ficar na mesma linha.
+function tLinhas(items) {
+  const it = items.filter(t => t.str && t.str.trim() && t.transform)
+    .map(t => ({ s: t.str, x: t.transform[4], y: t.transform[5], h: Math.abs(t.transform[3]) || t.height || 8 }))
+    .sort((a, b) => b.y - a.y || a.x - b.x);
+  const linhas = [];
+  for (const t of it) {
+    const l = linhas.find(l => Math.abs(l.y - t.y) <= Math.max(2, Math.min(l.h, t.h) * 0.5));
+    if (l) l.its.push(t); else linhas.push({ y: t.y, h: t.h, its: [t] });
+  }
+  return linhas.sort((a, b) => b.y - a.y).map(l => l.its.sort((a, b) => a.x - b.x).map(t => t.s).join(' ')).join('\n');
+}
+async function tTextoPdf(buf, maxPag = 12, porLinha = false) {
   const pdfjs = await tPdfjs();
   const d = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
-  let s = '';
+  let s = '', l = '';
   for (let i = 1; i <= Math.min(d.numPages, maxPag); i++) {
     const tc = await (await d.getPage(i)).getTextContent();
     s += tc.items.map(t => (t.str || '') + (t.hasEOL ? '\n' : '')).join('') + '\n';
+    if (porLinha) l += tLinhas(tc.items) + '\n';
   }
   await d.destroy();
-  return s;
+  return porLinha ? { fluxo: s, linhas: l } : s;
 }
 const tNorm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const tColado = s => tNorm(s).replace(/ /g, '');
@@ -3685,15 +3716,16 @@ function tPalavrasEm(a, b) {
 const tDigitos = s => (s || '').replace(/\D/g, '').replace(/^0+/, '');
 function tCampo(txt, re) { const m = re.exec(txt); return m ? m[1].replace(/[ \t\u00a0]+/g, ' ').trim() : ''; }
 
-function tRegrasAnexoB(txt, dados) {
+function tRegrasAnexoB(txt, dados, txtLinhas) {
   const itens = [], doc = 'Anexo B', c = tColado(txt);
+  // v37: os campos são procurados primeiro na ordem do arquivo e, se não acha, no texto remontado pela posição
+  const campo = (re, sub) => { for (const t of [txt, txtLinhas || '']) { const v = sub(tCampo(t, re) || ''); if (v[0]) return v; } return sub(''); };
   if (c.length < 100) return [{ documento: doc, verificacao: 'leitura', ok: null, detalhe: 'sem texto (digitalizado?): conferir modelo, endereço e RT à mão' }];
   const novo = c.includes('normatecnica012025') && c.includes('arearegularizada') && c.includes('ademolir') && c.includes('aregularizar');
   itens.push({ documento: doc, verificacao: 'modelo da NT-01/2025', ok: novo, detalhe: novo ? '' : 'não tem "NORMA TÉCNICA 01/2025" e os campos Área regularizada / A demolir / A regularizar',
     motivo_devolucao: 'Anexo B fora do modelo vigente (NT-01/2025). Utilize o modelo atual do Anexo B.' });
   // 1) Obra
-  const obra = tCampo(txt, /1\)\s*Obra([\s\S]*?)2\)\s*Propriet/i) || '';
-  const end = tCampo(obra, /Endere[çc]o\s*:\s*([^\n]*?)\s*(?:Bairro\s*:|\n|$)/i), bai = tCampo(obra, /Bairro\s*:\s*([^\n]*?)\s*(?:Munic[ií]pio\s*:|\n|$)/i), mun = tCampo(obra, /Munic[ií]pio\s*:\s*([^\n]*)/i);
+  const [end, bai, mun] = campo(/1\)\s*Obra([\s\S]*?)2\)\s*Propriet/i, obra => [tCampo(obra, /Endere[çc]o\s*:\s*([^\n]*?)\s*(?:Bairro\s*:|\n|$)/i), tCampo(obra, /Bairro\s*:\s*([^\n]*?)\s*(?:Munic[ií]pio\s*:|\n|$)/i), tCampo(obra, /Munic[ií]pio\s*:\s*([^\n]*)/i)]);
   const g = k => { const v = dados['ENDEREÇO DO ESTABELECIMENTO / ' + k] || ''; return v === '-' ? '' : v; };
   const sLog = g('Logradouro'), sNum = g('Número'), sBai = g('Bairro'), sCid = g('Cidade');
   const siapi = [sLog, sNum, sBai, sCid].filter(Boolean).join(', '), anexo = [end, bai, mun].filter(Boolean).join(', ');
@@ -3709,8 +3741,7 @@ function tRegrasAnexoB(txt, dados) {
       motivo_devolucao: `Endereço da obra no Anexo B (${anexo}) diferente do cadastrado no SIAPI (${siapi}).` });
   }
   // 3) Autor do Projeto = RT (solicitante)
-  const aut = tCampo(txt, /3\)\s*Autor do Projeto([\s\S]*?)4\)/i) || '';
-  const nome = tCampo(aut, /Nome\s*:\s*([^\n]*?)\s*(?:CREA|CAU|\n|$)/i), crea = tCampo(aut, /CREA\s*\/?\s*(?:CAU)?\s*:\s*([^\n]*?)\s*(?:Contato|\n|$)/i);
+  const [nome, crea] = campo(/3\)\s*Autor do Projeto([\s\S]*?)4\)/i, aut => [tCampo(aut, /Nome\s*:\s*([^\n]*?)\s*(?:CREA|CAU|\n|$)/i), tCampo(aut, /CREA\s*\/?\s*(?:CAU)?\s*:\s*([^\n]*?)\s*(?:Contato|\n|$)/i)]);
   const sNome = dados['DADOS DO SOLICITANTE / Nome'] || '', sCrea = dados['DADOS DO SOLICITANTE / CREA'] || dados['DADOS DO SOLICITANTE / CAU'] || '';
   if (!nome) itens.push({ documento: doc, verificacao: 'RT × SIAPI', ok: null, detalhe: 'não achei o nome no item "3) Autor do Projeto"; SIAPI: ' + sNome });
   else if (!sNome) itens.push({ documento: doc, verificacao: 'RT × SIAPI', ok: null, detalhe: 'SIAPI sem nome do solicitante; Anexo B: ' + nome });
@@ -3755,7 +3786,7 @@ async function tRegras(dir, proc) {
     const buf = await ler(nome); if (!buf) return; // documento que não veio já está nos avisos
     try { itens.push(...await f(buf)); } catch (e) { itens.push({ documento, verificacao: 'leitura', ok: null, detalhe: 'não consegui ler o PDF (' + e.message + '): conferir à mão' }); }
   };
-  await passo('Anexo B', 'Anexo B.pdf', async b => tRegrasAnexoB(await tTextoPdf(b), proc.dados));
+  await passo('Anexo B', 'Anexo B.pdf', async b => { const t = await tTextoPdf(b, 12, true); return tRegrasAnexoB(t.fluxo, proc.dados, t.linhas); });
   await passo('Declaração do Proprietário', 'Declaracao do Proprietario.pdf', async b => tRegrasDeclaracao(await tTextoPdf(b, 3), latin1(b)));
   for (const nome of ['PSCIP', 'ARQ']) await passo(nome, nome + '.pdf', async b => {
     const t = tNorm(await tTextoPdf(b, 30));
