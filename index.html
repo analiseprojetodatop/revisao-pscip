@@ -268,6 +268,31 @@ body.nm-aberto #barra-rev{right:min(52vw,900px)}
 .nm-btn{white-space:nowrap}
 .card.nm-ativo{outline:2px solid var(--ac);outline-offset:1px}
 @media (max-width:900px){body.nm-aberto #nm-painel{width:100vw}body.nm-aberto main{margin:0}}
+/* v42: Quadro de observações ao lado do kanban */
+#k-area{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+#k-area>#k-colunas{flex:0 1 auto;min-width:0;max-width:100%}
+#k-mural{flex:1 1 380px;min-width:320px;background:#eef0f3;border-radius:10px;padding:8px;max-height:calc(100vh - 190px);display:flex;flex-direction:column}
+#k-mural .m-top{display:flex;gap:8px;align-items:center;padding:2px 4px 8px}
+#k-mural .m-top .m-est{margin-left:auto}
+#k-mural .m-corpo{overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px;align-content:start;min-height:40px}
+.m-bloco{background:#fff;border:1px solid var(--bd);border-top:5px solid #98a2b3;border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:4px}
+.m-bloco.amarelo{border-top-color:#f5b800;background:#fffbea}.m-bloco.vermelho{border-top-color:#d92d20;background:#fff5f4}
+.m-bloco.azul{border-top-color:#0055cc;background:#f2f7ff}.m-bloco.verde{border-top-color:#3b8a00;background:#f3fbef}
+.m-bloco .m-cab{display:flex;gap:4px;align-items:center}
+.m-bloco .m-tit{flex:1;font-weight:700;font-size:14px;border:1px solid transparent;background:transparent;border-radius:6px;padding:3px 4px;min-width:0;color:inherit}
+.m-bloco .m-txt{font:14px/1.45 inherit;font-family:inherit;border:1px solid transparent;background:transparent;border-radius:6px;padding:4px;resize:vertical;min-height:70px;color:inherit;white-space:pre-wrap}
+.m-bloco .m-tit:hover,.m-bloco .m-txt:hover{border-color:#d0d5dd}.m-bloco .m-tit:focus,.m-bloco .m-txt:focus{border-color:#1f4e79;background:#fff;outline:none}
+.m-bloco.vermelho .m-tit{color:#b42318}
+.m-bloco .m-ic{border:0;background:transparent;padding:2px 4px;cursor:pointer;opacity:.55;font-size:13px}.m-bloco .m-ic:hover{opacity:1}
+.m-bloco .m-pe{display:flex;gap:6px;align-items:center;font-size:11px;color:#667085}
+.m-bloco .m-cores{margin-left:auto;display:flex;gap:3px}
+.m-cor{width:13px;height:13px;border-radius:50%;border:1px solid #98a2b3;cursor:pointer;padding:0}.m-cor.on{outline:2px solid #1f4e79;outline-offset:1px}
+html[data-tema=escuro] #k-mural{background:#151b23}
+html[data-tema=escuro] .m-bloco{background:var(--card);color:var(--tx)}
+html[data-tema=escuro] .m-bloco .m-tit:focus,html[data-tema=escuro] .m-bloco .m-txt:focus{background:#0d1117}
+html[data-tema=escuro] .m-bloco.amarelo{background:#2b2410}html[data-tema=escuro] .m-bloco.vermelho{background:#2d1513}
+html[data-tema=escuro] .m-bloco.azul{background:#111f36}html[data-tema=escuro] .m-bloco.verde{background:#15240f}
+html[data-tema=escuro] .m-bloco.vermelho .m-tit{color:#f97066}
 </style>
 </head>
 <body>
@@ -5516,6 +5541,88 @@ const Norma = (() => {
   return { abrir, fechar, analisar, escolherArquivo, lerNomeArquivo, linhasDoPdf, localizar };
 })();
 if (typeof globalThis !== 'undefined') globalThis.Norma = Norma;
+
+</script>
+<script>
+// ---------- v42: Quadro de observações (ao lado do kanban) ----------
+// Fica dentro do mesmo quadro.json da fila (campo "mural"), então usa a mesma gravação no Drive, a atualização a cada 30 s
+// e as cópias de segurança. Cada alteração vira uma operação que é reaplicada sobre a versão mais nova do Drive
+// (dois analistas mexendo ao mesmo tempo não se apagam; no mesmo bloco, vale o último a gravar).
+const M_CORES = [['', 'Branco', '#fff'], ['amarelo', 'Amarelo', '#fde68a'], ['vermelho', 'Vermelho (atenção)', '#fca5a5'], ['azul', 'Azul', '#93c5fd'], ['verde', 'Verde', '#a7f3a0']];
+const M = { timers: {}, ops: {} };
+const mBlocos = q => ((q.mural ||= { blocos: [] }).blocos ||= []);
+const mNome = () => { const a = analistaPorId(kQuem()); return a ? a.nome_guerra : 'sem analista'; };
+function mAplicar(op) { kAplicar(q => { mBlocos(q); op(q); q.mural.atualizado = agora(); }); }
+function mCarimbo(b) { b.por = mNome(); b.em = agora(); }
+// texto e título: grava 1 s depois que a pessoa para de digitar (ou na hora, ao sair do campo)
+function mDigitou(id, campo, valor) {
+  const k = id + ':' + campo;
+  M.ops[k] = q => { const b = mBlocos(q).find(x => x.id === id); if (b && b[campo] !== valor) { b[campo] = valor; mCarimbo(b); } };
+  clearTimeout(M.timers[k]); M.timers[k] = setTimeout(() => mFlush(k), 1000);
+  const e = $('#m-est'); if (e) e.textContent = 'Digitando…';
+}
+function mFlush(k) {
+  const keys = k ? [k] : Object.keys(M.ops);
+  for (const x of keys) { clearTimeout(M.timers[x]); const op = M.ops[x]; delete M.ops[x]; delete M.timers[x]; if (op) mAplicar(op); }
+}
+window.addEventListener('beforeunload', () => mFlush());
+document.addEventListener('visibilitychange', () => { if (document.hidden) mFlush(); });
+function mNovo() {
+  const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  mAplicar(q => { const b = { id, titulo: '', texto: '', cor: '' }; mCarimbo(b); mBlocos(q).push(b); });
+  setTimeout(() => $(`#k-mural [data-id="${id}"] .m-tit`)?.focus(), 50);
+}
+function mApagar(b) {
+  if (!confirm(`Apagar o bloco "${b.titulo || '(sem título)'}" para todos?\n\nSe precisar voltar, há a cópia diária em Ferramentas ▾ > Cópias de segurança.`)) return;
+  mAplicar(q => { const l = mBlocos(q); const i = l.findIndex(x => x.id === b.id); if (i >= 0) l.splice(i, 1); });
+}
+function mMover(id, d) {
+  mAplicar(q => { const l = mBlocos(q); const i = l.findIndex(x => x.id === id), j = i + d; if (i < 0 || j < 0 || j >= l.length) return; [l[i], l[j]] = [l[j], l[i]]; });
+}
+const mAjustar = t => { t.style.height = 'auto'; t.style.height = Math.max(70, t.scrollHeight + 2) + 'px'; };
+function mDesenhar() {
+  if (!K.q || $('#t-kanban').hidden) return;
+  let area = $('#k-area');
+  if (!area) { const cols = $('#k-colunas'); area = h('div', { id: 'k-area' }); cols.before(area); area.append(cols); }
+  let painel = $('#k-mural');
+  if (!painel) { painel = h('div', { id: 'k-mural' }); area.append(painel); }
+  // não redesenha enquanto alguém está escrevendo num bloco (redesenha ao sair do campo)
+  if (painel.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { M.pendente = true; return; }
+  M.pendente = false;
+  const rol = painel.querySelector('.m-corpo')?.scrollTop || 0;
+  const l = mBlocos(K.q); const est = $('#k-estado')?.textContent || '';
+  painel.innerHTML = '';
+  const corpo = h('div', { class: 'm-corpo' });
+  painel.append(h('div', { class: 'm-top' }, h('b', {}, 'Quadro de observações'), h('span', { class: 'chip' }, l.length),
+    h('span', { id: 'm-est', class: 'muted small m-est', title: 'O quadro é o mesmo para todos e é gravado no Drive a cada alteração' }, kModoDrive() ? '' : 'só neste navegador (entre no Drive)'),
+    h('button', { class: 'link', onclick: mNovo }, '+ Bloco')), corpo);
+  if (!l.length) corpo.append(h('p', { class: 'muted small', style: 'padding:6px' }, 'Vazio. Clique em "+ Bloco" para escrever um aviso, uma lista de pontos para observar, férias da equipe…'));
+  l.forEach((b, i) => {
+    const tit = h('input', { class: 'm-tit', value: b.titulo || '', placeholder: 'Título', maxlength: '120' });
+    tit.addEventListener('input', () => mDigitou(b.id, 'titulo', tit.value));
+    const txt = h('textarea', { class: 'm-txt', placeholder: 'Escreva aqui. Cada linha é uma anotação.' }); txt.value = b.texto || '';
+    txt.addEventListener('input', () => { mAjustar(txt); mDigitou(b.id, 'texto', txt.value); });
+    for (const el of [tit, txt]) el.addEventListener('blur', () => setTimeout(() => {
+      mFlush(b.id + ':' + (el === tit ? 'titulo' : 'texto'));
+      if (M.pendente && !painel.contains(document.activeElement)) mDesenhar();
+    }, 0));
+    const cores = h('span', { class: 'm-cores' }, ...M_CORES.map(([id, nome, cor]) => h('button', { class: 'm-cor' + ((b.cor || '') === id ? ' on' : ''), type: 'button', title: nome, style: `background:${cor}`,
+      onclick: () => mAplicar(q => { const x = mBlocos(q).find(y => y.id === b.id); if (x) { x.cor = id; mCarimbo(x); } }) })));
+    corpo.append(h('div', { class: 'm-bloco ' + (b.cor || ''), 'data-id': b.id },
+      h('div', { class: 'm-cab' }, tit,
+        h('button', { class: 'm-ic', type: 'button', title: 'Subir', disabled: i === 0, onclick: () => mMover(b.id, -1) }, '▲'),
+        h('button', { class: 'm-ic', type: 'button', title: 'Descer', disabled: i === l.length - 1, onclick: () => mMover(b.id, 1) }, '▼'),
+        h('button', { class: 'm-ic', type: 'button', title: 'Apagar bloco', onclick: () => mApagar(b) }, '🗑')),
+      txt,
+      h('div', { class: 'm-pe' }, h('span', {}, b.em ? `${b.por || '?'} · ${hora(b.em)}` : ''), cores)));
+    requestAnimationFrame(() => mAjustar(txt));
+  });
+  corpo.scrollTop = rol;
+}
+{ const _kDesenhar = kDesenhar; kDesenhar = function () { _kDesenhar.apply(this, arguments); try { mDesenhar(); } catch (e) { console.error('mural', e); } }; }
+// mostra no quadro o mesmo estado de gravação da fila ("Gravando…", "Salvo no Drive 13:10")
+{ const est = $('#k-estado'); if (est) new MutationObserver(() => { const m = $('#m-est'); if (m && !Object.keys(M.ops).length) m.textContent = est.textContent; })
+  .observe(est, { subtree: true, characterData: true, childList: true }); }
 
 </script>
 </body>
