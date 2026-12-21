@@ -5651,6 +5651,23 @@ function mDesenhar() {
 // mostra no quadro o mesmo estado de gravação da fila ("Gravando…", "Salvo no Drive 13:10")
 { const est = $('#k-estado'); if (est) new MutationObserver(() => { const m = $('#m-est'); if (m && !Object.keys(M.ops).length) m.textContent = est.textContent; })
   .observe(est, { subtree: true, characterData: true, childList: true }); }
+// Carga inicial: se existir no Drive um arquivo "mural_inicial.json" ({ blocos: [...] }), os textos dele entram no quadro
+// uma única vez (acrescentados) e o arquivo vai para a lixeira. Serve para trazer o conteúdo de um quadro físico sem pô-lo no código.
+async function mCargaInicial() {
+  if (M.cargaFeita || !kModoDrive() || !K.arqId) return; M.cargaFeita = true;
+  try {
+    const a = await G.listar(`name='mural_inicial.json' and trashed=false`, 'id,name');
+    if (!a.length) return;
+    const novos = (JSON.parse(await G.texto(a[0].id)).blocos || []).filter(b => (b.texto || '').trim());
+    const chave = 'carga_' + a[0].id;
+    mAplicar(q => { if (q.mural[chave]) return; q.mural[chave] = agora();
+      for (const b of novos) { const x = { id: 'm' + Math.random().toString(36).slice(2, 10), texto: b.texto, cor: b.cor || 'preto', x: +b.x || 0, y: +b.y || 0, w: +b.w || .4 };
+        if (b.moldura) x.moldura = true; if (b.grande) x.grande = true; mCarimbo(x); mBlocos(q).push(x); } });
+    await G.api(`https://www.googleapis.com/drive/v3/files/${a[0].id}?supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+    aviso(`Quadro de observações: ${novos.length} textos trazidos do arquivo mural_inicial.json.`, 'ok', 6000);
+  } catch (e) { console.error('mural inicial', e); M.cargaFeita = false; }
+}
+setInterval(() => { if (K.ativo && K.arqId && !M.cargaFeita) mCargaInicial(); }, 3000);
 
 </script>
 </body>
