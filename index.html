@@ -3317,7 +3317,22 @@ async function tPermissao(k, escolherSeFaltar = true) {
   } catch (e) {}
   return escolherSeFaltar ? tEscolherPasta(k) : null;
 }
-async function tLimpar(dir) { const nomes = []; for await (const [n] of dir.entries()) nomes.push(n); for (const n of nomes) await dir.removeEntry(n, { recursive: true }); return nomes.length; }
+// v36: apaga um por um; se algum arquivo estiver preso (aberto no Design Review, no leitor de PDF ou na visualização do Explorador),
+// o Windows não deixa apagar e o Chrome só diz "state had changed since it was read from disk". Agora o aviso diz qual arquivo e o que fazer.
+async function tLimpar(dir) {
+  const itens = [];
+  try { for await (const [n, x] of dir.entries()) itens.push([n, x.kind]); }
+  catch (e) { throw new Error(`não consegui abrir a pasta "${dir.name}" (${e.message}). Clique em "escolher" ao lado de Triagem e escolha Downloads de novo.`); }
+  const presos = [];
+  for (const [n, tipo] of itens) {
+    try { await dir.removeEntry(n, { recursive: tipo === 'directory' }); }
+    catch (e) { if (e.name !== 'NotFoundError') presos.push(n); }
+  }
+  if (presos.length) throw new Error(`não consegui apagar ${presos.map(n => '"' + n + '"').join(', ')} da pasta "${dir.name}" (sobrou da triagem anterior). `
+    + 'Normalmente é porque o arquivo está aberto em outro programa (Design Review, leitor de PDF) ou selecionado no Explorador com o painel de visualização. '
+    + 'Feche o programa (ou apague o arquivo à mão) e clique de novo em "Baixar e conferir".');
+  return itens.length;
+}
 // "recortar": move cada arquivo (ou copia e apaga, se o navegador não mover entre pastas)
 async function tMoverTudo(de, para) {
   const nomes = []; for await (const [n, x] of de.entries()) if (x.kind === 'file') nomes.push([n, x]);
@@ -3485,7 +3500,7 @@ async function tBaixar() {
     if (!graves && T.regras.resultado === 'passou') aviso('Triagem passou. Clique em "Mover para o destino" para mandar os arquivos para a pasta do processo.', 'ok', 12000);
     else aviso(graves || T.regras.resultado === 'devolver' ? `A triagem achou problema. Os arquivos ficaram em ${tri.name}: confira (clique no PDF) e copie o texto para Devolver, ou mova para o destino.`
       : `Falta conferir à mão os itens com "?". Abra os PDFs pela janela e, se estiver tudo certo, clique em "Mover para o destino".`, 'erro', 12000);
-  } catch (e) { aviso('Triagem: ' + e.message, 'erro', 10000); }
+  } catch (e) { aviso('Triagem' + (btn.textContent && btn.textContent !== 'Baixar e conferir' ? ' (' + btn.textContent.replace(/…$/, '') + ')' : '') + ': ' + e.message, 'erro', 20000); }
   btn.textContent = 'Baixar e conferir'; tBotoes(); tDesenhar();
 }
 // analisar: true ou 'analisar' = move e dispara a análise; 'drive' (v19) = move e só envia ao Drive; false ou 'mover' = só move
