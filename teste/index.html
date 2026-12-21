@@ -243,10 +243,10 @@ body.v-aberto{overflow:hidden}
 #v-topo button{height:28px;padding:0 10px}
 #v-opcoes{min-height:30px;padding:2px 10px;font-size:13px}#v-opcoes[hidden]{display:none}#v-prot.v-destaque{outline:3px solid #ff9800;outline-offset:1px}
 #v-ferr{display:flex;align-items:stretch;gap:0;padding:3px 4px 0;border-bottom:1px solid var(--bd);background:linear-gradient(var(--card),var(--bg));overflow-x:auto;flex-wrap:nowrap}
-.v-grp{display:flex;flex-direction:column;border-right:1px solid var(--bd);padding:0 5px;flex:none}
+.v-grp{display:flex;flex-direction:column;border-right:1px solid var(--bd);padding:0 3px;flex:none}
 .v-grp-b{display:flex;gap:2px;align-items:stretch;flex:1}
 .v-grp-t{font-size:11px;text-align:center;color:var(--mu,#777);padding:1px 0 2px}
-#v-ferr .v-grp-b>button,#v-ferr .v-big{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:54px;height:52px;padding:2px 5px;border:1px solid transparent;background:none;border-radius:5px;font-size:12px;line-height:1.1;cursor:pointer}
+#v-ferr .v-grp-b>button,#v-ferr .v-big{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:52px;height:52px;padding:2px 3px;border:1px solid transparent;background:none;border-radius:5px;font-size:12px;line-height:1.1;cursor:pointer}
 #v-ferr .v-grp-b>button:hover,#v-ferr .v-big:hover{border-color:var(--bd);background:var(--card)}
 .v-ic{font-size:20px;line-height:24px}
 .v-pilha{display:flex;flex-direction:column;gap:2px;justify-content:center}.v-pilha button{height:24px;padding:0 8px;font-size:12px;min-width:44px}
@@ -479,7 +479,7 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
     <span id="v-salvo" class="small muted"></span>
     <button id="v-fechar" class="prim">✕ Fechar</button>
   </div>
-  <div id="v-ferr"><div class="v-grp"><div class="v-grp-b"><button id="v-procurar" title="Procura os DWF deste protocolo no Drive (pasta entrada)"><span class="v-ic">☁</span><span>Drive</span></button><label class="filelbl v-big" title="Abre um .dwf ou .dwfx do computador ou da pasta da rede"><span class="v-ic">📂</span><span>Abrir</span><input type="file" id="v-arq" accept=".dwf,.dwfx"></label></div><div class="v-grp-t">Arquivo</div></div><div class="v-grp"><div class="v-grp-b"><button id="v-memorial" title="Abre ao lado o memorial (Anexo B), a Declaração, a ART e o relatório anterior deste processo, que estão no Drive. Compara o memorial com a contagem."><span class="v-ic">📄</span><span>Memorial</span></button><button id="v-pendencias" title="Abre ao lado as pendências da revisão deste processo. O que você marca ou escreve aqui vale na revisão, e o que muda lá aparece aqui."><span class="v-ic">📋</span><span>Pendências</span></button></div><div class="v-grp-t">Processo</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mao" title="Mover a vista e selecionar (Esc)"><span class="v-ic">✋</span><span>Mão</span></button><button id="v-ajustar" title="Mostrar a folha inteira (Home)"><span class="v-ic">⤢</span><span>Ajustar</span></button><div class="v-pilha"><button id="v-mais" title="Aumentar">＋</button><button id="v-menos" title="Diminuir">－</button></div><button id="v-escuro" title="Fundo escuro, como no AutoCAD"><span class="v-ic">◐</span><span>Fundo</span></button></div><div class="v-grp-t">Ver</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="linha" title="Linha que funciona como cota, com ortogonal (L)"><span class="v-ic">📏</span><span>Linha-cota</span></button><button data-f="dist" title="Distância por um caminho de vários trechos (DI)"><span class="v-ic">〰</span><span>Distância</span></button><button data-f="area" title="Área e perímetro (AA)"><span class="v-ic">⬠</span><span>Área</span></button><button data-f="cal" title="Calibrar a escala por uma cota conhecida (CAL)"><span class="v-ic">⚖</span><span>Calibrar</span></button></div><div class="v-grp-t">Medir</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="circ" title="Círculo com raio (C)"><span class="v-ic">◯</span><span>Círculo</span></button><button data-f="ret" title="Retângulo por dois cantos ou por largura × altura (REC)"><span class="v-ic">▭</span><span>Retângulo</span></button><button data-f="texto" title="Texto (T)"><span class="v-ic">T</span><span>Texto</span></button></div><div class="v-grp-t">Desenhar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mover" title="Mover uma marcação: ponto base e destino (M ou MOVER)"><span class="v-ic">✥</span><span>Mover</span></button><button data-f="copiar" title="Copiar uma marcação (CP ou COPIAR)"><span class="v-ic">⎘</span><span>Copiar</span></button><button data-f="girar" title="Girar uma marcação: ponto base e ângulo (RO ou ROTATE), como no AutoCAD"><span class="v-ic">⟳</span><span>Girar</span></button><button id="v-desfazer" title="Desfazer (Ctrl+Z)"><span class="v-ic">↶</span><span>Desfazer</span></button></div><div class="v-grp-t">Editar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="contar" title="Contar preventivos com a legenda escolhida no painel da direita (CO)"><span class="v-ic">▣</span><span>Contar</span></button><button data-f="pav" title="Marcar a área de um pavimento para contar por pavimento"><span class="v-ic">▤</span><span>Pavimento</span></button></div><div class="v-grp-t">Contar</div></div><div class="v-grp"><div class="v-grp-b"><div class="v-pilha"><button id="v-orto" title="Ortogonal: linhas só na horizontal e vertical (F8)">Orto F8</button><button id="v-agarrar" title="Agarrar nos pontos: fim, meio, centro e ponto mais próximo da linha (F3)">Agarrar F3</button></div></div><div class="v-grp-t">Modos</div></div></div>
+  <div id="v-ferr"><div class="v-grp"><div class="v-grp-b"><button id="v-procurar" title="Procura os DWF deste protocolo no Drive (pasta entrada)"><span class="v-ic">☁</span><span>Drive</span></button><label class="filelbl v-big" title="Abre um .dwf ou .dwfx do computador ou da pasta da rede"><span class="v-ic">📂</span><span>Abrir</span><input type="file" id="v-arq" accept=".dwf,.dwfx"></label></div><div class="v-grp-t">Arquivo</div></div><div class="v-grp"><div class="v-grp-b"><button id="v-memorial" title="Abre ao lado o memorial (Anexo B), a Declaração, a ART e o relatório anterior deste processo, que estão no Drive. Compara o memorial com a contagem."><span class="v-ic">📄</span><span>Memorial</span></button><button id="v-pendencias" title="Abre ao lado as pendências da revisão deste processo. O que você marca ou escreve aqui vale na revisão, e o que muda lá aparece aqui."><span class="v-ic">📋</span><span>Pendências</span></button></div><div class="v-grp-t">Processo</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mao" title="Mover a vista e selecionar (Esc)"><span class="v-ic">✋</span><span>Mão</span></button><button id="v-ajustar" title="Mostrar a folha inteira (Home)"><span class="v-ic">⤢</span><span>Ajustar</span></button><div class="v-pilha"><button id="v-mais" title="Aumentar">＋</button><button id="v-menos" title="Diminuir">－</button></div><button id="v-escuro" title="Fundo escuro, como no AutoCAD"><span class="v-ic">◐</span><span>Fundo</span></button></div><div class="v-grp-t">Ver</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="linha" title="Linha que funciona como cota, com ortogonal (L)"><span class="v-ic">📏</span><span>Linha-cota</span></button><button data-f="dist" title="Distância por um caminho de vários trechos (DI)"><span class="v-ic">〰</span><span>Distância</span></button><button data-f="area" title="Área e perímetro (AA)"><span class="v-ic">⬠</span><span>Área</span></button><button data-f="cal" title="Calibrar a escala por uma cota conhecida (CAL)"><span class="v-ic">⚖</span><span>Calibrar</span></button></div><div class="v-grp-t">Medir</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="circ" title="Círculo com raio (C)"><span class="v-ic">◯</span><span>Círculo</span></button><button data-f="ret" title="Retângulo por dois cantos ou por largura × altura (REC)"><span class="v-ic">▭</span><span>Retângulo</span></button><button data-f="texto" title="Texto (T)"><span class="v-ic">T</span><span>Texto</span></button></div><div class="v-grp-t">Desenhar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mover" title="Mover uma marcação: ponto base e destino (M ou MOVER)"><span class="v-ic">✥</span><span>Mover</span></button><button data-f="copiar" title="Copiar uma marcação (CP ou COPIAR)"><span class="v-ic">⎘</span><span>Copiar</span></button><button data-f="girar" title="Girar uma marcação: ponto base e ângulo (RO ou ROTATE), como no AutoCAD"><span class="v-ic">⟳</span><span>Girar</span></button><button id="v-desfazer" title="Desfazer (Ctrl+Z)"><span class="v-ic">↶</span><span>Desfazer</span></button></div><div class="v-grp-t">Editar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="contar" title="Contar preventivos com a legenda escolhida no painel da direita (CO)"><span class="v-ic">▣</span><span>Contar</span></button><button data-f="iguais" title="Marcar iguais: clique em um símbolo e o LEO marca todos os iguais desta folha na legenda escolhida (MI)"><span class="v-ic">⧉</span><span>Iguais</span></button><button data-f="pav" title="Marcar a área de um pavimento para contar por pavimento"><span class="v-ic">▤</span><span>Pavimento</span></button></div><div class="v-grp-t">Contar</div></div><div class="v-grp"><div class="v-grp-b"><div class="v-pilha"><button id="v-orto" title="Ortogonal: linhas só na horizontal e vertical (F8)">Orto F8</button><button id="v-agarrar" title="Agarrar nos pontos: fim, meio, centro e ponto mais próximo da linha (F3)">Agarrar F3</button></div></div><div class="v-grp-t">Modos</div></div></div>
   <div id="v-opcoes">
     <span id="v-opc-circ" class="v-opc" hidden>Raio <input id="v-raio" style="width:60px" placeholder="m"> m <button id="v-raio-salvar" class="link" title="Guardar este raio nos seus raios salvos">★ salvar</button> <span id="v-raios"></span></span>
     <span id="v-opc-ret" class="v-opc" hidden>Largura <input id="v-ret-l" style="width:55px" placeholder="m"> × altura <input id="v-ret-a" style="width:55px" placeholder="m"> m (vazio = dois cantos)</span>
@@ -3443,6 +3443,7 @@ const DWF = (() => {
       if (!fp) continue;
       const W = +fp.at.Width || 816, H = +fp.at.Height || 1056;
       const imagens = [], imgPorUri = new Map();
+      const geo = []; // v49: traços e preenchimentos coloridos, para o "Marcar iguais" (iguais.js): { m, ops, par, cor, cheio, esp }
       let s = `0.75 0 0 -0.75 0 ${n2(H * 0.75)} cm 1 J 1 j\n`;
       // dicionários de recursos (pilha)
       async function dicionario(no, base) {
@@ -3504,9 +3505,14 @@ const DWF = (() => {
         return '';
       }
       function transfDe(no) { const t = matriz(no.at.RenderTransform); if (t) return t; const f = filho(no, no.nome + '.RenderTransform'); return matriz(f?.filhos[0]?.at.Matrix); }
-      async function aplicarRecorte(no, ct) {
-        const d = dadosGeom(no, 'Clip'); if (!d) return;
-        const g = geometria(d); if (g.ops) s += g.ops + (g.par ? ' W* n\n' : ' W n\n');
+      // devolve a caixa do recorte na página (pontos), já dentro do recorte de fora: vai com cada caminho do geo
+      async function aplicarRecorte(no, ct, fora) {
+        const d = dadosGeom(no, 'Clip'); if (!d) return fora;
+        const g = geometria(d); if (!g.ops) return fora;
+        s += g.ops + (g.par ? ' W* n\n' : ' W n\n');
+        const [a, b, c, e] = g.caixa; if (!(a < 1e299)) return fora;
+        const q = [[a, b], [c, b], [a, e], [c, e]].map(([x, y]) => ap(ct, x, y)), xs = q.map(p => p[0]), ys = q.map(p => p[1]), r = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+        return fora ? [Math.max(r[0], fora[0]), Math.max(r[1], fora[1]), Math.min(r[2], fora[2]), Math.min(r[3], fora[3])] : r;
       }
       async function desenharImagem(p, g, ctm) { // ImageBrush dentro do caminho g (já em coordenadas do elemento)
         s += 'q ' + g.ops + (g.par ? ' W* n\n' : ' W n\n');
@@ -3529,25 +3535,27 @@ const DWF = (() => {
           f = ttf(u); }
         cacheFonte.set(uri, f); return f;
       }
-      async function no(el, base, ctm) {
+      async function no(el, base, ctm, fora) {
         if (el.nome === 'Canvas' || el.nome === 'Path' || el.nome === 'Glyphs') {
           const t = transfDe(el), m = t ? mul(t, ctm) : ctm;
           s += 'q\n'; if (t) s += mPdf(t) + '\n';
-          await aplicarRecorte(el, m);
+          const rec = await aplicarRecorte(el, m, fora);
           if (el.nome === 'Canvas') {
             const rs = filho(el, 'Canvas.Resources'); pilhaRec.push(rs ? await dicionario(rs, base) : {});
-            for (const f of el.filhos) await no(f, base, m);
+            for (const f of el.filhos) await no(f, base, m, rec);
             pilhaRec.pop();
           } else if (el.nome === 'Path') {
             const d = dadosGeom(el, 'Data'), g = geometria(d);
             if (g.ops) {
               const pf = await pincel(el, 'Fill', base);
+              if (pf?.cor) geo.push({ m, ops: g.ops, par: g.par, cor: pf.cor, cheio: true, esp: 0, rec });
               if (pf?.cor) s += pf.cor.map(v => n2(v / 255)).join(' ') + ' rg ' + g.ops + (g.par ? ' f*\n' : ' f\n');
               else if (pf?.img) await desenharImagem(pf, g, m);
               const ps = await pincel(el, 'Stroke', base);
               if (ps?.cor) {
                 const esc = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) * 0.75; // pontos por unidade do elemento
                 const e = Math.max(0.38 / (esc || 1), +(el.at.StrokeThickness ?? 1));
+                geo.push({ m, ops: g.ops, par: false, cor: ps.cor, cheio: false, esp: e * esc, rec });
                 const cap = { Flat: 0, Round: 1, Square: 2, Triangle: 1 }[el.at.StrokeStartLineCap || 'Flat'] ?? 0, jn = { Miter: 0, Round: 1, Bevel: 2 }[el.at.StrokeLineJoin || 'Miter'] ?? 0;
                 const tr = el.at.StrokeDashArray ? `[${el.at.StrokeDashArray.split(/[\s,]+/).filter(Boolean).map(v => n2(+v * e)).join(' ')}] ${n2(+(el.at.StrokeDashOffset || 0) * e)} d ` : '';
                 s += `${ps.cor.map(v => n2(v / 255)).join(' ')} RG ${n2(e)} w ${cap} J ${jn} j ${tr}${g.ops} S\n`;
@@ -3564,6 +3572,7 @@ const DWF = (() => {
               let alvo = f ? f.largura(txt) : larguraHelv(txt);
               if (el.at.Indices) { const it = el.at.Indices.split(';'); let w = 0, ok = it.length >= [...txt].length; for (const x of it) { const a = x.split(',')[1]; if (a === undefined || a === '') { ok = false; break; } w += +a / 100; } if (ok) alvo = w; }
               const hel = larguraHelv(txt) * (neg ? 1.08 : 1), hs = hel > 0 ? Math.min(3, Math.max(0.3, alvo / hel)) : 1;
+              geo.push({ m, txt, x: ox + alvo * em / 2, y: oy - em * 0.35, rec });
               const fn = fonteDe(f?.nome, neg);
               s += `${pf.cor.map(v => n2(v / 255)).join(' ')} rg BT /${fn} 1 Tf ${n2(em * hs)} 0 0 ${n2(-em)} ${n2(ox)} ${n2(oy)} Tm (${winAnsi(txt)}) Tj ET\n`;
             }
@@ -3573,9 +3582,9 @@ const DWF = (() => {
       }
       const rs = filho(fp, 'FixedPage.Resources'); pilhaRec.push(rs ? await dicionario(rs, pu) : {});
       for (const f of fp.filhos) await no(f, pu, [0.75, 0, 0, -0.75, 0, H * 0.75]);
-      paginas.push({ w: W * 0.75, h: H * 0.75, conteudo: s, n: s.length, imagens });
+      paginas.push({ w: W * 0.75, h: H * 0.75, conteudo: s, n: s.length, imagens, geo });
     }
-    return { pdf: await montarPdf(paginas), paginas: paginas.length, objetos: paginas.map(p => p.n), avisos: [...avisos] };
+    return { pdf: await montarPdf(paginas), geos: paginas.map(p => p.geo), paginas: paginas.length, objetos: paginas.map(p => p.n), avisos: [...avisos] };
   }
 
   // ---------- DWF → PDF ----------
@@ -3624,7 +3633,7 @@ const DWF = (() => {
       desc.push({ ordem, nome: nm ? nm[1].replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : '', fator, w: pap ? +pap[2] * fator : 841, h: pap ? +pap[3] * fator : 594, w2d: gr[1].replace(/\\/g, '/'), t: gr[2].split(/\s+/).map(Number) });
     }
     if (!desc.length) {
-      if (z.nomes.some(n => /\.fpage$/i.test(n))) return { tipo: 'pdf', pdf: (await xpsParaPdf(z)).pdf };
+      if (z.nomes.some(n => /\.fpage$/i.test(n))) { const x = await xpsParaPdf(z); return { tipo: 'pdf', pdf: x.pdf, geos: x.geos }; }
       throw new Error('nenhuma prancha 2D (W2D) encontrada no DWF');
     }
     desc.sort((a, b) => a.ordem - b.ordem);
@@ -5475,6 +5484,333 @@ async function anDoSiapi(id) {
 
 </script>
 <script>
+// ===== Marcar iguais (v49) =====
+// O analista mostra UM símbolo (clique ou caixa) e o LEO acha os iguais na folha pela forma, sem IA e sem depender de camadas.
+// 1. Peças: cada traço ou preenchimento da folha, com o retângulo mínimo (centro, L × W, ângulo), que não muda quando o símbolo gira.
+// 2. Modelo: do clique, cresce para as peças encostadas que se repetem nos outros símbolos (assim a etiqueta "E5" ao lado não entra).
+// 3. Candidatos: onde há uma peça igual à maior do modelo; tenta as rotações e o espelhado.
+// 4. Conferência: pontos do modelo têm de cair em tinta da mesma cor, e os vazios em vazio. É pela tinta, e não pelos vértices,
+//    porque o AutoCAD divide o mesmo bloco em triângulos diferentes conforme a rotação.
+// Medidas em mm de papel, y para cima. Sem acesso à tela: pranchas.js cuida dela.
+const Iguais = (() => {
+  const MAX_PECA = 60, MAX_MODELO = 45, CEL = 4;
+  const PERTO = 0.12;   // mm: folga para dizer que duas peças se encostam ou que um ponto caiu na tinta
+
+  // ---------- peças ----------
+  // família da cor: tons do mesmo vermelho valem como iguais; 'b' = branco (cobre o que está embaixo); 'n' = preto e cinzas
+  function familia([r, g, b]) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (mn > 243) return 'b';
+    if (d < 80) return 'n';
+    const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return 'c' + Math.round(h) % 6;
+  }
+  function peca(subs, cheio, cor, esp, cam, ord, par) {
+    const p = { subs, cheio, fam: familia(cor), cor: cor.join(), esp, cam, ord, par: !!par };
+    caixa(p); return p;
+  }
+  function caixa(p) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const s of p.subs) for (let i = 0; i < s.length; i += 2) { if (s[i] < x0) x0 = s[i]; if (s[i] > x1) x1 = s[i]; if (s[i + 1] < y0) y0 = s[i + 1]; if (s[i + 1] > y1) y1 = s[i + 1]; }
+    p.x0 = x0; p.y0 = y0; p.x1 = x1; p.y1 = y1;
+  }
+  const lado = p => Math.max(p.x1 - p.x0, p.y1 - p.y0);
+  const encosta = (a, b, f) => a.x0 <= b.x1 + f && b.x0 <= a.x1 + f && a.y0 <= b.y1 + f && b.y0 <= a.y1 + f;
+  function arco(cx, cy, ra, rb, rot, a0, a1) {
+    const n = Math.max(6, Math.ceil(32 * (a1 - a0) / (2 * Math.PI))), s = [], co = Math.cos(rot), si = Math.sin(rot);
+    for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, x = ra * Math.cos(a), y = rb * Math.sin(a); s.push(cx + x * co - y * si, cy + x * si + y * co); }
+    return s;
+  }
+  // DWF (W2D): operações do lerW2D → peças em mm
+  // grandes: só as brancas entram acima de MAX_PECA, porque escondem o que está embaixo
+  const cabe = p => lado(p) <= (p.fam === 'b' && p.cheio ? 5 * MAX_PECA : MAX_PECA);
+  function pecasW2d(pr) {
+    const out = [], { k, ox, oy } = pr, V2 = 2 * Math.PI / 65536;
+    const plano = q => { const s = new Array(q.length * 2); for (let i = 0; i < q.length; i++) { s[2 * i] = q[i][0] * k + ox; s[2 * i + 1] = q[i][1] * k + oy; } return s; };
+    pr.ops.forEach((o, ord) => {
+      let subs, cheio = true;
+      if (o.t === 'L') { subs = [plano(o.p)]; cheio = false; }
+      else if (o.t === 'G') subs = [plano(o.p)];
+      else if (o.t === 'K') subs = o.cs.map(plano);
+      else if (o.t === 'T') { const q = plano(o.p); subs = []; for (let i = 0; i + 5 < q.length; i += 2) subs.push(q.slice(i, i + 6)); }
+      else if (o.t === 'C' || o.t === 'E') {
+        const a0 = o.a0 * V2; let a1 = o.a1 * V2; if (o.a0 === o.a1) a1 = a0 + 2 * Math.PI; else if (a1 < a0) a1 += 2 * Math.PI;
+        cheio = !!o.cheio; subs = [arco(o.c[0] * k + ox, o.c[1] * k + oy, (o.t === 'C' ? o.r : o.ra) * k, (o.t === 'C' ? o.r : o.rb) * k, o.t === 'E' ? o.rot * V2 : 0, a0, a1)];
+      } else return;
+      const p = peca(subs, cheio, o.cor || [0, 0, 0], (o.esp || 0) * k, o.cam || 0, ord, o.t === 'K');
+      if (!cabe(p)) return;
+      // o AutoCAD manda um preenchimento em várias faixas de triângulos seguidas: junta as que se encostam numa peça só
+      const u = out[out.length - 1];
+      if (u && o.t === 'T' && u.faixa && u.cor === p.cor && u.cam === p.cam && u.fim === ord - 1
+        && Math.max(Math.max(u.x1, p.x1) - Math.min(u.x0, p.x0), Math.max(u.y1, p.y1) - Math.min(u.y0, p.y0)) <= MAX_MODELO && toca(p, { ...u, subs: u.subs.slice(-40) }, 0.03)) {
+        u.subs.push(...subs); u.x0 = Math.min(u.x0, p.x0); u.y0 = Math.min(u.y0, p.y0); u.x1 = Math.max(u.x1, p.x1); u.y1 = Math.max(u.y1, p.y1); u.fim = ord; return;
+      }
+      p.fim = ord; p.faixa = o.t === 'T'; out.push(p);
+    });
+    return out;
+  }
+  const visivel = (x, y, rec) => !rec || (x >= rec[0] * 25.4 / 72 && x <= rec[2] * 25.4 / 72 && y >= rec[1] * 25.4 / 72 && y <= rec[3] * 25.4 / 72);
+  // contornos de um preenchimento: cada grupo é um contorno de fora e o que está dentro dele
+  function comFuros(subs) {
+    const l = subs.map(q => { const p = { subs: [q] }; caixa(p); return p; }).sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0)), g = [];
+    for (const p of l) { const d = g.find(q => contida(p, q, 0) && dentro(q.subs[0], p.subs[0][0], p.subs[0][1])); if (d) d.subs.push(p.subs[0]); else g.push(p); }
+    return g.map(p => p.subs);
+  }
+  // letras dentro de símbolos ("F" fumaça × "T" temperatura): textos de até 3 letras, pelo meio
+  function letras(pr) {
+    const curto = s => /^[\p{L}\d]{1,3}$/u.test(s), mm = 25.4 / 72;
+    if (pr.geo) return pr.geo.filter(g => g.txt && curto(g.txt.trim())).map(({ m, x, y, txt, rec }) => ({ s: txt.trim(), x: (x * m[0] + y * m[2] + m[4]) * mm, y: (x * m[1] + y * m[3] + m[5]) * mm, rec })).filter(t => visivel(t.x, t.y, t.rec));
+    return pr.ops.filter(o => o.t === 'X' && curto(o.s.trim())).map(o => {
+      const h = (o.f?.altura || 0) * pr.k, w = o.largura ? o.largura * pr.k : 0.6 * h * o.s.length, a = (o.f?.rot || 0) / 65536 * 2 * Math.PI, co = Math.cos(a), si = Math.sin(a);
+      return { s: o.s.trim(), cam: o.cam || 0, x: o.p[0] * pr.k + pr.ox + (w * co - 0.7 * h * si) / 2, y: o.p[1] * pr.k + pr.oy + (w * si + 0.7 * h * co) / 2 };
+    });
+  }
+  // DWFx (XPS): caminhos guardados pelo conversor, com a matriz até pontos de PDF
+  function pecasGeo(geo) {
+    const out = [], mm = 25.4 / 72;
+    geo.forEach((g, ord) => {
+      if (g.txt) return;
+      const m = g.m, tk = g.ops.split(' '), subs = []; let s = null, x = 0, y = 0, n = [];
+      const por = (a, b) => s.push((a * m[0] + b * m[2] + m[4]) * mm, (a * m[1] + b * m[3] + m[5]) * mm);
+      for (const t of tk) {
+        if (t === 'm') { s = []; subs.push(s); [x, y] = n; por(x, y); }
+        else if (t === 'l') { if (s) { [x, y] = n; por(x, y); } }
+        else if (t === 'c') { if (s) { for (let i = 1; i <= 6; i++) { const u = i / 6, v = 1 - u, a = v * v * v, b = 3 * v * v * u, c = 3 * v * u * u, d = u * u * u; por(a * x + b * n[0] + c * n[2] + d * n[4], a * y + b * n[1] + c * n[3] + d * n[5]); } x = n[4]; y = n[5]; } }
+        else if (t === 'h') { if (s && s.length) s.push(s[0], s[1]); }
+        else { n.push(+t); continue; }
+        n = [];
+      }
+      const bons = subs.filter(q => q.length >= 4); if (!bons.length) return;
+      // o Revit junta traços de vários símbolos num caminho só: traço separado vira peça separada; no preenchimento, só se for grande, e o furo segue com o contorno dele
+      const inteiro = peca(bons, g.cheio, g.cor, g.esp * mm, 0, ord, g.par);
+      const partes = g.cheio && lado(inteiro) <= 12 ? [inteiro] : (g.cheio && bons.length < 500 ? comFuros(bons) : bons.map(q => [q])).map(l => peca(l, g.cheio, g.cor, g.esp * mm, 0, ord, g.par));
+      for (const p of partes) if (cabe(p) && visivel((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, g.rec)) out.push(p);
+    });
+    return out;
+  }
+  // retângulo mínimo em volta da peça: centro, L ≥ W e o ângulo do lado maior
+  function medir(p) {
+    if (p.L !== undefined) return p;
+    const pt = []; for (const s of p.subs) for (let i = 0; i < s.length; i += 2) pt.push([s[i], s[i + 1]]);
+    pt.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const meia = l => { const q = []; for (const c of l) { while (q.length > 1) { const a = q[q.length - 2], b = q[q.length - 1]; if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) <= 1e-9) q.pop(); else break; } q.push(c); } q.pop(); return q; };
+    const hs = [...meia(pt), ...meia(pt.slice().reverse())];
+    const rets = [];
+    for (let i = 0; i < hs.length; i++) {
+      const a = hs[i], b = hs[(i + 1) % hs.length], n = Math.hypot(b[0] - a[0], b[1] - a[1]); if (n < 1e-6) continue;
+      const ux = (b[0] - a[0]) / n, uy = (b[1] - a[1]) / n; let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (const q of hs) { const u = q[0] * ux + q[1] * uy, v = q[1] * ux - q[0] * uy; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
+      const w = u1 - u0, t = v1 - v0, ang = Math.atan2(uy, ux); rets.push({ ar: w * t, L: Math.max(w, t), W: Math.min(w, t), an: w >= t ? ang : ang + Math.PI / 2 });
+    }
+    // empate (num triângulo, os três lados dão a mesma área): vale o retângulo mais comprido, e guarda todos os ângulos possíveis
+    const ar = Math.min(...rets.map(q => q.ar)), emp = rets.filter(q => q.ar <= ar * 1.03 + 1e-6), m = emp.reduce((a, b) => b.L > a.L ? b : a, { L: 0, W: 0, an: 0 });
+    p.ans = []; for (const q of emp) if (q.L > m.L * 0.97 && p.ans.every(a => Math.abs(Math.sin(a - q.an)) > 0.02)) p.ans.push(q.an);
+    if (!p.ans.length) p.ans.push(0);
+    // centro de massa do contorno convexo: gira junto com o desenho
+    let cx = 0, cy = 0, s2 = 0; const o = hs[0] || pt[0];
+    for (let i = 1; i + 1 < hs.length; i++) { const z = (hs[i][0] - o[0]) * (hs[i + 1][1] - o[1]) - (hs[i][1] - o[1]) * (hs[i + 1][0] - o[0]); s2 += z; cx += z * (o[0] + hs[i][0] + hs[i + 1][0]) / 3; cy += z * (o[1] + hs[i][1] + hs[i + 1][1]) / 3; }
+    if (Math.abs(s2) > 1e-6) { cx /= s2; cy /= s2; } else { cx = (p.x0 + p.x1) / 2; cy = (p.y0 + p.y1) / 2; }
+    p.cx = cx; p.cy = cy; p.L = m.L; p.W = m.W; p.an = p.ans[0];
+    p.redonda = hs.length > 8 && m.W > 0.93 * m.L;
+    return p;
+  }
+
+  // ---------- folha: índices por célula ----------
+  class Folha {
+    constructor(pecas, escala, letras) { this.pecas = pecas; this.letras = letras; this.escala = escala || (() => null); this.fams = new Map(); }
+    // peças de uma família (mais as brancas, que cobrem), por célula da caixa e por célula do centro
+    fam(f) {
+      let i = this.fams.get(f); if (i) return i;
+      i = { l: [], cel: new Map(), cen: new Map() }; this.fams.set(f, i);
+      const por = (m, k, p) => { const l = m.get(k); if (l) l.push(p); else m.set(k, [p]); };
+      for (const p of this.pecas) {
+        if (p.fam !== f && !(p.fam === 'b' && p.cheio)) continue;
+        for (let a = Math.floor((p.x0 - 0.5) / CEL); a <= Math.floor((p.x1 + 0.5) / CEL); a++) for (let b = Math.floor((p.y0 - 0.5) / CEL); b <= Math.floor((p.y1 + 0.5) / CEL); b++) por(i.cel, a * 100003 + b, p);
+        if (p.fam === f) { medir(p); i.l.push(p); por(i.cen, Math.floor(p.cx / CEL) * 100003 + Math.floor(p.cy / CEL), p); }
+      }
+      return i;
+    }
+    // o ponto está na tinta desta família? Vale a peça de cima: branco por cima apaga
+    tinta(ix, x, y, f) {
+      let ord = -1, sim = false; const l = ix.cel.get(Math.floor(x / CEL) * 100003 + Math.floor(y / CEL)); if (!l) return false;
+      for (const p of l) if (p.ord >= ord && x >= p.x0 - f - p.esp && x <= p.x1 + f + p.esp && y >= p.y0 - f - p.esp && y <= p.y1 + f + p.esp && cobre(p, x, y, p.fam === 'b' ? 0 : f)) { ord = p.ord; sim = p.fam !== 'b'; }
+      return sim;
+    }
+    // há peça igual a t (tamanho × e) com centro em x,y?
+    temPeca(ix, t, e, x, y, f) {
+      const d = Math.max(0.1, 0.08 * t.L * e);
+      for (let a = Math.floor((x - f) / CEL); a <= Math.floor((x + f) / CEL); a++) for (let b = Math.floor((y - f) / CEL); b <= Math.floor((y + f) / CEL); b++)
+        for (const p of ix.cen.get(a * 100003 + b) || []) if (p.cheio === t.cheio && Math.abs(p.L - t.L * e) < d && Math.abs(p.W - t.W * e) < d && Math.hypot(p.cx - x, p.cy - y) < f) return true;
+      return false;
+    }
+  }
+  function distSeg(x, y, ax, ay, bx, by) { const vx = bx - ax, vy = by - ay, l = vx * vx + vy * vy, t = l ? Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / l)) : 0; return Math.hypot(ax + t * vx - x, ay + t * vy - y); }
+  function dentro(s, x, y) { let d = false; for (let i = 0, j = s.length - 2; i < s.length; j = i, i += 2) if ((s[i + 1] > y) !== (s[j + 1] > y) && x < (s[j] - s[i]) * (y - s[i + 1]) / (s[j + 1] - s[i + 1]) + s[i]) d = !d; return d; }
+  function cobre(p, x, y, f) {
+    if (p.cheio) { let d = false; for (const s of p.subs) if (dentro(s, x, y)) { if (!p.par) return true; d = !d; } if (d) return true; if (!f) return false; }
+    const lim = p.cheio ? f : f + p.esp / 2;
+    for (const s of p.subs) {
+      for (let i = 2; i < s.length; i += 2) if (distSeg(x, y, s[i - 2], s[i - 1], s[i], s[i + 1]) <= lim) return true;
+      if (p.cheio && s.length > 4 && distSeg(x, y, s[s.length - 2], s[s.length - 1], s[0], s[1]) <= lim) return true;
+    }
+    return false;
+  }
+
+  // ---------- transformação modelo → candidato ----------
+  // w = z + giro(p − c), com espelho opcional; r = [cos, sen] × escala
+  const levar = (t, x, y) => { const dx = x - t.cx, dy = t.esp ? t.cy - y : y - t.cy; return [t.x + dx * t.a - dy * t.b, t.y + dx * t.b + dy * t.a]; };
+  // jeitos de pôr a peça a do modelo sobre a peça p: o retângulo mínimo não diz o lado, então tenta todos
+  function jeitos(a, p, e) {
+    const out = [], quad = a.W > 0.8 * a.L, n = a.redonda ? 24 : quad ? 4 : 2, passo = 2 * Math.PI / n;
+    for (const an of a.redonda ? [p.an] : p.ans) for (const esp of [0, 1]) for (let q = 0; q < n; q++) { const g = an + (esp ? a.an : -a.an) + q * passo; out.push({ cx: a.cx, cy: a.cy, x: p.cx, y: p.cy, a: Math.cos(g) * e, b: Math.sin(g) * e, e, esp }); }
+    return out;
+  }
+  const parecidas = (ix, a, serve) => { const out = []; for (const p of ix.l) { if (p.cheio !== a.cheio) continue; const e = p.L / a.L; if (e > 0.25 && e < 4 && Math.abs(p.W - a.W * e) < Math.max(0.1, 0.08 * p.L) && serve(e, p)) out.push([p, e]); } return out; };
+
+  // ---------- modelo ----------
+  // peça sob o clique: primeiro a mais perto dele, depois a colorida, depois a menor
+  function pecaNoClique(fo, x, y, tol) {
+    let m = null, mv = Infinity;
+    for (const p of fo.pecas) {
+      if (p.fam === 'b' || x < p.x0 - tol || x > p.x1 + tol || y < p.y0 - tol || y > p.y1 + tol || lado(p) > MAX_MODELO || lado(p) < 0.3) continue;
+      let d = 0; while (d <= tol && !cobre(p, x, y, d)) d += tol / 8;
+      const v = (d > tol ? 1000 : 60 * d / tol) + lado(p) + (p.fam === 'n' ? 30 : 0);
+      if (v < mv) { mv = v; m = p; }
+    }
+    return m;
+  }
+  const meio = c => [(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2];
+  const soRisco = T => T.length < 3 && T.every(t => !t.cheio && t.subs[0].length <= 6);   // um ou dois riscos: existe em todo lugar, não serve de símbolo
+  // letras no meio do símbolo de lado d
+  const letraEm = (fo, [x, y], d) => fo.letras.filter(t => Math.hypot(t.x - x, t.y - y) < 0.3 * d).map(t => t.s);
+  const uniao = T => T.reduce((c, p) => ({ x0: Math.min(c.x0, p.x0), y0: Math.min(c.y0, p.y0), x1: Math.max(c.x1, p.x1), y1: Math.max(c.y1, p.y1) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+  const contida = (p, c, f) => p.x0 >= c.x0 - f && p.x1 <= c.x1 + f && p.y0 >= c.y0 - f && p.y1 <= c.y1 + f;
+  function toca(p, q, f = PERTO) { // alguma ponta ou meio de trecho de uma em cima da outra
+    const t = (a, b) => a.subs.some(s => { for (let i = 0; i < s.length; i += 2) { if (cobre(b, s[i], s[i + 1], f)) return true; if (i && cobre(b, (s[i] + s[i - 2]) / 2, (s[i + 1] + s[i - 1]) / 2, f)) return true; } return false; });
+    return encosta(p, q, f) && (t(p, q) || t(q, p));
+  }
+  function doClique(fo, x, y, tol) {
+    const p0 = pecaNoClique(fo, x, y, tol); if (!p0) return null;
+    const ix = fo.fam(p0.fam), T = [medir(p0)];
+    // outros lugares com a mesma peça (amostra), cada um com os jeitos ainda possíveis
+    let outros = parecidas(ix, p0, e => e > 0.95 && e < 1.05).filter(([p]) => p !== p0);
+    if (outros.length > 120) { const n = outros.length / 120; outros = Array.from({ length: 120 }, (_, i) => outros[Math.floor(i * n)]); }
+    let inst = outros.map(([p, e]) => jeitos(p0, p, e));
+    for (let volta = 0; volta < 12; volta++) {
+      const c = uniao(T), D = lado(c); let entrou = false;
+      const viz = ix.l.filter(p => !T.includes(p) && encosta(p, c, PERTO) && lado(p) <= MAX_MODELO && (contida(p, c, 0.05) || contida(c, p, 0.05) || T.some(t => toca(p, t))));
+      const novas = [], fraco = soRisco(T);   // então vale a vizinha que mais se repete
+      const exige = fraco ? 2 : 0.6 * inst.length;
+      for (const p of viz) {
+        const u = uniao([...T, p]); if (lado(u) > MAX_MODELO) continue;
+        const f = Math.max(0.15, 0.05 * lado(u));
+        const ficam = inst.map(js => js.filter(j => fo.temPeca(ix, p, j.e, ...levar(j, p.cx, p.cy), f)));
+        const n = ficam.filter(js => js.length).length;
+        if (inst.length >= 2 ? n >= exige : p.L <= 5 * Math.max(D, 1) && lado(u) <= 20) novas.push({ p, n });
+      }
+      novas.sort((a, b) => b.n - a.n || a.p.L - b.p.L); if (fraco) novas.length = Math.min(1, novas.length);
+      for (const { p } of novas) {
+        const f = Math.max(0.15, 0.05 * lado(uniao([...T, p]))), ficam = inst.map(js => js.filter(j => fo.temPeca(ix, p, j.e, ...levar(j, p.cx, p.cy), f))).filter(js => js.length);
+        if (inst.length >= 2 && ficam.length < exige) continue;
+        T.push(p); if (inst.length >= 2) inst = ficam; entrou = true;
+      }
+      if (!entrou || T.length > 400) break;
+    }
+    // o miolo sempre entra, mesmo se varia: é ele que separa o extintor ABC do de CO2
+    const c = uniao(T), D = lado(c);
+    for (const p of ix.l) if (!T.includes(p) && contida(p, c, 0.02) && p.L >= 0.1 * D && (p.cheio || T.some(t => t.cheio === false && t.subs.some(s => s.length > 6 && dentro(s, p.cx, p.cy))))) T.push(p);
+    // a marca vai no meio do que está debaixo do clique, e não no meio do conjunto (que pode ter puxado a etiqueta ao lado)
+    const alvo = uniao([p0, ...T.filter(p => x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1)]);
+    return { fam: p0.fam, T, c, m: meio(alvo), risco: soRisco(T), d: lado(alvo), letra: letraEm(fo, meio(alvo), lado(alvo)) };
+  }
+  // caixa: a família de cor com mais desenho inteiro dentro dela
+  function daCaixa(fo, x0, y0, x1, y1) {
+    const c = { x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) }, por = new Map();
+    for (const p of fo.pecas) if (p.fam !== 'b' && contida(p, c, 0)) { const l = por.get(p.fam); if (l) l.push(p); else por.set(p.fam, [p]); }
+    const peso = l => l.reduce((s, p) => s + medir(p).L, 0) * (l[0].fam === 'n' ? 0.05 : 1);
+    const T = [...por.values()].sort((a, b) => peso(b) - peso(a))[0];
+    if (!T) return null; const u = uniao(T); return { fam: T[0].fam, T, c: u, m: meio(u), risco: T.length < 2 && soRisco(T), d: lado(u), letra: letraEm(fo, meio(u), lado(u)) };
+  }
+
+  // ---------- procurar ----------
+  function amostras(fo, ix, mod) {
+    const { T, c } = mod, D = lado(c), passo = Math.max(0.08, D / 45), maior = Math.max(...T.map(p => p.L)), tinta = [], porPeca = [], cheias = [], vazios = [];
+    for (const p of T) {
+      const l = [];
+      if (p.cheio) { const q = Math.max(0.06, Math.min(passo, p.W / 5 || passo)); for (let x = p.x0 + q / 2; x < p.x1; x += q) for (let y = p.y0 + q / 2; y < p.y1; y += q) if (cobre(p, x, y, 0)) l.push([x, y]); }
+      else for (const s of p.subs) for (let i = 2; i < s.length; i += 2) { const n = Math.max(1, Math.ceil(Math.hypot(s[i] - s[i - 2], s[i + 1] - s[i - 1]) / passo)); for (let k = 0; k < n; k++) l.push([s[i - 2] + (s[i] - s[i - 2]) * (k + 0.5) / n, s[i - 1] + (s[i + 1] - s[i - 1]) * (k + 0.5) / n]); }
+      const v = l.filter(([x, y]) => fo.tinta(ix, x, y, 0.02)), n = Math.max(1, Math.ceil(v.length / 120)), a = v.filter((_, i) => i % n === 0);
+      tinta.push(...a); if (p.L > 0.12 * maior && a.length > 3) { porPeca.push(a); if (p.cheio) cheias.push(a); }
+    }
+    for (let x = c.x0 + passo / 2; x < c.x1; x += passo) for (let y = c.y0 + passo / 2; y < c.y1; y += passo) if (!fo.tinta(ix, x, y, 0.22)) vazios.push([x, y]);
+    // vazios na caixa de cada miolo cheio: um quadrado no lugar de um triângulo é reprovado aqui
+    const miolos = T.filter(p => p.cheio && p.L > 0.12 * maior).map(p => vazios.filter(([x, y]) => x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1)).filter(l => l.length > 7);
+    // beira de fora de cada cheio: onde no modelo é vazio, tem de ser vazio (um retângulo dentro de uma mancha maior não é o símbolo)
+    const beiras = T.filter(p => p.cheio && p.L > 0.12 * maior).map(p => {
+      const l = [], g = 0.3, q = Math.max(passo, 0.15);
+      for (let x = p.x0 - g; x <= p.x1 + g; x += q) for (let y = p.y0 - g; y <= p.y1 + g; y += q) if (!cobre(p, x, y, 0.2) && cobre(p, x, y, 0.4) && !fo.tinta(ix, x, y, 0.1)) l.push([x, y]);
+      return l;
+    }).filter(l => l.length > 7);
+    // símbolo com centenas de traços (chuveiro do Revit): uma amostra espalhada basta
+    const ralo = (l, n) => { const k = Math.ceil(l.length / n); return k > 1 ? l.filter((_, i) => i % k === 0) : l; };
+    return { tinta: ralo(tinta, 1200), porPeca: ralo(porPeca, 40), vazios: ralo(vazios, 1000), miolos: ralo(miolos, 40), cheias: ralo(cheias, 40), beiras: ralo(beiras, 40) };
+  }
+  // serve(e, x, y) diz se o tamanho e é aceito naquele ponto
+  function procurar(fo, mod, serve) {
+    const ix = fo.fam(mod.fam), { T, c } = mod, A = amostras(fo, ix, mod); if (!A.tinta.length) return [];
+    const [mx, my] = mod.m, maior = Math.max(...T.map(p => p.L)), anc = [], res = [];
+    for (const p of T.slice().sort((a, b) => b.L - a.L)) { if (anc.length === 4 || p.L < 0.12 * maior) break; if (anc.every(q => Math.abs(q.L - p.L) > 0.03 * maior || Math.abs(q.W - p.W) > 0.03 * maior || q.cheio !== p.cheio)) anc.push(p); }
+    const parte = (l, t, f) => { let n = 0; for (const [x, y] of l) { const [a, b] = levar(t, x, y); if (fo.tinta(ix, a, b, f)) n++; } return n / l.length; };
+    const poucos = A.tinta.filter((_, i) => i % Math.ceil(A.tinta.length / 24) === 0);
+    for (const a of anc) for (const [p, e] of parecidas(ix, a, (e, p) => serve(e, p.cx, p.cy))) {
+      const f = Math.max(0.09, 0.012 * maior * e);
+      for (const t of jeitos(a, p, e)) {
+        const [x, y] = levar(t, mx, my);
+        if (res.some(r => r.nota > 1.95 && Math.abs(r.x - x) < 0.3 && Math.abs(r.y - y) < 0.3)) continue;   // este já está achado
+        let fora = 0; for (const [u, v] of poucos) if (!fo.tinta(ix, ...levar(t, u, v), f) && ++fora > 0.3 * poucos.length) break;
+        if (fora > 0.3 * poucos.length) continue;
+        const ti = parte(A.tinta, t, f); if (ti < 0.88) continue;
+        if (A.porPeca.some(l => parte(l, t, f) < 0.8)) continue;
+        const va = A.vazios.length ? 1 - parte(A.vazios, t, 0.03) : 1; if (va < 0.78) continue;
+        if (A.cheias.some(l => parte(l, t, 0.02) < 0.82)) continue;   // sem folga: miolo vazado ou com X não vale por miolo cheio
+        if (A.beiras.some(l => parte(l, t, 0.02) > 0.3)) continue;
+        if (A.miolos.some(l => parte(l, t, 0.03) > 0.25)) continue;
+        res.push({ nota: ti + va, x, y, e, t });
+      }
+    }
+    // o mesmo símbolo aparece por mais de uma peça ou jeito: fica o de melhor nota, e ninguém usa a mesma tinta duas vezes
+    res.sort((a, b) => b.nota - a.nota); const usada = new Set(), out = [];
+    for (const r of res) {
+      const cs = new Set(A.tinta.map(([x, y]) => { const [a, b] = levar(r.t, x, y); return Math.round(a * 4) * 100003 + Math.round(b * 4); }));
+      let n = 0; for (const k of cs) if (usada.has(k)) n++;
+      if (n > 0.35 * cs.size) continue;
+      for (const k of cs) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) usada.add(k + i * 100003 + j);
+      const tem = letraEm(fo, [r.x, r.y], mod.d * r.e); if (mod.letra.every(s => tem.includes(s))) out.push({ x: r.x, y: r.y, e: r.e, cantos: [[c.x0, c.y0], [c.x1, c.y0], [c.x1, c.y1], [c.x0, c.y1]].map(q => levar(r.t, ...q)) });
+    }
+    return out;
+  }
+  // acha os iguais do mesmo tamanho real: no papel, ou no tamanho que a escala da janela dá (térreo 1:125 e mezanino 1:100).
+  // Só achou ele mesmo? Pode ter sido clicado na legenda, que costuma ter outro tamanho: tenta o tamanho que mais se repete.
+  function achar(fo, mod) {
+    const [mx, my] = mod.m, em = fo.escala(mx, my);
+    const perto = (e, v) => Math.abs(e / v - 1) < 0.035;
+    const itens = procurar(fo, mod, (e, x, y) => { if (perto(e, 1)) return true; const el = em && fo.escala(x, y); return !!el && perto(e, el / em); });
+    if (itens.length > 1) return { itens, legenda: false };
+    const todos = procurar(fo, mod, e => e > 0.3 && e < 3).filter(r => Math.hypot(r.x - mx, r.y - my) > 1);
+    const melhor = lado(mod.c) < 2 ? [] : todos.map(r => todos.filter(q => perto(q.e, r.e))).sort((a, b) => b.length - a.length)[0] || [];
+    return melhor.length > 1 ? { itens: melhor, legenda: true } : { itens, legenda: false };
+  }
+  // folha pronta para a busca. pr: prancha do lerPranchas (ops) ou com geo (DWFx); ocultas: camadas desligadas
+  function folha(pr, escala, ocultas) {
+    const vis = l => ocultas?.size ? l.filter(p => !ocultas.has(p.cam)) : l;
+    return new Folha(vis(pr.geo ? pecasGeo(pr.geo) : pecasW2d(pr)), escala, vis(letras(pr)));
+  }
+  return { folha, doClique, daCaixa, achar };
+})();
+if (typeof module !== 'undefined') module.exports = Iguais;
+
+</script>
+<script>
 // ===== Visualizador de pranchas DWF/DWFx (v34) =====
 // Abre o DWF no próprio navegador (sem bibliotecas novas): pranchas, zoom, arrastar, camadas, buscar texto,
 // medir com a escala de cada janela da prancha (ou calibrada), linha-cota com ortogonal (F8), agarrar nos pontos (F3),
@@ -5603,7 +5939,7 @@ async function vCarregar(nome, buf) {
     const pdfjs = typeof tPdfjs === 'function' ? await tPdfjs() : globalThis.pdfjsLib;
     const bytes = r.pdf instanceof Blob ? await r.pdf.arrayBuffer() : r.pdf.buffer ? r.pdf : new Uint8Array(r.pdf);
     V.arq.pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes.buffer ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : bytes), isEvalSupported: false }).promise;
-    for (let i = 1; i <= V.arq.pdf.numPages; i++) { const pg = await V.arq.pdf.getPage(i), vp = pg.getViewport({ scale: 1 }); V.arq.pranchas.push({ nome: 'Folha ' + i, w: vp.width * 25.4 / 72, h: vp.height * 25.4 / 72, pg, camadas: {}, vps: [] }); }
+    for (let i = 1; i <= V.arq.pdf.numPages; i++) { const pg = await V.arq.pdf.getPage(i), vp = pg.getViewport({ scale: 1 }); V.arq.pranchas.push({ nome: 'Folha ' + i, w: vp.width * 25.4 / 72, h: vp.height * 25.4 / 72, pg, camadas: {}, vps: [], geo: r.geos?.[i - 1] }); }
   }
   V.cache = []; V.pi = 0; V.camOff = new Set(); V.sel = null; V.desf = []; V.pts = []; V.busca = { termo: '', achados: [], i: -1 };
   $('#v-inicio').hidden = true;
@@ -5678,7 +6014,7 @@ function vRedimensionar() {
 }
 function vIrPrancha(i) {
   if (!V.arq) return;
-  V.pi = Math.max(0, Math.min(V.arq.pranchas.length - 1, i)); V.pts = []; V.sel = null; V.mexeu = false;
+  V.pi = Math.max(0, Math.min(V.arq.pranchas.length - 1, i)); V.pts = []; V.sel = null; V.caixa = V.modelo = null; V.mexeu = false;
   vPreparar(V.pi); vAjustar(); vDesenharPainel();
 }
 function vAjustar() {
@@ -5904,10 +6240,19 @@ function vApagar(it) {
   const l = vDadosPrancha().itens, j = l.indexOf(it); if (j < 0) return;
   l.splice(j, 1); V.desf.push({ op: 'del', pi: V.pi, it }); if (V.sel === it) V.sel = null; vMudou();
 }
+// v49: várias marcas de uma vez (Marcar iguais); um Ctrl+Z desfaz todas
+function vAddLote(its) {
+  const base = { analista: analistaAtual() || '', em: agora() }; its.forEach(it => Object.assign(it, base, { id: vId() }));
+  vDadosPrancha().itens.push(...its); V.desf.push({ op: 'add', pi: V.pi, its }); vMudou();
+}
+function vApagarLote(its) {
+  const pr = vDadosPrancha(), fora = new Set(its); pr.itens = pr.itens.filter(i => !fora.has(i));
+  V.desf.push({ op: 'del', pi: V.pi, its }); if (fora.has(V.sel)) { V.sel = null; vStatusSel(); } vMudou();
+}
 function vDesfazer() {
   const u = V.desf.pop(); if (!u) return;
-  const l = vDadosPrancha(u.pi).itens;
-  if (u.op === 'add') { const j = l.indexOf(u.it); if (j >= 0) l.splice(j, 1); } else if (u.op === 'del') l.push(u.it);
+  const l = vDadosPrancha(u.pi).itens, its = u.its || [u.it];
+  if (u.op === 'add') { const fora = new Set(its); vDadosPrancha(u.pi).itens = l.filter(i => !fora.has(i)); } else if (u.op === 'del') l.push(...its);
   if (u.op === 'cal') vDadosPrancha(u.pi).cal = u.antes;
   if (u.op === 'mov') { vTransladar(u.it, -u.dx, -u.dy); }
   if (u.op === 'rot') { vGirar(u.it, u.c, -u.ang); }
@@ -5948,7 +6293,7 @@ function vOrto(pt, base) {
 }
 function vPontoMouse(e) {
   const r = $('#v-canvas').getBoundingClientRect(); let pt = vPapel(e.clientX - r.left, e.clientY - r.top);
-  if (V.ferr !== 'mao' && V.ferr !== 'contar') { pt = vAgarrar(pt); if (['linha', 'dist', 'area', 'cal', 'mover', 'copiar', 'girar'].includes(V.ferr)) pt = vOrto(pt, V.pts[V.pts.length - 1]); }
+  if (!['mao', 'contar', 'iguais'].includes(V.ferr)) { pt = vAgarrar(pt); if (['linha', 'dist', 'area', 'cal', 'mover', 'copiar', 'girar'].includes(V.ferr)) pt = vOrto(pt, V.pts[V.pts.length - 1]); }
   else V.snap = null;
   return pt;
 }
@@ -5963,6 +6308,7 @@ const V_FERR = {
   ret: { nome: 'Retângulo (REC)', dica: 'Clique dois cantos. Ou preencha largura × altura (m) e clique o canto.' },
   texto: { nome: 'Texto (T)', dica: 'Clique onde vai o texto, digite e Enter.' },
   contar: { nome: 'Contar (CO)', dica: 'Escolha a legenda no painel e clique sobre cada preventivo. Botão direito sobre uma marca apaga.' },
+  iguais: { nome: 'Marcar iguais (MI)', dica: 'Clique em um símbolo, ou cerque-o com uma caixa: o LEO marca todos os iguais desta folha na legenda escolhida.' },
   pav: { nome: 'Pavimento', dica: 'Desenhe um retângulo em volta do pavimento e dê um nome. A contagem mostra o total de cada pavimento.' },
   mover: { nome: 'Mover (M)', dica: 'Clique na marcação (ou selecione antes), depois o ponto base e o ponto de destino. Digite a distância e Enter para mover na direção do mouse.' },
   girar: { nome: 'Girar (RO)', dica: 'Clique na marcação (ou selecione antes), depois o ponto base. Gire com o mouse e clique, ou digite o ângulo em graus e Enter (positivo = anti-horário, como no AutoCAD).' },
@@ -5971,10 +6317,11 @@ const V_FERR = {
 };
 function vFerramenta(f) {
   if (!V_FERR[f]) return;
-  if (f === 'contar' && !V.legAtiva) { if (!V.dados?.legendas?.length) { aviso('Escolha ou crie uma legenda em "Contagem", à direita.', 'info', 5000); $('#v-leg-sel')?.focus(); return; } V.legAtiva = V.dados.legendas[0].id; }
+  if (!V.dados?.legendas?.some(l => l.id === V.legAtiva)) V.legAtiva = null;   // sobrou do processo anterior
+  if ((f === 'contar' || f === 'iguais') && !V.legAtiva) { if (!V.dados?.legendas?.length) { aviso('Escolha ou crie uma legenda em "Contagem", à direita.', 'info', 5000); $('#v-leg-sel')?.focus(); return; } V.legAtiva = V.dados.legendas[0].id; }
   if (f !== 'mao') V.ultFerr = f;
-  V.ferr = f; V.pts = []; vTextoFechar();
-  if (f === 'contar') Docs.seguirLegenda();
+  V.ferr = f; V.pts = []; V.caixa = null; vTextoFechar();
+  if (f === 'contar' || f === 'iguais') Docs.seguirLegenda();
   V.movIt = (f === 'mover' || f === 'copiar' || f === 'girar') ? V.sel : null;
   document.querySelectorAll('#v-ferr button[data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === f));
   $('#v-opc-circ').hidden = f !== 'circ'; $('#v-opc-ret').hidden = f !== 'ret'; vOpcoesVis();
@@ -6029,6 +6376,35 @@ function vClique(pt, e) {
   }
   if (f === 'dist' || f === 'area') { V.pts.push(pt); vPedirDesenho(); }
 }
+// v49: MARCAR IGUAIS – o analista mostra um símbolo (clique em a, ou caixa de a até b) e os iguais da folha aberta entram na contagem
+async function vMarcarIguais(a, b) {
+  const arq = V.arq, pi = V.pi, leg = V.legAtiva; if (!arq || !leg || V.procurando) return;
+  V.procurando = true; vStatus('Procurando os iguais…'); $('#v-canvas').style.cursor = 'progress';
+  await new Promise(ok => setTimeout(ok, 30));   // deixa o aviso aparecer antes da conta
+  try {
+    if (V.arq !== arq || V.pi !== pi || V.legAtiva !== leg || V.ferr !== 'iguais') return;
+    const c = vPreparar(pi), ch = [...V.camOff].join();
+    if (c.iguais?.ch !== ch) c.iguais = { ch, folha: Iguais.folha(arq.pranchas[pi], (x, y) => vEscalaEm([x, y])?.mmPorM, V.camOff) };
+    const fo = c.iguais.folha, mod = b ? Iguais.daCaixa(fo, a[0], a[1], b[0], b[1]) : Iguais.doClique(fo, a[0], a[1], 6 / V.vista.s);
+    if (!mod) { aviso(b ? 'Não há símbolo inteiro dentro da caixa. Cerque o símbolo todo.' : 'Não achei um símbolo aqui. Clique em cima do traço ou cerque o símbolo com uma caixa. Se ele for uma imagem, marque à mão com "Contar".', 'info', 7000); return; }
+    V.modelo = mod.c; clearTimeout(V.modeloT); V.modeloT = setTimeout(() => { V.modelo = null; vPedirDesenho(); }, 4000);
+    if (mod.risco) { aviso('Só peguei um risco do desenho. Cerque o símbolo inteiro com uma caixa.', 'info', 6000); return; }
+    const { itens, legenda } = Iguais.achar(fo, mod);
+    if (itens.length < 2 && !legenda) { aviso('Não achei outro igual nesta folha. Tente cercar só o símbolo com uma caixa, sem a etiqueta, ou marque à mão com "Contar".', 'info', 7000); return; }
+    // já marcado = há marca desta legenda dentro do símbolo (cada marca vale por um símbolo só)
+    const ja = new Set(vDadosPrancha().itens.filter(i => i.tipo === 'marca' && i.leg === leg)), lote = vId();
+    const novos = itens.filter(q => {
+      let m = null, md = Infinity; for (const i of ja) { const d = Math.hypot(i.c[0] - q.x, i.c[1] - q.y); if (d < md && (d < 1.5 || vDentro(i.c, q.cantos))) { m = i; md = d; } }
+      return !(m && ja.delete(m));
+    });
+    if (novos.length) vAddLote(novos.map(q => ({ tipo: 'marca', leg, c: [q.x, q.y], lote })));
+    const nome = V.dados.legendas.find(l => l.id === leg)?.nome || '', pulados = itens.length - novos.length;
+    vFerramenta('contar');
+    aviso((novos.length ? `LEO marcou ${novos.length} em "${nome}"` : `Os ${itens.length} iguais já estavam marcados em "${nome}"`) + (novos.length && pulados ? ` (${pulados} já estavam marcados)` : '') + '. '
+      + (legenda ? 'O símbolo da legenda tem outro tamanho: confira com atenção. ' : '') + 'Confira: botão direito apaga uma marca errada, clique marca o que faltou.', 'ok', 9000);
+  } catch (e) { aviso('Não consegui procurar os iguais: ' + e.message, 'erro', 8000); }
+  finally { V.procurando = false; V.mudoAte = performance.now() + 400; vStatus(''); $('#v-canvas').style.cursor = V.ferr === 'mao' ? 'grab' : 'crosshair'; vPedirDesenho(); }
+}
 // v34: MOVER e COPIAR (como no AutoCAD): ponto base → destino
 function vTransladar(it, dx, dy) {
   if (it.pts) it.pts = it.pts.map(q => [q[0] + dx, q[1] + dy]);
@@ -6053,7 +6429,7 @@ function vGirarFim(ang) {
 }
 function vMoverPara(pt) {
   const it = V.movIt, b = V.pts[0], dx = pt[0] - b[0], dy = pt[1] - b[1];
-  if (V.ferr === 'copiar') { const n = vTransladar(JSON.parse(JSON.stringify(it)), dx, dy); delete n.id; vAdd(n); return; }
+  if (V.ferr === 'copiar') { const n = vTransladar(JSON.parse(JSON.stringify(it)), dx, dy); delete n.id; delete n.lote; vAdd(n); return; }   // cópia conta como feita à mão: não sai no "desfazer tudo"
   vTransladar(it, dx, dy); V.desf.push({ op: 'mov', pi: V.pi, it, dx, dy }); V.sel = it; vMudou(); vFerramenta('mao'); V.sel = it; vStatusSel();
 }
 function vTerminar() {
@@ -6087,11 +6463,11 @@ function vComando(txt) {
   if (m) { vFerramenta('ret'); $('#v-ret-l').value = m[1]; $('#v-ret-a').value = m[2]; aviso(`Clique o canto do retângulo ${m[1]} × ${m[2]} m.`, 'info', 4000); return; }
   if (V.ferr === 'girar' && V.movIt && V.pts.length && /^-?\d+(?:[.,]\d+)?$/.test(t)) { vGirarFim(parseFloat(t.replace(',', '.')) * Math.PI / 180); return; }
   const n = vNum(t); if (n != null && /^[\d.,]+$/.test(t)) { if (!vNumeroDigitado(n)) aviso('Escolha uma ferramenta antes do número.', 'info'); return; }
-  const mapa = { L: 'linha', LINE: 'linha', LINHA: 'linha', DI: 'dist', DIST: 'dist', AA: 'area', AREA: 'area', ÁREA: 'area', C: 'circ', CIRCLE: 'circ', CIRCULO: 'circ', REC: 'ret', RECTANG: 'ret', RET: 'ret', T: 'texto', TEXTO: 'texto', DT: 'texto', MT: 'texto', CO: 'contar', CONTAR: 'contar', PAV: 'pav', CAL: 'cal', CALIBRAR: 'cal', S: 'mao', MAO: 'mao', M: 'mover', MOVE: 'mover', MOVER: 'mover', RO: 'girar', ROTATE: 'girar', ROTACIONAR: 'girar', ROTACAO: 'girar', ROTAÇÃO: 'girar', GIRAR: 'girar', MV: 'mover', CP: 'copiar', COPY: 'copiar', COPIAR: 'copiar' };
+  const mapa = { L: 'linha', LINE: 'linha', LINHA: 'linha', DI: 'dist', DIST: 'dist', AA: 'area', AREA: 'area', ÁREA: 'area', C: 'circ', CIRCLE: 'circ', CIRCULO: 'circ', REC: 'ret', RECTANG: 'ret', RET: 'ret', T: 'texto', TEXTO: 'texto', DT: 'texto', MT: 'texto', CO: 'contar', CONTAR: 'contar', MI: 'iguais', IGUAIS: 'iguais', PAV: 'pav', CAL: 'cal', CALIBRAR: 'cal', S: 'mao', MAO: 'mao', M: 'mover', MOVE: 'mover', MOVER: 'mover', RO: 'girar', ROTATE: 'girar', ROTACIONAR: 'girar', ROTACAO: 'girar', ROTAÇÃO: 'girar', GIRAR: 'girar', MV: 'mover', CP: 'copiar', COPY: 'copiar', COPIAR: 'copiar' };
   if (mapa[t]) { vFerramenta(mapa[t]); return; }
   if (t === 'Z' || t === 'ZE' || t === 'ZOOM') { vAjustar(); return; }
   if (t === 'U' || t === 'UNDO') { vDesfazer(); return; }
-  aviso(`Comando "${txt}" não existe aqui. Use L, DI, AA, C, REC, T, CO, M, CP, RO, CAL, Z.`, 'info', 5000);
+  aviso(`Comando "${txt}" não existe aqui. Use L, DI, AA, C, REC, T, CO, MI, M, CP, RO, CAL, Z.`, 'info', 5000);
 }
 // caixinha de texto flutuante (sem prompt do navegador)
 function vTextoAbrir(pt, fim, ph) {
@@ -6134,6 +6510,10 @@ function vDesenharMarcas(g, d) {
       g.fillStyle = l?.cor || '#000'; g.globalAlpha = 0.4; g.fillRect(x - z, y - z, 2 * z, 2 * z); g.globalAlpha = 1; g.strokeStyle = sel || pis ? '#ff9800' : (V.escuro ? '#fff' : '#000'); g.strokeStyle = sel || pis ? '#ff9800' : (l?.cor || '#000'); g.lineWidth = sel || pis ? 3 : 2; g.strokeRect(x - z, y - z, 2 * z, 2 * z);
     }
   }
+  // marcar iguais: caixa em volta do símbolo e, por instantes, o que serviu de modelo
+  const ret = (x0, y0, x1, y1) => { g.setLineDash([5, 4]); traco([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], true, '#ff9800', 2); g.setLineDash([]); };
+  if (V.caixa) ret(...V.caixa[0], ...V.caixa[1]);
+  if (V.modelo) { const c = V.modelo, f = 3 / V.vista.s; ret(c.x0 - f, c.y0 - f, c.x1 + f, c.y1 + f); }
   // em andamento
   const m = V.mouse; if (!m) return;
   const f = V.ferr, base = V.pts[V.pts.length - 1];
@@ -6265,12 +6645,16 @@ function vDesenharPainel() {
   const at = legs.find(l => l.id === V.legAtiva), oa = at ? out.get(at.id) || { prancha: 0, total: 0, pav: new Map() } : null;
   const corSel = at ? h('span', { class: 'v-q v-q-g', style: `background:${at.cor}` }) : null;
   const cp = at ? Docs.daLegenda(at.id) : null;
+  const autom = at ? vDadosPrancha().itens.filter(i => i.tipo === 'marca' && i.leg === at.id && i.lote) : [];   // marcadas pelo LEO nesta folha
   dir.append(h('div', { class: 'v-sec' }, h('div', { class: 'v-sec-t' }, 'Contagem'),
     h('div', { class: 'v-leg-linha' }, corSel, sel),
     h('div', { id: 'v-leg-nova', class: 'v-nova', hidden: true }, nomeLeg, h('button', { onclick: () => vNovaLegenda(nomeLeg.value) }, 'Criar')),
     at ? h('div', { class: 'v-leg-at small' },
       h('div', {}, 'Nesta folha: ', h('b', {}, oa.prancha), ' · em todas: ', h('b', {}, oa.total),
         pavs.length ? h('span', { class: 'muted' }, ' · ' + pavs.map(pv => `${pv.texto}: ${oa.pav.get(pv.id) || 0}`).join(' · ')) : null),
+      h('div', { class: 'v-leg-b' },
+        h('button', { class: 'link', title: 'Clique em um símbolo da folha e o LEO marca todos os iguais nesta legenda (MI)', onclick: () => vFerramenta('iguais') }, '⧉ marcar iguais'),
+        autom.length ? h('button', { class: 'link', id: 'v-lote-desf', style: 'color:var(--er)', title: 'Tira desta folha só as marcas que o LEO pôs nesta legenda. As feitas à mão ficam. Ctrl+Z traz de volta.', onclick: () => { vApagarLote(autom); aviso(`${autom.length} marca(s) do LEO retirada(s). As feitas à mão ficaram.`, 'ok', 4000); } }, `↶ desfazer tudo (${autom.length})`) : null),
       h('div', { class: 'v-leg-b' }, 'Anexo B: ', h('input', { value: at.anexo_b || '', style: 'width:52px', placeholder: cp && cp.decl != null ? String(cp.decl) : '', title: 'Quantidade informada no memorial. Com o memorial aberto, o app lê sozinho; se digitar aqui, vale o que foi digitado.', onkeydown: e => e.stopPropagation(), onchange: e => { at.anexo_b = e.target.value.trim(); vMudou(); } }),
         cp ? h('span', { class: Docs.CLASSE[cp.estado] || 'muted' }, ' ' + cp.curto) : null,
         Docs.campoDaLegenda(at.nome) ? h('button', { class: 'link', title: 'Abre o memorial no campo desta legenda', onclick: () => Docs.irPara(at.nome) }, '📄 ver no memorial') : null),
@@ -6326,21 +6710,25 @@ function vIniciarEventos() {
   cv.addEventListener('pointerdown', e => {
     cv.setPointerCapture(e.pointerId); moveu = false;
     if (e.button === 1 || (e.button === 0 && (V.ferr === 'mao' || e.shiftKey && false))) { arr = { x: e.clientX, y: e.clientY, v: { ...V.vista }, btn: e.button }; cv.style.cursor = 'grabbing'; e.preventDefault(); }
+    else if (e.button === 0 && V.ferr === 'iguais' && V.arq) { const q = vPontoMouse(e); V.caixa = [q, q]; }
   });
   cv.addEventListener('pointermove', e => {
     if (arr) { const dx = e.clientX - arr.x, dy = e.clientY - arr.y; if (Math.abs(dx) + Math.abs(dy) > 3) moveu = true; V.mexeu = true; V.vista = { s: arr.v.s, x: arr.v.x - dx / arr.v.s, y: arr.v.y + dy / arr.v.s }; vPedirDesenho(); return; }
-    V.mouse = vPontoMouse(e); vPedirDesenho();
+    V.mouse = vPontoMouse(e); if (V.caixa) V.caixa[1] = V.mouse; vPedirDesenho();
     const e1 = V.arq ? vEscalaEm(V.mouse) : null; $('#v-escala').textContent = V.arq ? vTextoEscala(e1) : '';
   });
   cv.addEventListener('pointerup', e => {
     const era = arr; arr = null; cv.style.cursor = V.ferr === 'mao' ? 'grab' : 'crosshair';
+    const cx = e.button === 0 ? V.caixa : null; if (e.button === 0) V.caixa = null;
     if (!V.arq) return;
     if (era && (moveu || era.btn === 1)) return;
     const pt = vPontoMouse(e);
     if (e.button === 2) { // botão direito: termina; na contagem, apaga a marca
-      if (V.ferr === 'contar') { const it = vAcharItem(pt, true); if (it) vApagar(it); return; }
+      if (V.ferr === 'contar' || V.ferr === 'iguais') { const it = vAcharItem(pt, true); if (it) vApagar(it); return; }
       if (V.pts.length) vTerminar(); else vFerramenta('mao'); return;
     }
+    if (V.ferr === 'iguais') { if (cx) { const s = V.vista.s; vMarcarIguais(cx[0], Math.abs(pt[0] - cx[0][0]) * s > 5 || Math.abs(pt[1] - cx[0][1]) * s > 5 ? pt : null); } vPedirDesenho(); return; }
+    if (V.procurando || performance.now() < (V.mudoAte || 0)) return;   // 2º clique de um clique duplo: não vira marca à mão
     if (e.button === 0) vClique(pt, e);
   });
   cv.addEventListener('dblclick', () => { if (V.ferr === 'dist' || V.ferr === 'area') { V.pts.pop(); vTerminar(); } });
@@ -6354,7 +6742,7 @@ function vIniciarEventos() {
   });
   document.addEventListener('keydown', e => { if (V.aberto) vTecla(e); }, true);
 }
-function vEsc() { if (V.pts.length) { V.pts = []; vPedirDesenho(); } else if (V.sel) { V.sel = null; vStatusSel(); vPedirDesenho(); } else vFerramenta('mao'); }
+function vEsc() { if (V.caixa) { V.caixa = null; vPedirDesenho(); } else if (V.pts.length) { V.pts = []; vPedirDesenho(); } else if (V.sel) { V.sel = null; vStatusSel(); vPedirDesenho(); } else vFerramenta('mao'); }
 function vTecla(e) {
   const alvo = e.target, digitando = alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'SELECT' || alvo.tagName === 'TEXTAREA') && alvo.id !== 'v-cmd';
   if (document.querySelector('dialog[open]')) return;
