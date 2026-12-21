@@ -339,6 +339,7 @@ body.v-aberto{overflow:hidden}
           <button id="k-como" title="Como instalar ou atualizar a extensão do SIAPI">Extensão do SIAPI</button>
           <div class="k-menu-tit">Drive</div>
           <button id="k-enviar-todos" title="Manda ao Drive, sem analisar, os processos de Em análise que ainda não estão lá">Enviar todos ao Drive</button>
+          <button id="k-dwf-antigos" title="Copia da pasta da rede para o Drive o DWF dos processos que estão no Drive sem ele (analisados antes da triagem mandar a pasta entrada), para abrir no visualizador de pranchas">DWF antigos ao Drive</button>
           <button id="k-pastas-antigas" title="Copia os processos antigos da pasta da rede para o destino, com nomes e pastas normalizados">Pastas antigas</button>
           <div class="k-menu-tit">Fila</div>
           <button id="k-copias" title="Cópias de segurança da fila">Cópias de segurança</button>
@@ -533,6 +534,13 @@ body.v-aberto{overflow:hidden}
   <p id="et-status" class="small muted"></p>
   <div id="et-corpo" style="max-height:60vh;overflow:auto"></div>
   <p class="tg-botoes"><button id="et-enviar" class="prim" disabled>Enviar ao Drive</button> <span class="grow"></span> <button id="et-fechar">Fechar</button></p>
+</dialog>
+<dialog id="dlg-dwf-antigos" style="max-width:980px;width:96vw">
+  <h2 style="margin-top:0">DWF antigos ao Drive</h2>
+  <p class="small">Para cada protocolo do Drive cuja <b>análise mais recente</b> não tem DWF na pasta <b>entrada</b>, procura o .dwf na pasta da rede (destino da triagem, mesma Nª Análise ou a anterior mais próxima) e copia para <code>&lt;protocolo&gt;/&lt;Nª Análise&gt;/entrada</code> no Drive. Não cria análise nova, não mexe no pendencias.json nem no rascunho, e não inicia análise. Na rede nada muda. Dá para repetir: o que já tem DWF no Drive é pulado.</p>
+  <p id="da-status" class="small muted"></p>
+  <div id="da-corpo" style="max-height:60vh;overflow:auto"></div>
+  <p class="tg-botoes"><button id="da-enviar" class="prim" disabled>Copiar ao Drive</button> <span class="grow"></span> <button id="da-fechar">Fechar</button></p>
 </dialog>
 <dialog id="dlg-normalizar" style="max-width:980px;width:96vw">
   <h2 style="margin-top:0">Pastas antigas: copiar e normalizar</h2>
@@ -5147,8 +5155,9 @@ async function vListarDrive() {
       for (const f of arqs) itens.push({ ...f, sub: s });
     }
     if (!itens.length) { // ex.: processos analisados antes da triagem mandar os arquivos ao Drive: o DWF só está na pasta da rede
-      vInicio(`O Drive de ${prot} não tem o DWF (a pasta "entrada" não existe ou está sem .dwf). Isso acontece com processos analisados antes de a triagem mandar os arquivos ao Drive. Abra o DWF pela pasta da rede: as marcações continuam gravando no Drive deste protocolo.`,
-        h('div', { class: 'v-nova' }, h('button', { class: 'prim', onclick: () => $('#v-arq').click() }, '📂 Abrir o DWF do computador ou da rede')));
+      vInicio(`O Drive de ${prot} não tem o DWF (a pasta "entrada" não existe ou está sem .dwf). Isso acontece com processos analisados antes de a triagem mandar os arquivos ao Drive. O app pode buscar o DWF na pasta da rede e guardar uma cópia no Drive, para abrir direto daqui nas próximas vezes. As marcações gravam no Drive deste protocolo.`,
+        h('div', { class: 'v-nova' }, subs.length ? h('button', { class: 'prim', title: 'Procura o DWF na pasta da rede (destino da triagem) e guarda uma cópia no Drive, na pasta "entrada" desta análise', onclick: () => vBuscarNaRede(prot, subs.find(s => s.n === V.ctx.analise_n) || subs[0]) }, '🔎 Buscar na pasta da rede e guardar no Drive') : null,
+          h('button', { onclick: () => $('#v-arq').click() }, '📂 Abrir arquivo')));
       return;
     }
     const ul = h('div', { class: 'v-lista-arq' }, itens.map(f => h('button', { onclick: () => vAbrirDrive(f) }, `📐 ${f.name}`, h('span', { class: 'muted small' }, ` · ${f.sub.name}` + (f.size ? ` · ${(f.size / 1048576).toFixed(1)} MB` : '')))));
@@ -5905,6 +5914,101 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#v-busca-prox').onclick = () => V.busca.termo ? vBuscaProx(1) : vBuscar($('#v-busca').value);
   $('#v-busca-ant').onclick = () => V.busca.termo ? vBuscaProx(-1) : vBuscar($('#v-busca').value);
   vBotoesModo(); vFerramenta('mao');
+});
+
+// ===== DWF de processos antigos ao Drive (v38) =====
+// Processos analisados antes de a triagem mandar a pasta "entrada" ao Drive só têm o DWF na pasta da rede (destino da triagem).
+// Copia os .dwf/.dwfx da rede (<destino>/<protocolo>/<Nª Análise>/) para o Drive (<protocolo>/<Nª Análise>/entrada/),
+// SEMPRE numa "Nª Análise" que já existe no Drive (nunca cria análise nova, para não aparecer como análise nova no app).
+// Na rede usa a mesma Nª Análise do Drive; se ela não tiver DWF, a anterior mais próxima (retorno costuma trazer só o PDF).
+async function vDwfDaRede(dest, prot, nDrive) {
+  let pp; try { pp = await dest.getDirectoryHandle(prot); } catch (e) { return { motivo: `não tem a pasta ${prot} na pasta da rede (${dest.name})` }; }
+  const ans = [];
+  for await (const [nome, x] of pp.entries()) { const m = x.kind === 'directory' && RE_ANALISE.exec(nome); if (m && +m[1] <= nDrive) ans.push({ n: +m[1], nome, dir: x }); }
+  ans.sort((a, b) => b.n - a.n);
+  for (const a of ans) {
+    const arqs = [];
+    for await (const [nome, x] of a.dir.entries()) if (x.kind === 'file' && /\.dwfx?$/i.test(nome)) arqs.push({ nome, f: await x.getFile() });
+    if (arqs.length) return { de: a.nome, arqs };
+  }
+  return { motivo: ans.length ? `a pasta da rede não tem .dwf até a ${nDrive}ª Análise` : `a pasta ${prot} da rede não tem subpasta "Nª Análise"` };
+}
+async function vGuardarDwfDrive(subId, arqs) {
+  const ent = await aPasta('entrada', subId);
+  for (const a of arqs) await aSubir(a.nome, ent, a.f, 'application/octet-stream');
+  return ent;
+}
+// no visualizador: botão do aviso "o Drive não tem o DWF"
+async function vBuscarNaRede(prot, sub) {
+  const dest = await tPermissao('destino'); if (!dest) { aviso('Escolha a pasta de destino da triagem (a pasta da rede com os processos).', 'erro', 6000); return; }
+  vInicio(`Procurando o DWF de ${prot} em ${dest.name}…`);
+  try {
+    const r = await vDwfDaRede(dest, prot, sub.n);
+    if (!r.arqs) { vInicio(`Não achei o DWF na pasta da rede: ${r.motivo}.`, h('div', { class: 'v-nova' }, h('button', { class: 'prim', onclick: () => $('#v-arq').click() }, '📂 Abrir arquivo'))); return; }
+    vInicio(`Guardando ${r.arqs.map(a => a.nome).join(', ')} no Drive (${sub.name} › entrada)…`);
+    await vGuardarDwfDrive(sub.id, r.arqs);
+    aviso(`DWF de ${prot} guardado no Drive (${sub.name} › entrada). Da próxima vez abre direto do Drive.`, 'ok', 6000);
+    await vListarDrive();
+  } catch (e) { vInicio('Não deu para guardar no Drive: ' + e.message, h('div', { class: 'v-nova' }, h('button', { class: 'prim', onclick: () => $('#v-arq').click() }, '📂 Abrir arquivo'))); }
+}
+// Ferramentas › "DWF antigos ao Drive": todos os protocolos do Drive cuja análise mais recente não tem DWF na "entrada"
+const DA = { plano: null, enviando: false };
+async function daPlano(dest) {
+  const raiz = cfg().pastaRaiz;
+  const prots = (await G.listar(`'${raiz}' in parents and mimeType='${PASTA}' and trashed=false`, 'id,name')).filter(p => !p.name.startsWith('_'));
+  const subs = prots.length ? await G.filhosDeVarios(prots.map(p => p.id), `mimeType='${PASTA}'`, 'id,name,parents') : [];
+  const ultima = new Map();
+  for (const s of subs) { const m = RE_ANALISE.exec(s.name); if (!m) continue; const p = s.parents?.[0], u = ultima.get(p); if (!u || +m[1] > u.n) ultima.set(p, { id: s.id, name: s.name, n: +m[1] }); }
+  const ents = ultima.size ? await G.filhosDeVarios([...ultima.values()].map(s => s.id), `name='entrada' and mimeType='${PASTA}'`, 'id,name,parents') : [];
+  const dwfs = ents.length ? (await G.filhosDeVarios(ents.map(e => e.id), '', 'id,name,parents')).filter(f => /\.dwfx?$/i.test(f.name)) : [];
+  const plano = []; let i = 0;
+  for (const p of prots.sort((a, b) => a.name.localeCompare(b.name))) {
+    daStatus(`Conferindo ${++i}/${prots.length}: ${p.name}…`);
+    const sub = ultima.get(p.id); if (!sub) continue;
+    const ent = ents.find(e => e.parents?.includes(sub.id));
+    if (ent && dwfs.some(f => f.parents?.includes(ent.id))) continue; // já tem DWF no Drive
+    const r = await vDwfDaRede(dest, p.name, sub.n);
+    plano.push({ protocolo: p.name, sub, ok: !!r.arqs, arqs: r.arqs || [], de: r.de || '', motivo: r.motivo || '', res: '' });
+  }
+  return plano;
+}
+const daStatus = t => { const e = $('#da-status'); if (e) e.textContent = t; };
+function daDesenhar() {
+  const corpo = $('#da-corpo'); corpo.innerHTML = '';
+  const p = DA.plano || [], vai = p.filter(x => x.ok), pula = p.filter(x => !x.ok);
+  const mb = n => (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+  const cab = () => h('tr', {}, ...['Protocolo', 'No Drive', 'Da rede', 'Arquivos / motivo', ''].map(t => h('th', {}, t)));
+  const linha = x => h('tr', {}, h('td', {}, x.protocolo), h('td', {}, x.sub.name + ' › entrada'), h('td', {}, x.de),
+    h('td', {}, x.ok ? x.arqs.map(a => `${a.nome} (${mb(a.f.size)})`).join(', ') : x.motivo), h('td', {}, x.res));
+  corpo.append(h('h3', {}, `Vai copiar (${vai.length})`), vai.length ? h('table', { class: 'tg-tab' }, cab(), ...vai.map(linha)) : h('p', { class: 'muted small' }, 'Nenhum: todos os processos do Drive já têm o DWF, ou não achei na rede.'),
+    h('h3', {}, `Sem DWF na rede (${pula.length})`), pula.length ? h('table', { class: 'tg-tab' }, cab(), ...pula.map(linha)) : h('p', { class: 'muted small' }, 'Nenhum.'));
+  const b = $('#da-enviar'); const falta = vai.filter(x => !x.res); b.disabled = !falta.length || DA.enviando; b.textContent = `Copiar ${falta.length} ao Drive`;
+}
+async function daAbrir() {
+  if (!kModoDrive()) return aviso('Para copiar ao Drive, o app precisa estar conectado ao Drive.', 'erro', 8000);
+  const dest = await tPermissao('destino'); if (!dest) return aviso('Escolha a pasta de destino dos processos (a mesma da triagem).', 'erro');
+  const d = $('#dlg-dwf-antigos'); DA.plano = null; $('#da-corpo').innerHTML = ''; $('#da-enviar').disabled = true; daStatus('Conferindo…');
+  if (!d.open) d.showModal();
+  try { DA.plano = await daPlano(dest); daStatus(`Pasta da rede: ${dest.name}. Confira a lista. Nada foi copiado ainda.`); }
+  catch (e) { daStatus('Não conferiu: ' + e.message); }
+  daDesenhar();
+}
+async function daEnviar() {
+  if (DA.enviando || !DA.plano) return;
+  const vai = DA.plano.filter(x => x.ok && !x.res);
+  if (!vai.length || !confirm(`Copiar o DWF de ${vai.length} processo(s) para o Drive (pasta "entrada" da análise mais recente)? Nenhuma análise é iniciada.`)) return;
+  DA.enviando = true; daDesenhar(); let ok = 0, i = 0;
+  for (const x of vai) {
+    daStatus(`Copiando ${++i}/${vai.length}: ${x.protocolo}…`);
+    try { await vGuardarDwfDrive(x.sub.id, x.arqs); x.res = '✓ copiado'; ok++; } catch (e) { x.res = '✗ ' + e.message; }
+    daDesenhar();
+  }
+  DA.enviando = false; daDesenhar(); daStatus(`Pronto: ${ok} de ${vai.length} processo(s) com o DWF no Drive. Já abrem no visualizador sem a pasta da rede.`);
+}
+document.addEventListener('DOMContentLoaded', () => {
+  if (!$('#k-dwf-antigos')) return;
+  $('#k-dwf-antigos').onclick = daAbrir; $('#da-enviar').onclick = daEnviar;
+  $('#da-fechar').onclick = () => { if (!DA.enviando) $('#dlg-dwf-antigos').close(); };
 });
 
 </script>
