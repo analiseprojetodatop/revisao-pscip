@@ -5811,6 +5811,7 @@ function vTecla(e) {
   if (document.querySelector('dialog[open]')) return;
   if (e.key === 'F8') { e.preventDefault(); V.ortho = !V.ortho; vBotoesModo(); aviso('Ortogonal ' + (V.ortho ? 'ligado' : 'desligado'), 'info', 1500); return; }
   if (e.key === 'F3') { e.preventDefault(); V.agarrar = !V.agarrar; vBotoesModo(); aviso('Agarrar nos pontos ' + (V.agarrar ? 'ligado' : 'desligado'), 'info', 1500); return; }
+  if (!digitando && (alvo?.id !== 'v-cmd' || !alvo.value) && !e.ctrlKey && !e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); vIrPrancha(V.pi + (e.key === 'ArrowRight' ? 1 : -1)); return; }
   if (digitando || alvo?.id === 'v-cmd') return;
   if (e.key === 'Escape') { e.preventDefault(); vEsc(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); vDesfazer(); return; }
