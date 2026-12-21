@@ -295,8 +295,10 @@ body.v-aberto{overflow:hidden}
 .k-card .k-pegar{font-size:13.5px}
 .chip.analisando,html[data-tema=escuro] .chip.analisando{background:#0055cc;color:#fff}
 /* v41: Conferir na norma */
-#nm-painel{display:none}
-body.nm-aberto #nm-painel{display:flex;flex-direction:column;position:fixed;top:0;right:0;bottom:0;width:min(52vw,900px);background:var(--card);border-left:1px solid var(--bd);box-shadow:-6px 0 18px rgba(0,0,0,.12);z-index:6}
+.nm-painel{display:none}
+.nm-painel.aberto{display:flex;flex-direction:column;position:fixed;top:0;right:0;bottom:0;width:min(52vw,900px);background:var(--card);border-left:1px solid var(--bd);box-shadow:-6px 0 18px rgba(0,0,0,.12);z-index:6}
+body.nm-dois #nm-painel{bottom:50%}
+body.nm-dois #mm-painel{top:50%;border-top:3px solid var(--ac)}
 body.nm-aberto main{max-width:none;margin:0 calc(min(52vw,900px) + 4px) 0 0}
 body.nm-aberto #barra-rev{right:min(52vw,900px)}
 .nm-topo{display:flex;align-items:flex-start;gap:6px;padding:8px 10px 0;border-bottom:1px solid var(--bd)}
@@ -318,7 +320,7 @@ body.nm-aberto #barra-rev{right:min(52vw,900px)}
 .nm-luz.ini{box-shadow:-4px 0 0 #f79009}
 .nm-btn{white-space:nowrap}
 .card.nm-ativo{outline:2px solid var(--ac);outline-offset:1px}
-@media (max-width:900px){body.nm-aberto #nm-painel{width:100vw}body.nm-aberto main{margin:0}}
+@media (max-width:900px){.nm-painel.aberto{width:100vw}body.nm-aberto main{margin:0}}
 /* v42: Quadro de observações ao lado do kanban – um quadro branco grande, com textos soltos em qualquer lugar */
 #k-area{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
 #k-area>#k-colunas{flex:0 1 auto;min-width:0;max-width:100%}
@@ -483,7 +485,7 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
   <button id="b-backup">Baixar backup</button>
   <label class="filelbl" id="b-importar-lbl">Importar backup<input type="file" id="arq-backup" accept=".json"></label>
   <button id="b-reabrir" class="prim" hidden title="Volta a análise para edição. Ao finalizar de novo, o arquivo de revisão no Drive é atualizado.">Reabrir para editar</button>
-  <button id="b-memorial" title="Abre o Anexo B deste processo (Drive) ao lado das pendências">📄 Abrir memorial</button>
+  <button id="b-memorial" title="Abre o Anexo B deste processo (Drive) ao lado das pendências. Fica aberto até você fechar no ×.">📄 Abrir memorial</button>
   <button id="b-pranchas" title="Abre os DWF deste processo no visualizador">📐 LEO Review</button>
   <button id="b-previa" title="Gera o relatório só para conferir. Não grava nada no Drive e não finaliza.">Prévia do relatório</button>
   <button id="b-finalizar" class="prim">Finalizar e gerar relatório</button>
@@ -6603,35 +6605,157 @@ const Norma = (() => {
   }
 
   // ---------- 6) janela ao lado das pendências ----------
-  const U = { abas: [], atual: -1, el: null, pid: null };
-  function montarPainel() {
-    if (U.el) return U.el;
-    const el = h('aside', { id: 'nm-painel', 'aria-label': 'Norma ou memorial ao lado' },
-      h('div', { class: 'nm-topo' },
-        h('div', { class: 'nm-abas', id: 'nm-abas' }),
-        h('button', { class: 'nm-x', title: 'Fechar (Esc)', 'aria-label': 'Fechar', onclick: fechar }, '×')),
-      h('div', { class: 'nm-barra' },
-        h('span', { id: 'nm-tit', class: 'nm-tit' }),
-        h('span', { class: 'grow' }),
-        h('button', { title: 'Voltar ao trecho citado', onclick: () => irAoTrecho(true) }, '◎ Trecho'),
-        h('button', { title: 'Diminuir', onclick: () => zoom(-1) }, '−'),
-        h('span', { id: 'nm-zoom', class: 'muted small' }),
-        h('button', { title: 'Aumentar', onclick: () => zoom(1) }, '+'),
-        h('a', { id: 'nm-drive', target: '_blank', rel: 'noopener', title: 'Abrir o PDF no Drive' }, '↗ Drive')),
-      h('div', { id: 'nm-msg', class: 'nm-msg', hidden: true }),
-      h('div', { id: 'nm-corpo', class: 'nm-corpo' }));
-    document.body.append(el);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('nm-aberto') && !document.querySelector('dialog[open]')) fechar(); });
-    U.el = el;
-    return el;
+  // Dois painéis iguais: o da norma ("nm") e o do memorial ("mm", memorial.js). Abertos juntos, a norma fica em cima e o memorial embaixo.
+  const PAINEIS = [];
+  const ajustarTela = () => {
+    const n = PAINEIS.filter(p => p.aberto()).length;
+    document.body.classList.toggle('nm-aberto', n > 0); document.body.classList.toggle('nm-dois', n > 1);
+  };
+  const semCartaoAtivo = () => document.querySelectorAll('.card.nm-ativo').forEach(c => c.classList.remove('nm-ativo'));
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+    const p = PAINEIS.find(x => x.aberto() && !x.fixo()); if (p) p.fechar();   // o memorial fixo só fecha no ×
+  });
+  function criarPainel(pre, nome) {
+    const $ = s => U.el && U.el.querySelector(s.replace('#nm-', `#${pre}-`));
+    const U = { abas: [], atual: -1, el: null };
+    function montarPainel() {
+      if (U.el) return U.el;
+      const el = h('aside', { id: pre + '-painel', class: 'nm-painel', 'aria-label': nome },
+        h('div', { class: 'nm-topo' },
+          h('div', { class: 'nm-abas', id: pre + '-abas' }),
+          h('button', { class: 'nm-x', title: 'Fechar (Esc)', 'aria-label': 'Fechar', onclick: fechar }, '×')),
+        h('div', { class: 'nm-barra' },
+          h('span', { id: pre + '-tit', class: 'nm-tit' }),
+          h('span', { class: 'grow' }),
+          h('button', { title: 'Voltar ao trecho citado', onclick: () => irAoTrecho(true) }, '◎ Trecho'),
+          h('button', { title: 'Diminuir', onclick: () => zoom(-1) }, '−'),
+          h('span', { id: pre + '-zoom', class: 'muted small' }),
+          h('button', { title: 'Aumentar', onclick: () => zoom(1) }, '+'),
+          h('a', { id: pre + '-drive', target: '_blank', rel: 'noopener', title: 'Abrir o PDF no Drive' }, '↗ Drive')),
+        h('div', { id: pre + '-msg', class: 'nm-msg', hidden: true }),
+        h('div', { id: pre + '-corpo', class: 'nm-corpo' }));
+      document.body.append(el);
+      U.el = el;
+      return el;
+    }
+    const aberto = () => !!U.el && U.el.classList.contains('aberto'), fixo = () => U.abas.find(a => a.fixo) || null;
+    function guardarRolagem() { const a = U.abas[U.atual]; if (a && a.pags) a.rolagem = $('#nm-corpo').scrollTop; }
+    function fechar() {
+      if (!aberto()) return;
+      U.abas = []; U.atual = -1;
+      U.el.classList.remove('aberto'); $('#nm-corpo').innerHTML = '';
+      semCartaoAtivo(); ajustarTela();
+    }
+    function msg(t, tipo) { const m = $('#nm-msg'); m.hidden = !t; m.textContent = t || ''; m.className = 'nm-msg ' + (tipo || ''); }
+
+    // abre o painel com as abas; acharArquivos(abas) preenche em cada uma: arq e passos, ou erro. Também usado pelo memorial.js.
+    async function abrirAbas(abas, pid, espera, falha, acharArquivos, inicial = 0) {
+      montarPainel(); guardarRolagem();
+      U.el.classList.add('aberto'); ajustarTela(); semCartaoAtivo();
+      const card = pid != null && document.getElementById('c-' + pid); if (card) { card.classList.add('nm-ativo'); requestAnimationFrame(() => card.scrollIntoView({ block: 'nearest' })); }
+      abas.forEach(a => { a.escala = +(localStorage.getItem('rev.normas.zoom') || 1.3); });
+      U.abas = abas; U.atual = -1;
+      desenharAbas();
+      $('#nm-corpo').innerHTML = ''; $('#nm-tit').textContent = ''; $('#nm-drive').hidden = true; msg(espera);
+      try { await acharArquivos(abas); }
+      catch (e) { if (U.abas === abas) msg(falha + e.message, 'erro'); return; }
+      if (U.abas !== abas) return;   // fechou ou abriu outra enquanto procurava
+      desenharAbas();
+      mostrar(inicial);
+    }
+    function desenharAbas() {
+      const c = $('#nm-abas'); c.innerHTML = '';
+      U.abas.forEach((a, i) => c.append(h('button', { class: 'nm-aba' + (i === U.atual ? ' on' : '') + (a.erro ? ' erro' : ''), title: a.arq ? a.arq.name : (a.erro || ''), onclick: () => mostrar(i) }, a.ref.rotulo)));
+    }
+    async function mostrar(i) {
+      guardarRolagem();
+      U.atual = i; desenharAbas();
+      const a = U.abas[i], corpo = $('#nm-corpo');
+      corpo.innerHTML = ''; $('#nm-tit').textContent = a.arq ? a.arq.name.replace(/\.pdf$/i, '') : ''; $('#nm-zoom').textContent = Math.round(a.escala * 100 / 1.3) + '%';
+      const dr = $('#nm-drive'); dr.hidden = !a.arq && !a.link; if (!dr.hidden) dr.href = a.link || `https://drive.google.com/file/d/${a.arq.id}/view`;
+      if (a.erro) { msg(a.erro, 'erro'); return; }
+      const doc = a.memorial ? 'o memorial' : 'a norma', naTela = () => U.abas[U.atual] === a;
+      msg(`Abrindo ${doc}…`);
+      let d;
+      try { d = await abrirDoc(a.arq, () => naTela() && msg(a.memorial ? 'Baixando o memorial do Drive…' : 'Baixando a norma do Drive (só na primeira vez)…'), a.memorial); }
+      catch (e) { if (naTela()) msg(`Não consegui abrir ${doc}: ` + e.message, 'erro'); return; }
+      if (!naTela()) return;
+      a.doc = d.doc; a.linhas = d.linhas;
+      if (a.loc === undefined) a.loc = a.passos.length ? (a.localizar ? a.localizar(d.linhas) : localizar(d.linhas, a.passos)) : null;
+      const semTexto = d.linhas.filter(l => !l.fora).length < d.doc.numPages * 2;
+      const abriEm = a.pagina > 1 ? `na página ${a.pagina}` : 'no começo';
+      if (a.memorial && !a.passos.length) msg('');
+      else if (a.memorial && !a.loc) msg((semTexto ? 'Este memorial é imagem (sem texto): não dá para achar o campo.' : 'Não achei este campo no memorial (o RT pode ter mudado o modelo).') + ` Abri ${abriEm}.`, 'warn');
+      else if (!a.passos.length) msg('A pendência cita só a norma, sem item: abri no começo.', 'info');
+      else if (!a.loc) msg(semTexto ? 'Este PDF não tem texto (é imagem): não dá para achar o trecho. Abri no começo.' : 'Não achei o trecho no texto da norma. Abri no começo; use Ctrl+F no Drive (↗ Drive) se precisar.', 'warn');
+      else if (a.loc.achados < a.loc.total) msg(`Achei parte da referência (${a.loc.achados} de ${a.loc.total} níveis). O destaque mostra o nível mais próximo encontrado.`, 'warn');
+      else msg('');
+      await montarPaginas(a);
+      if (!naTela()) return;
+      if (a.rolagem != null) corpo.scrollTop = a.rolagem; else irAoTrecho(false);
+    }
+    async function montarPaginas(a) {
+      const corpo = $('#nm-corpo');
+      const p1 = await a.doc.getPage(1);
+      if (U.abas[U.atual] !== a) return;
+      const vp1 = p1.getViewport({ scale: a.escala });
+      a.pags = [];
+      U.obs && U.obs.disconnect();
+      U.obs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) desenharPagina(a, +e.target.dataset.p); }), { root: corpo, rootMargin: '800px 0px' });
+      for (let p = 1; p <= a.doc.numPages; p++) {
+        const div = h('div', { class: 'nm-pag', 'data-p': p, style: `width:${vp1.width}px;height:${vp1.height}px` });
+        corpo.append(div); a.pags[p] = { div, feito: false };
+        U.obs.observe(div);
+      }
+      // tamanho certo da página do trecho antes de rolar até lá
+      if (a.loc) await desenharPagina(a, a.loc.pagina);
+    }
+    async function desenharPagina(a, p) {
+      const pg = a.pags[p]; if (!pg || pg.feito) return; pg.feito = true;
+      const page = await a.doc.getPage(p);
+      const vp = page.getViewport({ scale: a.escala });
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cv = h('canvas', { width: Math.floor(vp.width * dpr), height: Math.floor(vp.height * dpr), style: `width:${vp.width}px;height:${vp.height}px` });
+      pg.div.style.width = vp.width + 'px'; pg.div.style.height = vp.height + 'px';
+      pg.div.append(cv);
+      if (a.loc) {
+        for (let i = a.loc.inicio; i <= a.loc.fim; i++) {
+          const l = a.linhas[i]; if (l.p !== p || l.fora) continue;
+          const r = vp.convertToViewportRectangle([l.x - 2, l.y - l.h * 0.3, Math.max(l.x1, l.x + 20) + 2, l.y + l.h * 0.95]);
+          const x = Math.min(r[0], r[2]), y = Math.min(r[1], r[3]);
+          pg.div.append(h('div', { class: 'nm-luz' + (i === a.loc.inicio ? ' ini' : ''), style: `left:${x}px;top:${y}px;width:${Math.abs(r[2] - r[0])}px;height:${Math.abs(r[3] - r[1])}px` }));
+        }
+      }
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise.catch(() => {});
+    }
+    function irAoTrecho(suave) {
+      const a = U.abas[U.atual]; if (!a || !a.pags) return;
+      const corpo = $('#nm-corpo');
+      if (!a.loc) { const pg = a.pags[a.pagina]; corpo.scrollTop = pg ? pg.div.offsetTop - corpo.offsetTop - 12 : 0; return; }
+      const pg = a.pags[a.loc.pagina];
+      const luz = pg.div.querySelector('.nm-luz.ini');
+      const topo = pg.div.offsetTop - corpo.offsetTop + (luz ? luz.offsetTop : 0) - 70;
+      corpo.scrollTo({ top: Math.max(0, topo), behavior: suave ? 'smooth' : 'auto' });
+    }
+    async function zoom(d) {
+      const a = U.abas[U.atual]; if (!a || !a.doc) return;
+      const corpo = $('#nm-corpo');
+      const rel = corpo.scrollTop / Math.max(1, corpo.scrollHeight);
+      a.escala = Math.max(0.6, Math.min(3, +(a.escala * (d > 0 ? 1.15 : 1 / 1.15)).toFixed(3)));
+      localStorage.setItem('rev.normas.zoom', a.escala);
+      U.abas.forEach(x => { if (x !== a) x.escala = a.escala; x.rolagem = null; });
+      $('#nm-zoom').textContent = Math.round(a.escala * 100 / 1.3) + '%';
+      corpo.innerHTML = '';
+      await montarPaginas(a);
+      corpo.scrollTop = rel * corpo.scrollHeight;
+    }
+    const painel = { abrirAbas, fechar, aberto, fixo, mostrar };
+    PAINEIS.push(painel);
+    return painel;
   }
-  function fechar() {
-    document.body.classList.remove('nm-aberto');
-    document.querySelectorAll('.card.nm-ativo').forEach(c => c.classList.remove('nm-ativo'));
-    U.abas = []; U.atual = -1;
-    if (U.el) { $('#nm-corpo').innerHTML = ''; }
-  }
-  function msg(t, tipo) { const m = $('#nm-msg'); m.hidden = !t; m.textContent = t || ''; m.className = 'nm-msg ' + (tipo || ''); }
+  const painelNorma = criarPainel('nm', 'Conferir na norma'), painelMemorial = criarPainel('mm', 'Memorial descritivo');
+  function fecharTudo() { PAINEIS.forEach(p => p.fechar()); }
 
   async function abrir(itemNt, texto, pid) {
     let refs = analisar(itemNt);
@@ -6639,7 +6763,8 @@ const Norma = (() => {
     if (!refs.length) { aviso('Não achei norma no "Item da NT" desta pendência (ex.: "Item 5.1.2 da NT-21").', 'warn', 6000); return; }
     if (G.modoTeste) { aviso('Para abrir as normas do Drive, entre com Google (o modo de teste não lê o Drive).', 'warn', 6000); return; }
     const abas = refs.map(r => ({ ref: r }));
-    return abrirAbas(abas, pid, 'Abrindo a lista de normas…', 'Não consegui ler a pasta _Normas do Drive: ', async () => {
+    if (!painelMemorial.fixo()) painelMemorial.fechar();
+    return painelNorma.abrirAbas(abas, pid, 'Abrindo a lista de normas…', 'Não consegui ler a pasta _Normas do Drive: ', async () => {
       let lista = await listaNormas();
       for (const a of abas) {
         let e = escolherArquivo(a.ref, lista);
@@ -6648,110 +6773,7 @@ const Norma = (() => {
       }
     });
   }
-  // abre o painel com as abas; acharArquivos(abas) preenche em cada uma: arq e passos, ou erro. Também usado pelo memorial.js.
-  async function abrirAbas(abas, pid, espera, falha, acharArquivos) {
-    montarPainel();
-    document.body.classList.add('nm-aberto');
-    document.querySelectorAll('.card.nm-ativo').forEach(c => c.classList.remove('nm-ativo'));
-    const card = pid != null && document.getElementById('c-' + pid); if (card) { card.classList.add('nm-ativo'); requestAnimationFrame(() => card.scrollIntoView({ block: 'nearest' })); }
-    U.pid = pid;
-    abas.forEach(a => { a.escala = +(localStorage.getItem('rev.normas.zoom') || 1.3); });
-    U.abas = abas; U.atual = -1;
-    desenharAbas();
-    $('#nm-corpo').innerHTML = ''; $('#nm-tit').textContent = ''; $('#nm-drive').hidden = true; msg(espera);
-    try { await acharArquivos(abas); }
-    catch (e) { if (U.abas === abas) msg(falha + e.message, 'erro'); return; }
-    if (U.abas !== abas) return;   // fechou ou abriu outra enquanto procurava
-    desenharAbas();
-    mostrar(0);
-  }
-  function desenharAbas() {
-    const c = $('#nm-abas'); c.innerHTML = '';
-    U.abas.forEach((a, i) => c.append(h('button', { class: 'nm-aba' + (i === U.atual ? ' on' : '') + (a.erro ? ' erro' : ''), title: a.arq ? a.arq.name : (a.erro || ''), onclick: () => mostrar(i) }, a.ref.rotulo)));
-  }
-  async function mostrar(i) {
-    const ant = U.abas[U.atual]; if (ant && ant.pags) ant.rolagem = $('#nm-corpo').scrollTop;
-    U.atual = i; desenharAbas();
-    const a = U.abas[i], corpo = $('#nm-corpo');
-    corpo.innerHTML = ''; $('#nm-tit').textContent = a.arq ? a.arq.name.replace(/\.pdf$/i, '') : ''; $('#nm-zoom').textContent = Math.round(a.escala * 100 / 1.3) + '%';
-    const dr = $('#nm-drive'); dr.hidden = !a.arq && !a.link; if (!dr.hidden) dr.href = a.link || `https://drive.google.com/file/d/${a.arq.id}/view`;
-    if (a.erro) { msg(a.erro, 'erro'); return; }
-    const doc = a.memorial ? 'o memorial' : 'a norma', naTela = () => U.abas[U.atual] === a;
-    msg(`Abrindo ${doc}…`);
-    let d;
-    try { d = await abrirDoc(a.arq, () => naTela() && msg(a.memorial ? 'Baixando o memorial do Drive…' : 'Baixando a norma do Drive (só na primeira vez)…'), a.memorial); }
-    catch (e) { if (naTela()) msg(`Não consegui abrir ${doc}: ` + e.message, 'erro'); return; }
-    if (!naTela()) return;
-    a.doc = d.doc; a.linhas = d.linhas;
-    if (a.loc === undefined) a.loc = a.passos.length ? (a.localizar ? a.localizar(d.linhas) : localizar(d.linhas, a.passos)) : null;
-    const semTexto = d.linhas.filter(l => !l.fora).length < d.doc.numPages * 2;
-    const abriEm = a.pagina > 1 ? `na página ${a.pagina}` : 'no começo';
-    if (a.memorial && !a.passos.length) msg('');
-    else if (a.memorial && !a.loc) msg((semTexto ? 'Este memorial é imagem (sem texto): não dá para achar o campo.' : 'Não achei este campo no memorial (o RT pode ter mudado o modelo).') + ` Abri ${abriEm}.`, 'warn');
-    else if (!a.passos.length) msg('A pendência cita só a norma, sem item: abri no começo.', 'info');
-    else if (!a.loc) msg(semTexto ? 'Este PDF não tem texto (é imagem): não dá para achar o trecho. Abri no começo.' : 'Não achei o trecho no texto da norma. Abri no começo; use Ctrl+F no Drive (↗ Drive) se precisar.', 'warn');
-    else if (a.loc.achados < a.loc.total) msg(`Achei parte da referência (${a.loc.achados} de ${a.loc.total} níveis). O destaque mostra o nível mais próximo encontrado.`, 'warn');
-    else msg('');
-    await montarPaginas(a);
-    if (!naTela()) return;
-    if (a.rolagem != null) corpo.scrollTop = a.rolagem; else irAoTrecho(false);
-  }
-  async function montarPaginas(a) {
-    const corpo = $('#nm-corpo');
-    const p1 = await a.doc.getPage(1);
-    if (U.abas[U.atual] !== a) return;
-    const vp1 = p1.getViewport({ scale: a.escala });
-    a.pags = [];
-    U.obs && U.obs.disconnect();
-    U.obs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) desenharPagina(a, +e.target.dataset.p); }), { root: corpo, rootMargin: '800px 0px' });
-    for (let p = 1; p <= a.doc.numPages; p++) {
-      const div = h('div', { class: 'nm-pag', 'data-p': p, style: `width:${vp1.width}px;height:${vp1.height}px` });
-      corpo.append(div); a.pags[p] = { div, feito: false };
-      U.obs.observe(div);
-    }
-    // tamanho certo da página do trecho antes de rolar até lá
-    if (a.loc) await desenharPagina(a, a.loc.pagina);
-  }
-  async function desenharPagina(a, p) {
-    const pg = a.pags[p]; if (!pg || pg.feito) return; pg.feito = true;
-    const page = await a.doc.getPage(p);
-    const vp = page.getViewport({ scale: a.escala });
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cv = h('canvas', { width: Math.floor(vp.width * dpr), height: Math.floor(vp.height * dpr), style: `width:${vp.width}px;height:${vp.height}px` });
-    pg.div.style.width = vp.width + 'px'; pg.div.style.height = vp.height + 'px';
-    pg.div.append(cv);
-    if (a.loc) {
-      for (let i = a.loc.inicio; i <= a.loc.fim; i++) {
-        const l = a.linhas[i]; if (l.p !== p || l.fora) continue;
-        const r = vp.convertToViewportRectangle([l.x - 2, l.y - l.h * 0.3, Math.max(l.x1, l.x + 20) + 2, l.y + l.h * 0.95]);
-        const x = Math.min(r[0], r[2]), y = Math.min(r[1], r[3]);
-        pg.div.append(h('div', { class: 'nm-luz' + (i === a.loc.inicio ? ' ini' : ''), style: `left:${x}px;top:${y}px;width:${Math.abs(r[2] - r[0])}px;height:${Math.abs(r[3] - r[1])}px` }));
-      }
-    }
-    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise.catch(() => {});
-  }
-  function irAoTrecho(suave) {
-    const a = U.abas[U.atual]; if (!a || !a.pags) return;
-    const corpo = $('#nm-corpo');
-    if (!a.loc) { const pg = a.pags[a.pagina]; corpo.scrollTop = pg ? pg.div.offsetTop - corpo.offsetTop - 12 : 0; return; }
-    const pg = a.pags[a.loc.pagina];
-    const luz = pg.div.querySelector('.nm-luz.ini');
-    const topo = pg.div.offsetTop - corpo.offsetTop + (luz ? luz.offsetTop : 0) - 70;
-    corpo.scrollTo({ top: Math.max(0, topo), behavior: suave ? 'smooth' : 'auto' });
-  }
-  async function zoom(d) {
-    const a = U.abas[U.atual]; if (!a || !a.doc) return;
-    const corpo = $('#nm-corpo');
-    const rel = corpo.scrollTop / Math.max(1, corpo.scrollHeight);
-    a.escala = Math.max(0.6, Math.min(3, +(a.escala * (d > 0 ? 1.15 : 1 / 1.15)).toFixed(3)));
-    localStorage.setItem('rev.normas.zoom', a.escala);
-    U.abas.forEach(x => { if (x !== a) x.escala = a.escala; x.rolagem = null; });
-    $('#nm-zoom').textContent = Math.round(a.escala * 100 / 1.3) + '%';
-    corpo.innerHTML = '';
-    await montarPaginas(a);
-    corpo.scrollTop = rel * corpo.scrollHeight;
-  }
-  return { abrir, abrirAbas, fechar, analisar, escolherArquivo, lerNomeArquivo, linhasDoPdf, localizar, sa, flex };
+  return { abrir, painelNorma, painelMemorial, fechar: fecharTudo, analisar, escolherArquivo, lerNomeArquivo, linhasDoPdf, localizar, sa, flex };
 })();
 if (typeof globalThis !== 'undefined') globalThis.Norma = Norma;
 
@@ -6759,7 +6781,7 @@ if (typeof globalThis !== 'undefined') globalThis.Norma = Norma;
 <script>
 // ---------- Abrir memorial (v44) ----------
 // Abre o Anexo B do próprio processo (Drive: <protocolo>/<Nª Análise>/entrada) no painel lateral da norma (norma.js).
-// Botão "Abrir memorial" na barra de baixo = abre no começo. Botão "Conferir no memorial" na pendência = abre no campo citado,
+// Botão "Abrir memorial" na barra de baixo = abre no começo e fica fixo: conferir a norma não fecha; só o × (ou sair da revisão). Botão "Conferir no memorial" na pendência = abre no campo citado,
 // com destaque, uma aba para cada campo. Sem IA: lê os números dos campos no item da NT, no texto e na chave da pendência.
 // O memorial NÃO fica guardado no navegador (só na memória, enquanto a página está aberta).
 const Memorial = (() => {
@@ -6880,17 +6902,24 @@ const Memorial = (() => {
     if (!S) return;
     if (G.modoTeste || !S.subpasta_id) { aviso('Para abrir o memorial, entre com Google e abra a análise pelo Drive (o modo de teste não lê o Drive).', 'warn', 6000); return; }
     const sub = S.subpasta_id, onde = `${S.protocolo} › ${S.subpasta_nome || S.analise_n + 'ª Análise'}`;
+    const painel = Norma.painelMemorial, fixo = painel.fixo();
+    if (!p && fixo && fixo.arq && !fixo.erro) return painel.mostrar(0);   // já está aberto: volta para ele
+    if (p) Norma.painelNorma.fechar();
     const cs = p ? campos(p) : [], pagina = p ? paginaCitada(p) : null;
     const aba = campo => ({ memorial: true, ref: { rotulo: campo ? 'Memorial · Item ' + campo : 'Memorial' }, passos: campo ? [campo] : [], pagina,
       localizar: L => localizar(L, campo) });
-    return Norma.abrirAbas(cs.length ? cs.map(aba) : [aba(null)], p ? p.id : null, 'Procurando o memorial no Drive…', 'Não consegui procurar o memorial no Drive: ', async abas => {
+    const novas = cs.length ? cs.map(aba) : [aba(null)];
+    if (!p) novas[0].fixo = true;
+    // com o memorial fixo, os campos entram como abas ao lado dele
+    const abas = p && fixo ? [fixo, ...novas] : novas;
+    return painel.abrirAbas(abas, p ? p.id : null, 'Procurando o memorial no Drive…', 'Não consegui procurar o memorial no Drive: ', async abas => {
       const arq = await acharArquivo(sub);
       for (const a of abas) {
-        if (arq) { a.arq = arq; continue; }
+        if (arq) { a.arq = arq; a.erro = a.link = null; continue; }
         a.erro = `Não achei o Anexo B deste processo no Drive (${onde} › ${A_ENTRADA}). Coloque o arquivo "Anexo B.pdf" nessa pasta (↗ Drive) e clique de novo.`;
         a.link = `https://drive.google.com/drive/folders/${sub}`;
       }
-    });
+    }, abas.length - novas.length);
   }
   return { abrir, campos, eDoMemorial, paginaCitada, localizar, topos, escolher };
 })();
