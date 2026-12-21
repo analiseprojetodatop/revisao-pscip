@@ -2825,7 +2825,9 @@ const DWF = (() => {
           const bx = []; for (let j = 0; j < 8; j++) bx.push(i32()); // caixa do texto: 4 deslocamentos encadeados
           for (let j = 0; j < 8; j += 2) { x = (x + bx[j]) | 0; y = (y + bx[j + 1]) | 0; } // v35: a caixa também move o ponto atual (sem isso, o que vem depois sai deslocado – ex.: AP do Sahara, 21/12)
           const nr = cont() - 1; for (let j = 0; j < nr; j++) cont();
-          emitir({ t: 'X', p, s, f: Object.assign({}, st.fonte), largura: Math.hypot(bx[2], bx[3]) }); break;
+          // v38: a direção do texto vem da caixa (2º lado = linha de base); o AutoCAD deixa a rotação da fonte em 0 nos textos girados (ex.: placa SAÍDA a 90°)
+          const f = Object.assign({}, st.fonte); if (bx[2] || bx[3]) f.rot = Math.round((Math.atan2(bx[3], bx[2]) / (2 * Math.PI) * 65536 + 65536) % 65536);
+          emitir({ t: 'X', p, s, f, largura: Math.hypot(bx[2], bx[3]) }); break;
         }
         case 0x03: st.cor = (typeof DWF_BGR !== 'undefined' && DWF_BGR) ? rgba().reverse() : rgba(); break;
         case 0x63: { st.cor = st.paleta[u8()] || [0, 0, 0]; break; }
@@ -5206,6 +5208,7 @@ function vPedirProtocolo(msg) {
 function vFechar() {
   if (V.sujo) vSalvarAgora();
   V.aberto = false; $('#t-pranchas').hidden = true; document.body.classList.remove('v-aberto');
+  clearTimeout(vSessaoT); try { sessionStorage.removeItem('rev.v.sessao'); } catch (e) {}
 }
 function vInicio(msg, lista) {
   const el = $('#v-inicio'); el.hidden = false; el.innerHTML = '';
@@ -5265,6 +5268,7 @@ async function vAbrirLocal(file) {
 }
 async function vCarregar(nome, buf) {
   const t0 = performance.now();
+  vGuardarArquivo(nome, buf.slice(0));
   const r = await DWF.lerPranchas(buf);
   V.arq = { nome, tipo: r.tipo, pranchas: r.pranchas || [] };
   if (r.tipo === 'pdf') {
@@ -5362,7 +5366,33 @@ function vZoom(f, sx, sy) {
   V.vista = { s, x: px - sx / s, y: py + sy / s }; vPedirDesenho();
 }
 let vRaf = 0, vPdfTimer = 0;
-function vPedirDesenho() { if (!vRaf) vRaf = requestAnimationFrame(() => { vRaf = 0; vDesenhar(); }); }
+function vPedirDesenho() { if (!vRaf) vRaf = requestAnimationFrame(() => { vRaf = 0; vDesenhar(); }); vGuardarSessao(); }
+// v38: F5 volta para a mesma prancha: o arquivo aberto fica no navegador (IndexedDB) e a folha/zoom nesta aba (sessionStorage)
+let vSessaoT = 0;
+function vGuardarSessao() {
+  clearTimeout(vSessaoT); vSessaoT = setTimeout(() => {
+    try { if (V.aberto && V.arq) sessionStorage.setItem('rev.v.sessao', JSON.stringify({ nome: V.arq.nome, pi: V.pi, vista: V.vista, mexeu: V.mexeu, escuro: V.escuro, abaEsq: V.abaEsq })); } catch (e) {}
+  }, 400);
+}
+async function vGuardarArquivo(nome, buf) { try { await tIdb('readwrite', s => s.put({ nome, buf, ctx: JSON.parse(JSON.stringify(V.ctx || {})) }, 'v_ultimo')); } catch (e) {} }
+async function vRestaurarSessao() {
+  let ss = null; try { ss = JSON.parse(sessionStorage.getItem('rev.v.sessao') || 'null'); } catch (e) {}
+  if (!ss || typeof tIdb !== 'function') return;
+  let u = null; try { u = await tIdb('readonly', s => s.get('v_ultimo')); } catch (e) {}
+  if (!u || u.nome !== ss.nome) return;
+  // espera o login do Drive (até 8 s) para ler as marcações
+  for (let k = 0; k < 40 && !G.token && !G.modoTeste && localStorage.getItem('rev.ponte.senha'); k++) await new Promise(r => setTimeout(r, 200));
+  await vAbrir({ protocolo: '' });
+  V.ctx = Object.assign({ protocolo: '', analise_n: 0 }, u.ctx || {}); $('#v-prot').value = V.ctx.protocolo || '';
+  vInicio(`Reabrindo ${u.nome}…`);
+  try {
+    await vCarregar(u.nome, u.buf);
+    if (ss.pi > 0 && ss.pi < V.arq.pranchas.length) vIrPrancha(ss.pi);
+    if (ss.abaEsq) V.abaEsq = ss.abaEsq;
+    if (ss.mexeu && ss.vista) { V.mexeu = true; V.vista = ss.vista; }
+    vDesenharPainel(); vPedirDesenho();
+  } catch (e) { vInicio('Não reabriu: ' + e.message); }
+}
 const vCss = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a ?? 1})`;
 function vCorTraço(c, cheio) { // cores como no Design Review; no fundo escuro, preto vira claro e o fundo branco (wipeout) vira escuro, como no AutoCAD
   if (!V.escuro) return c;
@@ -6032,6 +6062,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#v-busca-prox').onclick = () => V.busca.termo ? vBuscaProx(1) : vBuscar($('#v-busca').value);
   $('#v-busca-ant').onclick = () => V.busca.termo ? vBuscaProx(-1) : vBuscar($('#v-busca').value);
   vBotoesModo(); vFerramenta('mao');
+  vRestaurarSessao();
 });
 
 // ===== DWF de processos antigos ao Drive (v38) =====
