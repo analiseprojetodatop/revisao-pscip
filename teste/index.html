@@ -5096,6 +5096,7 @@ function vInicio(msg, lista) {
 async function vListarDrive() {
   const prot = ($('#v-prot').value || '').trim().toUpperCase();
   if (!prot) { vPedirProtocolo(); return; }
+  if (prot !== V.ctx.protocolo) Object.assign(V.ctx, { analise_n: 0, pasta: null, protPasta: null });
   V.ctx.protocolo = prot;
   if (G.modoTeste || (!G.token && !localStorage.getItem('rev.ponte.senha'))) { vInicio('Sem conexão com o Google: entre no app para abrir do Drive, ou use "Abrir arquivo".'); return; }
   vInicio('Procurando as pranchas de ' + prot + ' no Drive…');
@@ -5106,6 +5107,7 @@ async function vListarDrive() {
     V.ctx.protPasta = pp[0].id;
     const subs = (await G.listar(`'${pp[0].id}' in parents and mimeType='${PASTA}' and trashed=false`, 'id,name')).filter(s => RE_ANALISE.test(s.name))
       .map(s => ({ ...s, n: +RE_ANALISE.exec(s.name)[1] })).sort((a, b) => b.n - a.n);
+    if (subs.length && !V.ctx.analise_n) { V.ctx.analise_n = subs[0].n; V.ctx.pasta = subs[0].id; } // sem cartão: grava na análise mais recente
     const itens = [];
     for (const s of subs) {
       const ent = (await G.listar(`'${s.id}' in parents and name='entrada' and mimeType='${PASTA}' and trashed=false`, 'id'))[0];
@@ -5113,7 +5115,11 @@ async function vListarDrive() {
       const arqs = (await G.listar(`'${ent.id}' in parents and trashed=false`, 'id,name,size')).filter(f => /\.dwfx?$/i.test(f.name));
       for (const f of arqs) itens.push({ ...f, sub: s });
     }
-    if (!itens.length) { vInicio(`Não achei DWF de ${prot} no Drive (pasta "entrada"). Use "Abrir arquivo".`); return; }
+    if (!itens.length) { // ex.: processos analisados antes da triagem mandar os arquivos ao Drive: o DWF só está na pasta da rede
+      vInicio(`O Drive de ${prot} não tem o DWF (a pasta "entrada" não existe ou está sem .dwf). Isso acontece com processos analisados antes de a triagem mandar os arquivos ao Drive. Abra o DWF pela pasta da rede: as marcações continuam gravando no Drive deste protocolo.`,
+        h('div', { class: 'v-nova' }, h('button', { class: 'prim', onclick: () => $('#v-arq').click() }, '📂 Abrir o DWF do computador ou da rede')));
+      return;
+    }
     const ul = h('div', { class: 'v-lista-arq' }, itens.map(f => h('button', { onclick: () => vAbrirDrive(f) }, `📐 ${f.name}`, h('span', { class: 'muted small' }, ` · ${f.sub.name}` + (f.size ? ` · ${(f.size / 1048576).toFixed(1)} MB` : '')))));
     vInicio(`Pranchas de ${prot} no Drive:`, ul);
     if (itens.length === 1 || (V.ctx.analise_n && itens.filter(f => f.sub.n === V.ctx.analise_n).length === 1)) vAbrirDrive(itens.find(f => !V.ctx.analise_n || f.sub.n === V.ctx.analise_n) || itens[0]);
@@ -5130,7 +5136,7 @@ async function vAbrirDrive(f) {
 async function vAbrirLocal(file) {
   try {
     const prot = ($('#v-prot').value || '').trim().toUpperCase() || (file.name.match(/AP\d{4}\.\d{4}\.\d{4}-\d{2}/i) || [''])[0].toUpperCase();
-    if (prot && prot !== V.ctx.protocolo) { V.ctx.protocolo = prot; V.ctx.pasta = null; }
+    if (prot && prot !== V.ctx.protocolo) Object.assign(V.ctx, { protocolo: prot, pasta: null, protPasta: null, analise_n: 0 });
     $('#v-prot').value = V.ctx.protocolo || '';
     vInicio(`Lendo ${file.name}…`);
     await vCarregar(file.name, await file.arrayBuffer());
@@ -5320,11 +5326,16 @@ function vDadosPrancha(i = V.pi) { const a = vDadosArq(); return a.pranchas[i] |
 const vPodeGravar = () => !!(V.ctx?.protocolo && !G.modoTeste && (G.token || localStorage.getItem('rev.ponte.senha')));
 async function vPastaAnalise(criar) {
   if (V.ctx.pasta) return V.ctx.pasta;
-  const raiz = cfg().pastaRaiz, n = V.ctx.analise_n || 1, nome = `${n}ª Análise`;
+  const raiz = cfg().pastaRaiz;
   const mk = async (nm, pai) => (await (await G.api('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', { method: 'POST', body: JSON.stringify({ name: nm, mimeType: PASTA, parents: [pai] }), headers: { 'Content-Type': 'application/json' } })).json()).id;
   let prot = V.ctx.protPasta || (await G.listar(`'${raiz}' in parents and name='${V.ctx.protocolo}' and mimeType='${PASTA}' and trashed=false`, 'id'))[0]?.id;
   if (!prot) { if (!criar) return null; prot = await mk(V.ctx.protocolo, raiz); }
   V.ctx.protPasta = prot;
+  if (!V.ctx.analise_n) { // sem cartão: usa a análise mais recente que já existe no Drive
+    const subs = (await G.listar(`'${prot}' in parents and mimeType='${PASTA}' and trashed=false`, 'id,name')).filter(s => RE_ANALISE.test(s.name)).map(s => ({ id: s.id, n: +RE_ANALISE.exec(s.name)[1] })).sort((a, b) => b.n - a.n);
+    if (subs.length) { V.ctx.analise_n = subs[0].n; return V.ctx.pasta = subs[0].id; }
+  }
+  const nome = `${V.ctx.analise_n || 1}ª Análise`;
   let sub = (await G.listar(`'${prot}' in parents and name='${nome}' and mimeType='${PASTA}' and trashed=false`, 'id'))[0]?.id;
   if (!sub) { if (!criar) return null; sub = await mk(nome, prot); }
   return V.ctx.pasta = sub;
