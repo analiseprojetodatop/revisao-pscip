@@ -263,6 +263,8 @@ body.v-aberto{overflow:hidden}
 .v-leg-at{margin-top:5px;background:var(--bg);border-radius:6px;padding:5px 7px}
 .v-tab{width:100%;border-collapse:collapse;margin-top:6px}.v-tab th,.v-tab td{padding:2px 3px;border-bottom:1px solid var(--bd);text-align:left}.v-tab td:not(:first-child),.v-tab th:not(:first-child){text-align:right;width:40px}.v-tab tr{cursor:pointer}.v-tab tr.on td{background:#1f4e7922;font-weight:600}
 .v-marc{max-height:none}.v-mi{display:flex;gap:4px;align-items:center;padding:3px 6px;border-radius:5px;cursor:pointer}.v-mi:hover{background:var(--bg)}.v-mi.on{background:#1f4e79;color:#fff}.v-mi-t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v-corpo .v-lado[hidden]{display:none}
+.v-tg{width:16px;flex:none;padding:0!important;border:0;border-left:1px solid var(--bd);border-right:1px solid var(--bd);border-radius:0;background:var(--bg);color:#1f4e79;font-size:18px;font-weight:700;cursor:pointer;height:auto!important}.v-tg:hover{background:#1f4e79;color:#fff}
 @media (max-width:1100px){#v-esq{width:190px}#v-dir{width:230px}}
 .v-lista{display:flex;flex-direction:column;gap:2px;max-height:240px;overflow:auto}
 .v-lista button{text-align:left;border:0;background:none;padding:3px 6px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:auto}
@@ -393,13 +395,13 @@ body.v-aberto{overflow:hidden}
     <span id="v-cal-info" class="small"></span> <button id="v-cal-tirar" class="link small" hidden>voltar à escala automática</button>
   </div>
   <div id="v-corpo">
-    <aside id="v-esq" class="v-lado"></aside>
+    <aside id="v-esq" class="v-lado"></aside><button id="v-esq-tg" class="v-tg" title="Ocultar o painel das folhas">‹</button>
     <div id="v-area">
       <canvas id="v-canvas"></canvas>
       <div id="v-inicio" class="box"></div>
       <div id="v-sel" hidden><span id="v-sel-txt"></span> <button id="v-sel-apagar" class="link" style="color:var(--er)">Apagar (Delete)</button></div>
     </div>
-    <aside id="v-dir" class="v-lado"></aside>
+    <button id="v-dir-tg" class="v-tg" title="Ocultar o painel da contagem">›</button><aside id="v-dir" class="v-lado"></aside>
   </div>
   <div id="v-rodape">
     <span class="small">Comando:</span> <input id="v-cmd" autocomplete="off" placeholder="L, DI, AA, C, REC, M, CP, CO, CAL…" style="width:230px">
@@ -5145,13 +5147,14 @@ async function vCarregar(nome, buf) {
 // ---------- preparar a prancha (papel em mm, y para cima) ----------
 function vPreparar(i) {
   if (V.cache[i]) return V.cache[i];
-  const p = V.arq.pranchas[i], c = { grupos: new Map(), textos: [], imgs: [], vps: [], segs: null, pts: null, camN: {} };
+  const p = V.arq.pranchas[i], c = { grupos: [], textos: [], imgs: [], vps: [], segs: null, pts: null, camN: {} };
   if (V.arq.tipo === 'pdf') { V.cache[i] = c; return c; }
   const k = p.k, ox = p.ox, oy = p.oy, X = v => v[0] * k + ox, Y = v => v[1] * k + oy;
   const segs = [], pts = []; // para agarrar: segmentos x1,y1,x2,y2,cam e pontos x,y,tipo(0 fim,1 meio,2 centro),cam
   const grupo = (o, tipo) => {
     const cor = o.cor || [0, 0, 0], e = Math.round(Math.max(0, (o.esp || 0) * k) * 20) / 20, ch = `${o.cam || 0}|${cor.join(',')}|${e}|${tipo}`;
-    let g = c.grupos.get(ch); if (!g) { g = { cam: o.cam || 0, cor, esp: e, tipo, path: new Path2D() }; c.grupos.set(ch, g); }
+    // v34: grupos em sequência (só junta traços seguidos iguais) para manter a ordem de desenho do arquivo, como no Design Review
+    let g = c.grupos[c.grupos.length - 1]; if (!g || g.ch !== ch) { g = { ch, cam: o.cam || 0, cor, esp: e, tipo, path: new Path2D() }; c.grupos.push(g); }
     c.camN[o.cam || 0] = (c.camN[o.cam || 0] || 0) + 1; return g.path;
   };
   for (const o of p.ops) {
@@ -5175,7 +5178,7 @@ function vPreparar(i) {
       c.camN[cam] = (c.camN[cam] || 0) + 1;
     } else if (o.t === 'I' && (o.fmt === 'jpg' || o.fmt === 'png' || o.fmt === 'mask')) {
       const im = { x0: Math.min(X(o.a), X(o.b)), x1: Math.max(X(o.a), X(o.b)), y0: Math.min(Y(o.a), Y(o.b)), y1: Math.max(Y(o.a), Y(o.b)), cam, bm: null };
-      c.imgs.push(im);
+      c.imgs.push(im); c.grupos.push({ img: im, cam });
       vImagem(o).then(bm => { im.bm = bm; vPedirDesenho(); }).catch(() => {});
     }
   }
@@ -5244,13 +5247,13 @@ function vDesenhar() {
   else {
     g.lineCap = 'round'; g.lineJoin = 'round';
     const min = 0.8 / s;
-    for (const gr of c.grupos.values()) {
+    for (const gr of c.grupos) {
       if (V.camOff.has(gr.cam)) continue;
+      if (gr.img) { const im = gr.img; if (im.bm) { g.save(); g.translate(im.x0, im.y1); g.scale(1, -1); g.drawImage(im.bm, 0, 0, im.x1 - im.x0, im.y1 - im.y0); g.restore(); } continue; }
       const cor = vCss(vCorTraço(gr.cor, gr.tipo !== 's'));
       if (gr.tipo === 's') { g.strokeStyle = cor; g.lineWidth = Math.max(gr.esp, min); g.stroke(gr.path); }
       else { g.fillStyle = cor; g.fill(gr.path, gr.tipo === 'k' ? 'evenodd' : 'nonzero'); }
     }
-    for (const im of c.imgs) if (im.bm && !V.camOff.has(im.cam)) { g.save(); g.translate(im.x0, im.y1); g.scale(1, -1); g.drawImage(im.bm, 0, 0, im.x1 - im.x0, im.y1 - im.y0); g.restore(); }
     // textos em coordenadas de tela (tamanho real; some quando fica ilegível)
     g.setTransform(d, 0, 0, d, 0, 0);
     for (const t of c.textos) {
@@ -5843,6 +5846,10 @@ document.addEventListener('DOMContentLoaded', () => {
   for (const id of ['#v-raio', '#v-ret-l', '#v-ret-a']) { $(id).onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); }; $(id).oninput = vPedirDesenho; }
   $('#v-cal-tirar').onclick = () => { const pr = vDadosPrancha(); V.desf.push({ op: 'cal', pi: V.pi, antes: pr.cal, it: {} }); pr.cal = null; vMudou(); };
   $('#nav-pranchas').onclick = () => vAbrir({});
+  // setas para ocultar os painéis laterais (lembra no navegador)
+  const painel = (lado, abrir) => { const el = $('#v-' + lado), tg = $('#v-' + lado + '-tg'), esq = lado === 'esq'; el.hidden = !abrir;
+    tg.textContent = (abrir === esq) ? '‹' : '›'; tg.title = (abrir ? 'Ocultar' : 'Mostrar') + (esq ? ' o painel das folhas' : ' o painel da contagem'); localStorage.setItem('rev.v.painel.' + lado, abrir ? '1' : '0'); };
+  for (const lado of ['esq', 'dir']) { painel(lado, localStorage.getItem('rev.v.painel.' + lado) !== '0'); $('#v-' + lado + '-tg').onclick = () => painel(lado, $('#v-' + lado).hidden); }
   $('#v-busca').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { const t = e.target.value.trim(); const sem = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); if (V.busca.termo && sem(t) === V.busca.termo) vBuscaProx(e.shiftKey ? -1 : 1); else vBuscar(t); } if (e.key === 'Escape') e.target.blur(); };
   $('#v-busca-prox').onclick = () => V.busca.termo ? vBuscaProx(1) : vBuscar($('#v-busca').value);
   $('#v-busca-ant').onclick = () => V.busca.termo ? vBuscaProx(-1) : vBuscar($('#v-busca').value);
