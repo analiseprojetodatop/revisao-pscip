@@ -290,6 +290,7 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
           <button id="k-enviar-todos" title="Manda ao Drive, sem analisar, os processos de Em análise que ainda não estão lá">Enviar todos ao Drive</button>
           <button id="k-pastas-antigas" title="Copia os processos antigos da pasta da rede para o destino, com nomes e pastas normalizados">Pastas antigas</button>
           <div class="k-menu-tit">Fila</div>
+          <button id="k-trello" title="Traz para a fila os cartões do quadro antigo do Trello (arquivo JSON exportado), por padrão só os processos que não são do SIAPI">Importar do Trello</button>
           <button id="k-copias" title="Cópias de segurança da fila">Cópias de segurança</button>
         </div>
       </details>
@@ -414,6 +415,20 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
     <p>Ou salve o kanban do SIAPI com Ctrl+S e abra aqui: <label class="filelbl">Abrir página salva<input type="file" id="k-siapi-arq" accept=".html,.htm,.json"></label></p>
   </details>
   <p><button id="k-atalho-fechar">Fechar</button></p>
+</dialog>
+
+<dialog id="dlg-trello" style="max-width:900px;width:95vw">
+  <h2 style="margin-top:0">Importar do Trello</h2>
+  <p class="small">No Trello, abra o quadro <b>Análise de Projeto Digital</b> › menu <b>⋯</b> (canto superior direito) › <b>Imprimir, exportar e compartilhar</b> › <b>Exportar como JSON</b>. Salve a página que abrir (Ctrl+S) como arquivo .json e escolha esse arquivo aqui. Nada é apagado: cartão que já está na fila fica como está, então dá para repetir sem duplicar. Expirados ficam de fora.</p>
+  <p><label class="filelbl">Escolher o arquivo JSON do Trello<input type="file" id="tr-arq" accept=".json,application/json"></label> <span id="tr-nome" class="muted small"></span></p>
+  <div id="tr-opcoes" hidden>
+    <p class="small"><label><input type="checkbox" id="tr-so-antigos" checked> Só os processos que <b>não são do SIAPI</b> (sem nº no formato AP0000.0000.0000-00)</label><br>
+    <label><input type="checkbox" id="tr-fat"> Incluir os cartões da lista <b>FAT</b> <span id="tr-fat-n" class="muted"></span></label></p>
+    <p id="tr-resumo" class="small"></p>
+    <div id="tr-lista" style="max-height:50vh;overflow:auto"></div>
+    <p class="small muted">Esses cartões não têm ligação com o SIAPI: a leitura automática não mexe neles, e eles mudam de coluna só à mão (abrir o cartão › mover).</p>
+  </div>
+  <p class="tg-botoes"><button id="tr-importar" class="prim" disabled>Importar</button> <span class="grow"></span> <button id="tr-fechar">Fechar</button></p>
 </dialog>
 
 <dialog id="dlg-copias" style="max-width:560px">
@@ -2006,26 +2021,64 @@ function kOpImportar(lote, origem) {
       const ex = kPorProtocolo(q, x.protocolo);
       if (ex) continue; // já existe: o quadro novo vale mais que o Trello
       q.cartoes.push({ id: kId(), tipo: 'processo', protocolo: x.protocolo, interessado: '', servico: '', coluna: x.coluna, analise_n: x.analise_n,
-        analista_id: x.analista_id, prazo: x.prazo, etiquetas: x.etiquetas, fats: [], etiquetas_trello: x.etiquetas_trello, ordem: x.ordem,
+        analista_id: x.analista_id, prazo: x.prazo, etiquetas: x.etiquetas, fats: [], etiquetas_trello: x.etiquetas_trello, ordem: x.ordem, origem: 'trello',
         criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'Importado do Trello' + (x.etiquetas_trello.length ? ' (' + x.etiquetas_trello.join(', ') + ')' : '') }] });
       criados++;
     }
     q.importacoes.push({ em: agora(), quem: kQuem(), origem, criados, atualizados });
   };
 }
+// v39: janela "Importar do Trello" (Ferramentas ▾). Padrão: só os cartões que não são do SIAPI; FAT só se marcar.
+const TR = { board: null, novos: [] };
+function kTrelloAbrir() {
+  TR.board = null; TR.novos = []; $('#tr-nome').textContent = ''; $('#tr-opcoes').hidden = true; $('#tr-importar').disabled = true;
+  const d = $('#dlg-trello'); if (!d.open) d.showModal();
+}
+function kTrelloSelecao() {
+  const so = $('#tr-so-antigos').checked, fat = $('#tr-fat').checked;
+  return TR.novos.filter(x => x.tipo === 'fat' ? fat : !(so && RE_PROT.test(x.protocolo)));
+}
+function kTrelloDesenhar() {
+  const sel = kTrelloSelecao(), lista = $('#tr-lista'); lista.innerHTML = '';
+  $('#tr-fat-n').textContent = '(' + TR.novos.filter(x => x.tipo === 'fat').length + ')';
+  const porCol = {}; let ja = 0, vao = 0;
+  const linhas = [];
+  for (const x of sel) {
+    const col = x.tipo === 'fat' ? 'fat' : x.coluna;
+    const existe = x.tipo === 'fat' ? (x.protocolo && kPorProtocolo(K.q, x.protocolo)) || K.q.cartoes.some(c => c.tipo === 'fat' && c.titulo === x.titulo) : kPorProtocolo(K.q, x.protocolo);
+    if (existe) ja++; else { vao++; porCol[col] = (porCol[col] || 0) + 1; }
+    const a = ANALISTAS.find(a => a.id === x.analista_id);
+    linhas.push(h('tr', { class: existe ? 'muted' : '' },
+      h('td', {}, x.tipo === 'fat' ? x.titulo : x.protocolo),
+      h('td', {}, (K_COLUNAS.find(c => c.id === col) || {}).nome || col),
+      h('td', {}, x.tipo === 'fat' ? (x.status === 'respondido' ? 'respondido' : 'responder') : (x.analise_n ? x.analise_n + 'ª' : '')),
+      h('td', {}, a ? a.nome_guerra : ''),
+      h('td', {}, x.prazo ? kDataBR(x.prazo) : ''),
+      h('td', {}, (x.etiquetas || []).join(', ')),
+      h('td', {}, existe ? 'já está na fila (fica como está)' : 'entra')));
+  }
+  if (linhas.length) lista.append(h('table', { class: 'small', style: 'width:100%;border-collapse:collapse' },
+    h('thead', {}, h('tr', {}, ['Processo', 'Coluna', 'Análise', 'Analista', 'Prazo', 'Etiquetas', ''].map(t => h('th', { style: 'text-align:left' }, t)))),
+    h('tbody', {}, linhas)));
+  const resumo = K_COLUNAS.filter(c => porCol[c.id]).map(c => `${c.nome}: ${porCol[c.id]}`).join(' · ');
+  $('#tr-resumo').textContent = vao ? `Vão entrar ${vao} cartões (${resumo}).` + (ja ? ` ${ja} já estão na fila.` : '') : (ja ? `Todos os ${ja} já estão na fila. Nada a importar.` : 'Nenhum cartão com essas opções.');
+  $('#tr-importar').disabled = !vao; $('#tr-importar').textContent = vao ? `Importar ${vao}` : 'Importar';
+}
 async function kArquivoTrello(file) {
   try {
     const board = JSON.parse(await file.text());
     if (!board.lists || !board.cards) throw new Error('não parece um JSON exportado do Trello.');
-    const { novos } = kImportarTrello(board);
-    const porCol = {}; for (const x of novos) porCol[x.tipo === 'fat' ? 'fat' : x.coluna] = (porCol[x.tipo === 'fat' ? 'fat' : x.coluna] || 0) + 1;
-    const ja = novos.filter(x => x.tipo === 'processo' && kPorProtocolo(K.q, x.protocolo)).length;
-    const resumo = K_COLUNAS.filter(c => porCol[c.id]).map(c => `${c.nome}: ${porCol[c.id]}`).join(' · ');
-    if (!confirm(`Importar do Trello "${board.name || ''}"?\n\n${resumo}\n${ja ? ja + ' já estão no quadro e serão mantidos como estão.\n' : ''}\nExpirados ficam de fora.`)) return;
-    kAplicar(kOpImportar(novos, 'Trello: ' + (board.name || file.name)), 'Importado do Trello.');
-  } catch (e) { aviso('Não importou: ' + e.message, 'erro', 10000); }
+    TR.board = board; TR.novos = kImportarTrello(board).novos;
+    const ult = (board.actions || []).reduce((m, a) => a.date > m ? a.date : m, '');
+    $('#tr-nome').textContent = `"${board.name || file.name}"` + (ult ? ` · última movimentação em ${kDataBR(ult.slice(0, 10))}/${ult.slice(0, 4)}` : '');
+    $('#tr-opcoes').hidden = false; kTrelloDesenhar();
+  } catch (e) { aviso('Não leu o arquivo: ' + e.message, 'erro', 10000); }
 }
-
+function kTrelloImportar() {
+  const sel = kTrelloSelecao(); if (!sel.length || !TR.board) return;
+  kAplicar(kOpImportar(sel, 'Trello: ' + (TR.board.name || 'arquivo')), 'Importado do Trello.');
+  $('#dlg-trello').close();
+}
 // ---------- importar do SIAPI ----------
 // Duas formas, sem instalar nada: (1) salvar a página do kanban do SIAPI (Ctrl+S) e escolher o arquivo;
 // (2) o atalho "Copiar do SIAPI" (favorito) copia os cartões da página aberta e o analista cola aqui.
@@ -2484,6 +2537,11 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#k-so-fat').onchange = e => { K.filtro.fat = e.target.checked; kDesenhar(); };
   $('#k-fora').onchange = e => { K.filtro.fora = e.target.checked; kDesenhar(); };
   $('#k-copias').onclick = kMostrarCopias;
+  $('#k-trello').onclick = e => { e.target.closest('details')?.removeAttribute('open'); kTrelloAbrir(); };
+  $('#tr-arq').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) kArquivoTrello(f); };
+  $('#tr-so-antigos').onchange = kTrelloDesenhar; $('#tr-fat').onchange = kTrelloDesenhar;
+  $('#tr-importar').onclick = kTrelloImportar;
+  $('#tr-fechar').onclick = () => $('#dlg-trello').close();
   $('#k-copia-baixar').onclick = kBaixarCopia;
   $('#k-copia-arq').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { kRestaurar(JSON.parse(await f.text()), 'arquivo ' + f.name); } catch (er) { aviso('Não leu: ' + er.message, 'erro'); } };
   $('#k-copias-fechar').onclick = () => $('#dlg-copias').close();
