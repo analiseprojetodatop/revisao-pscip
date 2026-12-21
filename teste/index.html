@@ -382,6 +382,8 @@ body.v-aberto{overflow:hidden}
     <button data-f="ret" title="Retângulo por dois cantos ou por largura × altura (REC)">▭ Retângulo</button>
     <button data-f="texto" title="Texto (T)">T Texto</button>
     <button data-f="contar" title="Contar preventivos com a legenda escolhida (CO)">▪ Contar</button>
+    <button data-f="mover" title="Mover uma marcação: ponto base e destino (M ou MOVER)">✥ Mover</button>
+    <button data-f="copiar" title="Copiar uma marcação (CP ou COPIAR)">⎘ Copiar</button>
     <button data-f="cal" title="Calibrar a escala por uma cota conhecida (CAL)">⚖ Calibrar</button>
     <span id="v-opc-circ" class="v-opc" hidden>Raio <input id="v-raio" style="width:60px" placeholder="m"> m <button id="v-raio-salvar" class="link" title="Guardar este raio nos seus raios salvos">★ salvar</button> <span id="v-raios"></span></span>
     <span id="v-opc-ret" class="v-opc" hidden>Largura <input id="v-ret-l" style="width:55px" placeholder="m"> × altura <input id="v-ret-a" style="width:55px" placeholder="m"> m (vazio = dois cantos)</span>
@@ -400,7 +402,7 @@ body.v-aberto{overflow:hidden}
     </div>
   </div>
   <div id="v-rodape">
-    <span class="small">Comando:</span> <input id="v-cmd" autocomplete="off" placeholder="L, DI, AA, C, REC, T, CO, CAL, Z, número…" style="width:230px">
+    <span class="small">Comando:</span> <input id="v-cmd" autocomplete="off" placeholder="L, DI, AA, C, REC, M, CP, CO, CAL…" style="width:230px">
     <span id="v-dica" class="small muted"></span><span class="grow"></span>
     <span id="v-escala" class="small"></span> <span id="v-status" class="small muted"></span>
   </div>
@@ -5041,6 +5043,13 @@ async function anDoSiapi(id) {
 
 const V_ARQ = 'anotacoes_pranchas.json', V_PREF_PASTA = '_Pranchas';
 const V_CORES = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#9a6324', '#469990', '#800000', '#808000', '#000075'];
+// legendas que já vêm prontas (o analista pode guardar outras com ★)
+const V_LEG_PADRAO = [
+  { nome: 'Extintor PQS 3A:20:BC', cor: '#e6194b' }, { nome: 'Extintor CO2 5B:C', cor: '#4363d8' }, { nome: 'Extintor AP 2A', cor: '#42d4f4' },
+  { nome: 'Hidrante', cor: '#c00000' }, { nome: 'Iluminação de emergência', cor: '#f58231' }, { nome: 'Placa de saída', cor: '#3cb44b' },
+  { nome: 'Placa de equipamento', cor: '#808000' }, { nome: 'Acionador manual', cor: '#911eb4' }, { nome: 'Avisador sonoro/visual', cor: '#f032e6' },
+  { nome: 'Detector de fumaça', cor: '#9a6324' }, { nome: 'Chuveiro automático', cor: '#000075' },
+];
 const V_UNID = { m: 1, cm: 0.01, mm: 0.001 };
 const V = {
   aberto: false, arq: null, cache: [], pi: 0, vista: { x: 0, y: 0, s: 1 },
@@ -5380,8 +5389,9 @@ function vApagar(it) {
 function vDesfazer() {
   const u = V.desf.pop(); if (!u) return;
   const l = vDadosPrancha(u.pi).itens;
-  if (u.op === 'add') { const j = l.indexOf(u.it); if (j >= 0) l.splice(j, 1); } else l.push(u.it);
+  if (u.op === 'add') { const j = l.indexOf(u.it); if (j >= 0) l.splice(j, 1); } else if (u.op === 'del') l.push(u.it);
   if (u.op === 'cal') vDadosPrancha(u.pi).cal = u.antes;
+  if (u.op === 'mov') { vTransladar(u.it, -u.dx, -u.dy); }
   V.sel = null; vMudou();
 }
 function vComprimento(a, b, e) { return e ? Math.hypot(b[0] - a[0], b[1] - a[1]) / e : null; }
@@ -5419,7 +5429,7 @@ function vOrto(pt, base) {
 }
 function vPontoMouse(e) {
   const r = $('#v-canvas').getBoundingClientRect(); let pt = vPapel(e.clientX - r.left, e.clientY - r.top);
-  if (V.ferr !== 'mao' && V.ferr !== 'contar') { pt = vAgarrar(pt); if (['linha', 'dist', 'area', 'cal'].includes(V.ferr)) pt = vOrto(pt, V.pts[V.pts.length - 1]); }
+  if (V.ferr !== 'mao' && V.ferr !== 'contar') { pt = vAgarrar(pt); if (['linha', 'dist', 'area', 'cal', 'mover', 'copiar'].includes(V.ferr)) pt = vOrto(pt, V.pts[V.pts.length - 1]); }
   else V.snap = null;
   return pt;
 }
@@ -5435,6 +5445,8 @@ const V_FERR = {
   texto: { nome: 'Texto (T)', dica: 'Clique onde vai o texto, digite e Enter.' },
   contar: { nome: 'Contar (CO)', dica: 'Escolha a legenda no painel e clique sobre cada preventivo. Botão direito sobre uma marca apaga.' },
   pav: { nome: 'Pavimento', dica: 'Desenhe um retângulo em volta do pavimento e dê um nome. A contagem mostra o total de cada pavimento.' },
+  mover: { nome: 'Mover (M)', dica: 'Clique na marcação (ou selecione antes), depois o ponto base e o ponto de destino. Digite a distância e Enter para mover na direção do mouse.' },
+  copiar: { nome: 'Copiar (CP)', dica: 'Clique na marcação, depois o ponto base e cada destino. Esc termina.' },
   cal: { nome: 'Calibrar', dica: 'Clique as duas pontas de uma cota conhecida e digite o comprimento real em metros.' },
 };
 function vFerramenta(f) {
@@ -5442,6 +5454,7 @@ function vFerramenta(f) {
   if (f === 'contar' && !V.legAtiva) { if (!V.dados?.legendas?.length) { aviso('Crie uma legenda no painel "Contagem" primeiro.', 'info', 5000); $('#v-leg-nome')?.focus(); return; } V.legAtiva = V.dados.legendas[0].id; }
   if (f !== 'mao') V.ultFerr = f;
   V.ferr = f; V.pts = []; vTextoFechar();
+  V.movIt = (f === 'mover' || f === 'copiar') ? V.sel : null;
   document.querySelectorAll('#v-ferr button[data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === f));
   $('#v-opc-circ').hidden = f !== 'circ'; $('#v-opc-ret').hidden = f !== 'ret';
   $('#v-dica').textContent = V_FERR[f].dica; $('#v-canvas').style.cursor = f === 'mao' ? 'grab' : 'crosshair';
@@ -5468,6 +5481,11 @@ function vClique(pt, e) {
     if (f === 'pav') { vTextoAbrir(pt, nome => { if (nome) vAdd({ tipo: 'pav', pts: [a, pt], texto: nome }); }, 'Nome do pavimento'); return; }
     const e1 = vEscalaEm(a); vAdd({ tipo: 'ret', pts: [a, pt], mmPorM: e1?.mmPorM || null }); return;
   }
+  if (f === 'mover' || f === 'copiar') {
+    if (!V.movIt) { V.movIt = vAcharItem(pt); V.sel = V.movIt; vStatusSel(); if (!V.movIt) aviso('Clique em cima de uma marcação.', 'info', 2500); vPedirDesenho(); return; }
+    if (!V.pts.length) { V.pts = [pt]; vPedirDesenho(); return; }
+    vMoverPara(pt); return;
+  }
   if (f === 'cal') {
     if (!V.pts.length) { V.pts = [pt]; vPedirDesenho(); return; }
     V.pts.push(pt); vPedirDesenho();
@@ -5484,6 +5502,17 @@ function vClique(pt, e) {
   }
   if (f === 'dist' || f === 'area') { V.pts.push(pt); vPedirDesenho(); }
 }
+// v34: MOVER e COPIAR (como no AutoCAD): ponto base → destino
+function vTransladar(it, dx, dy) {
+  if (it.pts) it.pts = it.pts.map(q => [q[0] + dx, q[1] + dy]);
+  if (it.c) it.c = [it.c[0] + dx, it.c[1] + dy];
+  return it;
+}
+function vMoverPara(pt) {
+  const it = V.movIt, b = V.pts[0], dx = pt[0] - b[0], dy = pt[1] - b[1];
+  if (V.ferr === 'copiar') { const n = vTransladar(JSON.parse(JSON.stringify(it)), dx, dy); delete n.id; vAdd(n); return; }
+  vTransladar(it, dx, dy); V.desf.push({ op: 'mov', pi: V.pi, it, dx, dy }); V.sel = it; vMudou(); vFerramenta('mao'); V.sel = it; vStatusSel();
+}
 function vTerminar() {
   const f = V.ferr;
   if (f === 'dist' && V.pts.length >= 2) { const e1 = vEscalaEm(V.pts[0]); vAdd({ tipo: 'dist', pts: V.pts.slice(), mmPorM: e1?.mmPorM || null }); }
@@ -5495,6 +5524,11 @@ function vNumeroDigitado(v) {
   const f = V.ferr, base = V.pts[V.pts.length - 1];
   if (f === 'circ' && V.pts.length) { const e1 = vEscalaEm(V.pts[0]); if (e1) { vAdd({ tipo: 'circ', c: V.pts[0], raio_m: v, mmPorM: e1.mmPorM }); V.pts = []; } return true; }
   if (f === 'circ') { $('#v-raio').value = String(v).replace('.', ','); return true; }
+  if ((f === 'mover' || f === 'copiar') && base && V.mouse && V.movIt) {
+    const e1 = vEscalaEm(base); if (!e1) { aviso('Sem escala neste ponto: use Calibrar.', 'erro'); return true; }
+    const m = vOrto(V.mouse, base), dx = m[0] - base[0], dy = m[1] - base[1], L = Math.hypot(dx, dy); if (!L) return true;
+    vMoverPara([base[0] + dx / L * v * e1.mmPorM, base[1] + dy / L * v * e1.mmPorM]); return true;
+  }
   if ((f === 'linha' || f === 'dist' || f === 'area') && base && V.mouse) {
     const e1 = vEscalaEm(base); if (!e1) { aviso('Sem escala neste ponto: use Calibrar.', 'erro'); return true; }
     let m = vOrto(V.mouse, base); const dx = m[0] - base[0], dy = m[1] - base[1], L = Math.hypot(dx, dy); if (!L) return true;
@@ -5509,11 +5543,11 @@ function vComando(txt) {
   const m = /^(\d+(?:[.,]\d+)?)\s*[X×*]\s*(\d+(?:[.,]\d+)?)$/.exec(t);
   if (m) { vFerramenta('ret'); $('#v-ret-l').value = m[1]; $('#v-ret-a').value = m[2]; aviso(`Clique o canto do retângulo ${m[1]} × ${m[2]} m.`, 'info', 4000); return; }
   const n = vNum(t); if (n != null && /^[\d.,]+$/.test(t)) { if (!vNumeroDigitado(n)) aviso('Escolha uma ferramenta antes do número.', 'info'); return; }
-  const mapa = { L: 'linha', LINE: 'linha', LINHA: 'linha', DI: 'dist', DIST: 'dist', AA: 'area', AREA: 'area', ÁREA: 'area', C: 'circ', CIRCLE: 'circ', CIRCULO: 'circ', REC: 'ret', RECTANG: 'ret', RET: 'ret', T: 'texto', TEXTO: 'texto', DT: 'texto', MT: 'texto', CO: 'contar', CONTAR: 'contar', PAV: 'pav', CAL: 'cal', CALIBRAR: 'cal', S: 'mao', MAO: 'mao' };
+  const mapa = { L: 'linha', LINE: 'linha', LINHA: 'linha', DI: 'dist', DIST: 'dist', AA: 'area', AREA: 'area', ÁREA: 'area', C: 'circ', CIRCLE: 'circ', CIRCULO: 'circ', REC: 'ret', RECTANG: 'ret', RET: 'ret', T: 'texto', TEXTO: 'texto', DT: 'texto', MT: 'texto', CO: 'contar', CONTAR: 'contar', PAV: 'pav', CAL: 'cal', CALIBRAR: 'cal', S: 'mao', MAO: 'mao', M: 'mover', MOVE: 'mover', MOVER: 'mover', MV: 'mover', CP: 'copiar', COPY: 'copiar', COPIAR: 'copiar' };
   if (mapa[t]) { vFerramenta(mapa[t]); return; }
   if (t === 'Z' || t === 'ZE' || t === 'ZOOM') { vAjustar(); return; }
   if (t === 'U' || t === 'UNDO') { vDesfazer(); return; }
-  aviso(`Comando "${txt}" não existe aqui. Use L, DI, AA, C, REC, T, CO, CAL, Z.`, 'info', 5000);
+  aviso(`Comando "${txt}" não existe aqui. Use L, DI, AA, C, REC, T, CO, M, CP, CAL, Z.`, 'info', 5000);
 }
 // caixinha de texto flutuante (sem prompt do navegador)
 function vTextoAbrir(pt, fim, ph) {
@@ -5528,13 +5562,16 @@ function vTextoFechar() { $('#v-txt')?.remove(); }
 const V_COR_MED = '#d6007a';
 function vDesenharMarcas(g, d) {
   g.setTransform(d, 0, 0, d, 0, 0);
-  const itens = vDadosPrancha().itens, leg = new Map((V.dados?.legendas || []).map(l => [l.id, l]));
+  let itens = vDadosPrancha().itens; const leg = new Map((V.dados?.legendas || []).map(l => [l.id, l]));
   const rotulo = (txt, sx, sy, cor) => { g.font = 'bold 12px Arial, sans-serif'; g.lineWidth = 3.5; g.strokeStyle = V.escuro ? '#000' : '#fff'; g.lineJoin = 'round'; g.strokeText(txt, sx, sy); g.fillStyle = cor || V_COR_MED; g.fillText(txt, sx, sy); };
   const T = q => vTela(q[0], q[1]);
   const traco = (q, fechar, cor, w) => { g.beginPath(); q.forEach((p, j) => { const [x, y] = T(p); j ? g.lineTo(x, y) : g.moveTo(x, y); }); if (fechar) g.closePath(); g.strokeStyle = cor || V_COR_MED; g.lineWidth = w || 1.6; g.stroke(); };
   const medidaSeg = (a, b, e, cor) => { const L = vComprimento(a, b, e); if (L == null) return; const [x1, y1] = T(a), [x2, y2] = T(b); rotulo(vFmtM(L) + ' m', (x1 + x2) / 2 + 4, (y1 + y2) / 2 - 4, cor); };
+  // prévia do mover/copiar: a marcação acompanha o mouse a partir do ponto base
+  let fant = null;
+  if ((V.ferr === 'mover' || V.ferr === 'copiar') && V.movIt && V.pts.length && V.mouse) { fant = vTransladar(JSON.parse(JSON.stringify(V.movIt)), V.mouse[0] - V.pts[0][0], V.mouse[1] - V.pts[0][1]); itens = V.ferr === 'mover' ? itens.map(x => x === V.movIt ? fant : x) : [...itens, fant]; }
   for (const it of itens) {
-    const sel = V.sel === it, w = sel ? 3.2 : 1.6, cor = sel ? '#ff9800' : V_COR_MED;
+    const sel = V.sel === it || it === fant, w = sel ? 3.2 : 1.6, cor = sel ? '#ff9800' : V_COR_MED;
     if (it.tipo === 'linha') { traco(it.pts, false, cor, w); medidaSeg(it.pts[0], it.pts[1], it.mmPorM, cor); }
     else if (it.tipo === 'dist') { traco(it.pts, false, cor, w); let tot = 0; for (let j = 1; j < it.pts.length; j++) { medidaSeg(it.pts[j - 1], it.pts[j], it.mmPorM, cor); tot += vComprimento(it.pts[j - 1], it.pts[j], it.mmPorM) || 0; }
       if (it.mmPorM && it.pts.length > 2) { const [x, y] = T(it.pts[it.pts.length - 1]); rotulo('total ' + vFmtM(tot) + ' m', x + 6, y + 16, cor); } }
@@ -5652,7 +5689,9 @@ function vDesenharPainel() {
   // contagem
   const { out, pavs } = vContar(), legs = V.dados?.legendas || [];
   const nomeLeg = h('input', { id: 'v-leg-nome', placeholder: 'Nova legenda (ex.: Extintor PQS)', onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') vNovaLegenda(e.target.value); } });
-  const minhas = (V.prefs.legendas || []).filter(m => !legs.some(l => l.nome.toLowerCase() === m.nome.toLowerCase()));
+  const usada = n => legs.some(l => l.nome.toLowerCase() === n.toLowerCase());
+  const minhas = (V.prefs.legendas || []).filter(m => !usada(m.nome));
+  const padrao = V_LEG_PADRAO.filter(m => !usada(m.nome) && !(V.prefs.legendas || []).some(x => x.nome.toLowerCase() === m.nome.toLowerCase()));
   pn.append(sec('co', `Contagem (${legs.length})`,
     h('div', { class: 'v-legendas' }, legs.map(l => {
       const o = out.get(l.id) || { prancha: 0, total: 0, pav: new Map() }, alvo = vNum(l.anexo_b), dif = alvo != null ? o.total - alvo : null;
@@ -5669,6 +5708,7 @@ function vDesenharPainel() {
     })),
     h('div', { class: 'v-nova' }, nomeLeg, h('button', { onclick: () => vNovaLegenda(nomeLeg.value) }, '+')),
     minhas.length ? h('div', { class: 'small' }, h('span', { class: 'muted' }, 'Minhas legendas: '), minhas.map(m => h('button', { class: 'v-chip', onclick: () => vNovaLegenda(m.nome, m.cor) }, h('span', { class: 'v-q', style: `background:${m.cor}` }), m.nome, h('span', { class: 'v-x', title: 'Tirar das minhas legendas', onclick: e => { e.stopPropagation(); V.prefs.legendas = V.prefs.legendas.filter(x => x !== m); vSalvarPrefs(); } }, '×')))) : null,
+    padrao.length ? h('div', { class: 'small' }, h('span', { class: 'muted' }, 'Prontas: '), padrao.map(m => h('button', { class: 'v-chip', title: 'Usar esta legenda', onclick: () => vNovaLegenda(m.nome, m.cor) }, h('span', { class: 'v-q', style: `background:${m.cor}` }), m.nome))) : null,
     h('p', { class: 'small' }, h('button', { onclick: () => vFerramenta('pav') }, '▭ Marcar pavimento'), ' ', h('span', { class: 'muted' }, pavs.length ? `${pavs.length} nesta prancha` : 'total por pavimento'))));
   // busca
   const b = V.busca;
