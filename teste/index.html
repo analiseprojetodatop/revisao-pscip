@@ -1255,7 +1255,10 @@ function montarCabecalho() {
   sel.onchange = () => { localStorage.setItem('rev.analista', sel.value); if (S) { S.analista_id = sel.value; marcarSujo(); } };
 }
 
+// v39: guarda a tela de onde a ⚙ foi aberta, para o Esc e o Voltar voltarem para ela
+let CFG_VOLTA = null;
 function telaConfig() {
+  if ($('#t-config').hidden) { const vis = ['lista', 'revisao', 'kanban'].find(n => !$('#t-' + n).hidden); CFG_VOLTA = { tela: vis || 'lista', rolagem: window.scrollY }; }
   const c = cfg();
   $('#cfg-ponte').value = c.ponte || ''; $('#cfg-client').value = c.clientId; $('#cfg-raiz').value = c.pastaRaiz; $('#cfg-modelos').value = c.modelos;
   $('#cfg-origem').textContent = location.origin;
@@ -1284,6 +1287,22 @@ function restaurarConfigPadrao() {
   telaConfig();
   aviso('Configuração voltou ao padrão do app neste navegador.', 'ok');
 }
+
+// v39: Esc (ou Voltar) fecha a ⚙ e volta para a tela de antes; com mudança não salva, pergunta antes
+function cfgMudou() { const atual = cfg(); return CFG_CAMPOS.some(([k, sel]) => ($(sel).value.trim() || CONFIG_PADRAO[k] || '') !== (atual[k] || '')); }
+function fecharConfig() {
+  if (cfgMudou() && !confirm('Sair da Configuração sem salvar as mudanças?\n\nO que você alterou nos campos será descartado.')) return;
+  const temK = typeof K !== 'undefined';
+  const v = CFG_VOLTA || { tela: temK && K.ativo ? 'kanban' : 'lista', rolagem: 0 }; CFG_VOLTA = null;
+  if (v.tela === 'kanban' && temK) { K.ativo = true; tela('kanban'); }
+  else if (v.tela === 'revisao' && S) tela('revisao');
+  else telaLista();
+  setTimeout(() => window.scrollTo(0, v.rolagem || 0), 0);
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || $('#t-config').hidden || document.querySelector('dialog[open]')) return;
+  e.preventDefault(); fecharConfig();
+});
 
 function pedirSenhaEquipe() {
   const d = $('#dlg-senha'), inp = $('#senha-equipe'); inp.value = '';
@@ -1907,7 +1926,7 @@ async function enviarSugestao() {
 window.addEventListener('beforeunload', e => { if (S && sujo && !S.soLeitura) { salvarRascunho(); e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('DOMContentLoaded', () => {
   montarCabecalho();
-  $('#b-config').onclick = telaConfig; $('#cfg-salvar').onclick = salvarConfig; $('#cfg-padrao').onclick = restaurarConfigPadrao; $('#cfg-voltar').onclick = telaLista;
+  $('#b-config').onclick = telaConfig; $('#cfg-salvar').onclick = salvarConfig; $('#cfg-padrao').onclick = restaurarConfigPadrao; $('#cfg-voltar').onclick = fecharConfig;
   $('#b-entrar').onclick = entrar; $('#b-atualizar').onclick = () => G.token ? carregarLista() : entrar();
   $('#busca').oninput = desenharLista;
   $('#arq-local').onchange = e => { if (e.target.files[0]) abrirLocal(e.target.files[0]); e.target.value = ''; };
