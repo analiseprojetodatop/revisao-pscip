@@ -283,6 +283,15 @@ body.v-aberto{overflow:hidden}
 #v-sel{position:absolute;left:10px;bottom:10px;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:5px 10px;font-size:13px}
 #v-txt{position:absolute;z-index:3;width:210px;border:2px solid #d6007a}
 #v-salvo.erro{color:var(--wa)}
+/* v39: letra maior nos cartões; etiqueta Analisando azul como no Trello */
+.k-col{flex-basis:310px}
+.k-card{font-size:15px;padding:10px 12px}
+.k-card .k-prot{font-size:15px}
+.k-card .small{font-size:14px}
+.k-card .chip,.k-card .k-anl{font-size:13.5px;padding:2px 9px}
+.k-card .k-prazo{font-size:14px}
+.k-card .k-pegar{font-size:13.5px}
+.chip.analisando,html[data-tema=escuro] .chip.analisando{background:#0055cc;color:#fff}
 </style>
 </head>
 <body>
@@ -1869,16 +1878,17 @@ const K_COLUNAS = [
   { id: 'triagem', nome: 'Triagem' },
   { id: 'analise', nome: 'Em análise' },
   { id: 'pendencia', nome: 'Analisados com pendência' },
-  { id: 'aprovados', nome: 'Aprovados' },
   { id: 'fat', nome: 'FAT sem protocolo' },
   { id: 'fora', nome: 'Fora da fila', oculta: true }, // processo que saiu da fila no SIAPI (pagamento, autorização, cancelado, aprovado antigo): guarda tudo
 ];
 const K_TAXA = 'Gerar taxa';
-const K_ETIQUETAS = ['Urgente', 'Evento único', 'Comissão Técnica', 'Substituição', K_TAXA, 'Cancelado', 'Ver situação'];
+const K_ETIQUETAS = ['Urgente', 'Evento único', 'Comissão Técnica', 'Substituição', K_TAXA, 'Cancelado', 'Ver situação', 'Analisando'];
 const kTodasEtiquetas = (q, extra = []) => [...new Set([...K_ETIQUETAS, ...((q && q.etiquetas_extra) || []), ...extra])];
 // Acerta quadros gravados por versões anteriores.
 function kMigrar(q) {
   q.etiquetas_extra ||= [];
+  // v39: a coluna Aprovados saiu; quem estava nela vai para "Fora da fila" (aparece em Mostrar fora da fila)
+  for (const c of q.cartoes || []) if (c.coluna === 'aprovados') c.coluna = 'fora';
   // v23: "Prioridade" é o mesmo que "Urgente"
   const semPri = l => [...new Set((l || []).map(e => kSemAcento(e) === 'prioridade' ? 'Urgente' : e))];
   for (const c of q.cartoes || []) { if (c.etiquetas?.length) c.etiquetas = semPri(c.etiquetas); if (c.etq_removidas?.length) c.etq_removidas = semPri(c.etq_removidas); }
@@ -2066,7 +2076,7 @@ const RE_PROT = /AP\d{4}\.\d{4}\.\d{4}-\d{2}/;
 function kImportarTrello(board) {
   const listas = {}; for (const l of board.lists || []) listas[l.id] = l;
   const etq = {}; for (const l of board.labels || []) etq[l.id] = (l.name || '').trim();
-  const destino = { 'em análise': 'analise', 'analisados com pendência': 'pendencia', 'aprovados': 'aprovados', 'fat': 'fat' };
+  const destino = { 'em análise': 'analise', 'analisados com pendência': 'pendencia', 'fat': 'fat' }; // v39: sem coluna Aprovados (Aprovados do Trello não entram)
   const analistaDe = nomes => {
     for (const n of nomes) { const x = n.toLowerCase();
       for (const a of ANALISTAS) if (x.includes(a.nome_guerra.toLowerCase()) && /sd|sgt|ten/.test(x)) return a.id; }
@@ -2096,6 +2106,7 @@ function kImportarTrello(board) {
     if (low.includes('comissão técnica')) etiquetas.push('Comissão Técnica');
     if (low.includes('cancelado')) etiquetas.push('Cancelado');
     if (low.includes('ver situação')) etiquetas.push('Ver situação');
+    if (low.includes('analisando')) etiquetas.push('Analisando');
     novos.push({ tipo: 'processo', protocolo: (nome.match(RE_PROT) || [])[0] || nome, nome_trello: nome, coluna: col, analise_n: n,
       analista_id: analistaDe(nomesEtq), prazo: c.due ? kIso(new Date(new Date(c.due).getTime() - 5 * 3600000)) : '', etiquetas,
       etiquetas_trello: nomesEtq, ordem, aprovado: low.some(x => x.includes('concluída aprovado')) });
@@ -2182,7 +2193,7 @@ const K_SIAPI_KANBAN = 'https://siapi.cbmac.ac.gov.br/analise-projeto/kanban';
 const kSemAcento = t => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const K_MAPA_SIAPI = { 'aguardando triagem': 'triagem', 'aguardando distribuicao': 'analise', 'distribuido': 'analise',
   'aguard. correcao de pendencias': 'pendencia', 'aguardando correcao de pendencias': 'pendencia',
-  'aguardando certificacao': 'aprovados', 'aprovado/certificado': 'aprovados' }; // as outras colunas do SIAPI = fora da fila
+  'aguardando certificacao': 'fora', 'aprovado/certificado': 'fora' }; // v39: sem coluna Aprovados; aprovado sai da fila // as outras colunas do SIAPI = fora da fila
 const K_APROVADOS_DIAS = 30; // aprovados antigos não entram (só os movimentados nos últimos 30 dias)
 // mesma função roda no atalho (favorito) dentro da página do SIAPI
 function kLerKanbanSiapi(doc) {
@@ -2213,7 +2224,6 @@ function kOpSiapi(itens, origem) {
       if (!s.protocolo) continue;
       const mapa = K_MAPA_SIAPI[kSemAcento(s.coluna)];
       let destino = mapa || 'fora';
-      if (destino === 'aprovados' && s.dias > K_APROVADOS_DIAS) destino = 'fora';
       let c = kPorProtocolo(q, s.protocolo);
       if (!c && destino === 'fora') continue; // fora da fila e nunca esteve nela: não entra
       if (c && c.fora_manual) { if (c.siapi_coluna === s.coluna) destino = 'fora'; else delete c.fora_manual; } // tirado à mão: só volta se mudar de coluna no SIAPI
@@ -2445,7 +2455,7 @@ function kCartaoEl(c, hj) {
           c.analise_n ? h('span', { class: 'chip ' + (c.analise_n > 1 ? 'novo' : '') }, `${c.analise_n}ª análise`) : null,
           a ? h('span', { class: 'k-anl', style: `background:${K_COR[a.id] || '#475467'}` }, a.nome_guerra) : null,
           !a && c.siapi_analista ? h('span', { class: 'muted small', title: 'Analista que aparece no SIAPI (não é a etiqueta da fila)' }, 'SIAPI: ' + c.siapi_analista) : null,
-          ...(c.etiquetas || []).map(e => h('span', { class: 'chip ' + (/^(urgente|evento unico)$/.test(kSemAcento(e)) ? 'urg' : '') }, e)),
+          ...(c.etiquetas || []).map(e => h('span', { class: 'chip ' + (/^(urgente|evento unico)$/.test(kSemAcento(e)) ? 'urg' : kSemAcento(e) === 'analisando' ? 'analisando' : '') }, e)),
           fatsAbertos ? h('span', { class: 'chip warn' }, 'FAT: responder' + (fatsAbertos > 1 ? ' ×' + fatsAbertos : '')) : null,
           (c.fats || []).length && !fatsAbertos ? h('span', { class: 'chip ok' }, 'FAT respondido') : null),
         c.coluna === 'fora' ? h('div', { class: 'muted small' }, c.fora_manual ? 'Tirado da fila à mão' : 'No SIAPI: ' + (c.siapi_coluna || '?')) : null,
