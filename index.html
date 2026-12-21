@@ -3545,16 +3545,31 @@ async function tPdfjs() {
   }
   return T_PDFJS;
 }
-async function tTextoPdf(buf, maxPag = 12) {
+// porLinha (v33.3): remonta o texto pela posição na página (linha a linha, da esquerda para a direita).
+// Alguns Anexos B (ex. AP5107) guardam os rótulos ("Endereço:", "Nome:") longe dos valores na ordem do arquivo;
+// pela posição, rótulo e valor voltam a ficar na mesma linha.
+function tLinhas(items) {
+  const it = items.filter(t => t.str && t.str.trim() && t.transform)
+    .map(t => ({ s: t.str, x: t.transform[4], y: t.transform[5], h: Math.abs(t.transform[3]) || t.height || 8 }))
+    .sort((a, b) => b.y - a.y || a.x - b.x);
+  const linhas = [];
+  for (const t of it) {
+    const l = linhas.find(l => Math.abs(l.y - t.y) <= Math.max(2, Math.min(l.h, t.h) * 0.5));
+    if (l) l.its.push(t); else linhas.push({ y: t.y, h: t.h, its: [t] });
+  }
+  return linhas.sort((a, b) => b.y - a.y).map(l => l.its.sort((a, b) => a.x - b.x).map(t => t.s).join(' ')).join('\n');
+}
+async function tTextoPdf(buf, maxPag = 12, porLinha = false) {
   const pdfjs = await tPdfjs();
   const d = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
-  let s = '';
+  let s = '', l = '';
   for (let i = 1; i <= Math.min(d.numPages, maxPag); i++) {
     const tc = await (await d.getPage(i)).getTextContent();
     s += tc.items.map(t => (t.str || '') + (t.hasEOL ? '\n' : '')).join('') + '\n';
+    if (porLinha) l += tLinhas(tc.items) + '\n';
   }
   await d.destroy();
-  return s;
+  return porLinha ? { fluxo: s, linhas: l } : s;
 }
 const tNorm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const tColado = s => tNorm(s).replace(/ /g, '');
@@ -3569,15 +3584,16 @@ function tPalavrasEm(a, b) {
 const tDigitos = s => (s || '').replace(/\D/g, '').replace(/^0+/, '');
 function tCampo(txt, re) { const m = re.exec(txt); return m ? m[1].replace(/[ \t\u00a0]+/g, ' ').trim() : ''; }
 
-function tRegrasAnexoB(txt, dados) {
+function tRegrasAnexoB(txt, dados, txtLinhas) {
   const itens = [], doc = 'Anexo B', c = tColado(txt);
+  // v33.3: os campos são procurados primeiro na ordem do arquivo e, se não acha, no texto remontado pela posição
+  const campo = (re, sub) => { for (const t of [txt, txtLinhas || '']) { const v = sub(tCampo(t, re) || ''); if (v[0]) return v; } return sub(''); };
   if (c.length < 100) return [{ documento: doc, verificacao: 'leitura', ok: null, detalhe: 'sem texto (digitalizado?): conferir modelo, endereço e RT à mão' }];
   const novo = c.includes('normatecnica012025') && c.includes('arearegularizada') && c.includes('ademolir') && c.includes('aregularizar');
   itens.push({ documento: doc, verificacao: 'modelo da NT-01/2025', ok: novo, detalhe: novo ? '' : 'não tem "NORMA TÉCNICA 01/2025" e os campos Área regularizada / A demolir / A regularizar',
     motivo_devolucao: 'Anexo B fora do modelo vigente (NT-01/2025). Utilize o modelo atual do Anexo B.' });
   // 1) Obra
-  const obra = tCampo(txt, /1\)\s*Obra([\s\S]*?)2\)\s*Propriet/i) || '';
-  const end = tCampo(obra, /Endere[çc]o\s*:\s*([^\n]*?)\s*(?:Bairro\s*:|\n|$)/i), bai = tCampo(obra, /Bairro\s*:\s*([^\n]*?)\s*(?:Munic[ií]pio\s*:|\n|$)/i), mun = tCampo(obra, /Munic[ií]pio\s*:\s*([^\n]*)/i);
+  const [end, bai, mun] = campo(/1\)\s*Obra([\s\S]*?)2\)\s*Propriet/i, obra => [tCampo(obra, /Endere[çc]o\s*:\s*([^\n]*?)\s*(?:Bairro\s*:|\n|$)/i), tCampo(obra, /Bairro\s*:\s*([^\n]*?)\s*(?:Munic[ií]pio\s*:|\n|$)/i), tCampo(obra, /Munic[ií]pio\s*:\s*([^\n]*)/i)]);
   const g = k => { const v = dados['ENDEREÇO DO ESTABELECIMENTO / ' + k] || ''; return v === '-' ? '' : v; };
   const sLog = g('Logradouro'), sNum = g('Número'), sBai = g('Bairro'), sCid = g('Cidade');
   const siapi = [sLog, sNum, sBai, sCid].filter(Boolean).join(', '), anexo = [end, bai, mun].filter(Boolean).join(', ');
@@ -3593,8 +3609,7 @@ function tRegrasAnexoB(txt, dados) {
       motivo_devolucao: `Endereço da obra no Anexo B (${anexo}) diferente do cadastrado no SIAPI (${siapi}).` });
   }
   // 3) Autor do Projeto = RT (solicitante)
-  const aut = tCampo(txt, /3\)\s*Autor do Projeto([\s\S]*?)4\)/i) || '';
-  const nome = tCampo(aut, /Nome\s*:\s*([^\n]*?)\s*(?:CREA|CAU|\n|$)/i), crea = tCampo(aut, /CREA\s*\/?\s*(?:CAU)?\s*:\s*([^\n]*?)\s*(?:Contato|\n|$)/i);
+  const [nome, crea] = campo(/3\)\s*Autor do Projeto([\s\S]*?)4\)/i, aut => [tCampo(aut, /Nome\s*:\s*([^\n]*?)\s*(?:CREA|CAU|\n|$)/i), tCampo(aut, /CREA\s*\/?\s*(?:CAU)?\s*:\s*([^\n]*?)\s*(?:Contato|\n|$)/i)]);
   const sNome = dados['DADOS DO SOLICITANTE / Nome'] || '', sCrea = dados['DADOS DO SOLICITANTE / CREA'] || dados['DADOS DO SOLICITANTE / CAU'] || '';
   if (!nome) itens.push({ documento: doc, verificacao: 'RT × SIAPI', ok: null, detalhe: 'não achei o nome no item "3) Autor do Projeto"; SIAPI: ' + sNome });
   else if (!sNome) itens.push({ documento: doc, verificacao: 'RT × SIAPI', ok: null, detalhe: 'SIAPI sem nome do solicitante; Anexo B: ' + nome });
@@ -3639,7 +3654,7 @@ async function tRegras(dir, proc) {
     const buf = await ler(nome); if (!buf) return; // documento que não veio já está nos avisos
     try { itens.push(...await f(buf)); } catch (e) { itens.push({ documento, verificacao: 'leitura', ok: null, detalhe: 'não consegui ler o PDF (' + e.message + '): conferir à mão' }); }
   };
-  await passo('Anexo B', 'Anexo B.pdf', async b => tRegrasAnexoB(await tTextoPdf(b), proc.dados));
+  await passo('Anexo B', 'Anexo B.pdf', async b => { const t = await tTextoPdf(b, 12, true); return tRegrasAnexoB(t.fluxo, proc.dados, t.linhas); });
   await passo('Declaração do Proprietário', 'Declaracao do Proprietario.pdf', async b => tRegrasDeclaracao(await tTextoPdf(b, 3), latin1(b)));
   for (const nome of ['PSCIP', 'ARQ']) await passo(nome, nome + '.pdf', async b => {
     const t = tNorm(await tTextoPdf(b, 30));
