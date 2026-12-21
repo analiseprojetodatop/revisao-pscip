@@ -2657,6 +2657,7 @@ const DWF = (() => {
           const p = p32(), s = texto();
           for (let k = 0; k < 2; k++) { const n = cont() - 1; for (let j = 0; j < n; j++) cont(); }
           const bx = []; for (let j = 0; j < 8; j++) bx.push(i32()); // caixa do texto: 4 deslocamentos encadeados
+          for (let j = 0; j < 8; j += 2) { x = (x + bx[j]) | 0; y = (y + bx[j + 1]) | 0; } // a caixa também move o ponto atual (sem isso, o que vem depois sai deslocado)
           const nr = cont() - 1; for (let j = 0; j < nr; j++) cont();
           emitir({ t: 'X', p, s, f: Object.assign({}, st.fonte), largura: Math.hypot(bx[2], bx[3]) }); break;
         }
