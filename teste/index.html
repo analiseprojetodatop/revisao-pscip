@@ -239,7 +239,7 @@ body.v-aberto{overflow:hidden}
 #v-topo,#v-rodape,#v-opcoes{display:flex;gap:6px;align-items:center;padding:4px 10px;border-bottom:1px solid var(--bd);background:var(--card);flex-wrap:wrap}
 #v-rodape{border-top:1px solid var(--bd);border-bottom:0;flex-wrap:nowrap;padding:3px 10px}#v-dica{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
 #v-topo button{height:28px;padding:0 10px}
-#v-opcoes{min-height:30px;padding:2px 10px;font-size:13px}#v-opcoes[hidden]{display:none}
+#v-opcoes{min-height:30px;padding:2px 10px;font-size:13px}#v-opcoes[hidden]{display:none}#v-prot.v-destaque{outline:3px solid #ff9800;outline-offset:1px}
 #v-ferr{display:flex;align-items:stretch;gap:0;padding:3px 4px 0;border-bottom:1px solid var(--bd);background:linear-gradient(var(--card),var(--bg));overflow-x:auto;flex-wrap:nowrap}
 .v-grp{display:flex;flex-direction:column;border-right:1px solid var(--bd);padding:0 5px;flex:none}
 .v-grp-b{display:flex;gap:2px;align-items:stretch;flex:1}
@@ -5072,7 +5072,16 @@ async function vAbrir(ctx) {
   vStatus(''); vDesenharPainel(); vRedimensionar();
   vCarregarPrefs();
   if (V.ctx.protocolo) await vListarDrive();
-  else vInicio('Abra uma prancha: digite o protocolo e clique em "Abrir do Drive", ou use "Abrir arquivo".');
+  else vPedirProtocolo('Abra uma prancha: digite o protocolo e clique em "Procurar no Drive", ou use "Abrir" para um arquivo do computador.');
+}
+// caixa no meio da tela para digitar o protocolo (o campo do topo também fica destacado)
+function vPedirProtocolo(msg) {
+  const inp = h('input', { id: 'v-prot-caixa', placeholder: 'ex.: AP1234.0101.2026-12', style: 'flex:1;min-width:0', value: $('#v-prot').value || '',
+    onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') ir(); } });
+  const ir = () => { $('#v-prot').value = inp.value.trim(); if (inp.value.trim()) vListarDrive(); else { inp.focus(); aviso('Digite o número do protocolo.', 'erro', 2500); } };
+  vInicio(msg || 'Digite o número do protocolo para procurar as pranchas no Drive:', h('div', { class: 'v-nova' }, inp, h('button', { class: 'prim', onclick: ir }, '☁ Procurar no Drive'), V.arq ? h('button', { onclick: () => { $('#v-inicio').hidden = true; } }, 'Cancelar') : null));
+  const t = $('#v-prot'); t.classList.add('v-destaque'); setTimeout(() => t.classList.remove('v-destaque'), 2500);
+  setTimeout(() => inp.focus(), 0);
 }
 function vFechar() {
   if (V.sujo) vSalvarAgora();
@@ -5086,7 +5095,7 @@ function vInicio(msg, lista) {
 // procura os DWF/DWFx do protocolo no Drive: Análises PSCIP/<protocolo>/<Nª Análise>/entrada
 async function vListarDrive() {
   const prot = ($('#v-prot').value || '').trim().toUpperCase();
-  if (!prot) { vInicio('Digite o protocolo.'); return; }
+  if (!prot) { vPedirProtocolo(); return; }
   V.ctx.protocolo = prot;
   if (G.modoTeste || (!G.token && !localStorage.getItem('rev.ponte.senha'))) { vInicio('Sem conexão com o Google: entre no app para abrir do Drive, ou use "Abrir arquivo".'); return; }
   vInicio('Procurando as pranchas de ' + prot + ' no Drive…');
