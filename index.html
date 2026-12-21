@@ -243,6 +243,31 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
 .k-card .k-prazo{font-size:14px}
 .k-card .k-pegar{font-size:13.5px}
 .chip.analisando,html[data-tema=escuro] .chip.analisando{background:#0055cc;color:#fff}
+/* v41: Conferir na norma */
+#nm-painel{display:none}
+body.nm-aberto #nm-painel{display:flex;flex-direction:column;position:fixed;top:0;right:0;bottom:0;width:min(52vw,900px);background:var(--card);border-left:1px solid var(--bd);box-shadow:-6px 0 18px rgba(0,0,0,.12);z-index:6}
+body.nm-aberto main{max-width:none;margin:0 calc(min(52vw,900px) + 4px) 0 0}
+body.nm-aberto #barra-rev{right:min(52vw,900px)}
+.nm-topo{display:flex;align-items:flex-start;gap:6px;padding:8px 10px 0;border-bottom:1px solid var(--bd)}
+.nm-abas{display:flex;flex-wrap:wrap;gap:4px;flex:1;min-width:0}
+.nm-aba{border:1px solid var(--bd);border-bottom:none;border-radius:8px 8px 0 0;padding:5px 10px;font-size:13px;background:var(--bg);color:var(--tx);cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nm-aba.on{background:var(--card);border-color:var(--ac);color:var(--ac);font-weight:600;box-shadow:inset 0 3px 0 var(--ac)}
+.nm-aba.erro{color:var(--er)}
+.nm-x{font-size:20px;line-height:1;padding:2px 10px;border:none;background:none;cursor:pointer;color:var(--mu)}
+.nm-barra{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+.nm-barra button{padding:3px 10px}
+.nm-barra a{font-size:13px;color:var(--ac);text-decoration:none;margin-left:6px}
+.nm-tit{font-size:13px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:45%}
+.nm-msg{padding:6px 12px;font-size:13px;background:var(--acbg);color:var(--ac)}
+.nm-msg.warn{background:var(--wabg);color:var(--wa)}.nm-msg.erro{background:var(--erbg);color:var(--er)}
+.nm-corpo{flex:1;overflow:auto;background:#525659;padding:12px 0}
+.nm-pag{position:relative;margin:0 auto 12px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.nm-pag canvas{display:block}
+.nm-luz{position:absolute;background:rgba(255,214,0,.38);mix-blend-mode:multiply;pointer-events:none;border-radius:2px}
+.nm-luz.ini{box-shadow:-4px 0 0 #f79009}
+.nm-btn{white-space:nowrap}
+.card.nm-ativo{outline:2px solid var(--ac);outline-offset:1px}
+@media (max-width:900px){body.nm-aberto #nm-painel{width:100vw}body.nm-aberto main{margin:0}}
 </style>
 </head>
 <body>
@@ -1434,7 +1459,7 @@ function cartao(p, i) {
       p.local ? h('span', { class: 'local' }, '📍 ' + p.local) : null,
       h('span', { class: 'grow' }), editado, desfazer,
       h('span', { class: 'segs' }, bUsar, bNeu, bNao)),
-    txt, h('div', { class: 'linha2' }, h('label', {}, 'Item da NT ', item), p.manual ? h('label', {}, 'Local ', h('input', { class: 'item', value: p.local, disabled: ro, oninput: e => { p.local = e.target.value; marcarSujo(); } })) : null,
+    txt, h('div', { class: 'linha2' }, h('label', {}, 'Item da NT ', item), h('button', { class: 'link nm-btn', type: 'button', title: 'Abre o PDF da norma (pasta _Normas do Drive) no trecho do item citado', onclick: () => Norma.abrir(p.item_nt, p.texto, p.id) }, '📖 Conferir na norma'), p.manual ? h('label', {}, 'Local ', h('input', { class: 'item', value: p.local, disabled: ro, oninput: e => { p.local = e.target.value; marcarSujo(); } })) : null,
       p.manual ? h('label', {}, 'Chave (opcional) ', h('input', { class: 'chv', value: p.chave.startsWith('MANUAL-') ? '' : p.chave, disabled: ro, placeholder: 'ex.: B-10', oninput: e => { p.chave = e.target.value.trim() || 'MANUAL-' + p.id; marcarSujo(); } })) : null),
     p.manual ? null : caixaMotivo, obs);
   function refrescar() {
@@ -5075,6 +5100,411 @@ document.addEventListener('DOMContentLoaded',()=>{
   bt.onclick=()=>{const alvo=document.documentElement.dataset.tema==='escuro'?'claro':'escuro';const b=document.querySelector('#cfg-tema button[data-tema='+alvo+']');if(b)b.click();ic();};
   document.querySelectorAll('#cfg-tema button').forEach(b=>b.addEventListener('click',ic));
 });
+</script>
+<script>
+// ---------- Conferir na norma (v41) ----------
+// Botão em cada pendência: lê o "Item da NT" (ex.: "Item 5.1.2 da NT-21 c/c Anexo B (Item 9) da NT-01"),
+// abre o PDF da norma da pasta "Análises PSCIP/_Normas" do Drive no trecho do item e destaca o trecho.
+// Uma aba para cada norma/item citado. As normas ficam guardadas neste navegador (IndexedDB) e só são
+// baixadas de novo quando o arquivo muda no Drive. Sem IA: só leitura do texto do PDF pelo pdf.js.
+const Norma = (() => {
+  const sa = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // "5.1.2" → aceita espaços soltos que o PDF põe no meio ("13. 5 . 2", "14 .3")
+  const flex = s => s.split('').map(c => esc(c)).join('\\s*');
+
+  // ---------- 1) ler o texto do "Item da NT" ----------
+  function normalizarEntrada(s) {
+    return String(s || '').replace(/[“”«»]/g, '"').replace(/[‘’`´']/g, '"').replace(/\s+/g, ' ')
+      .replace(/^\s*Atender\s+(?:ao|à|aos|às|o|a)\s+/i, '').trim();
+  }
+  function lerNorma(t) {
+    let nt = null, parte = null, nbr = null;
+    const ms = [...t.matchAll(/\bNT\s*[-–]?\s*(\d{1,2})(?:\s*[-–,]?\s*Parte\s*(\d+))?/gi)];
+    if (ms.length) { const m = ms[ms.length - 1]; nt = m[1].padStart(2, '0'); parte = m[2] ? +m[2] : null; }
+    const mb = t.match(/\bNBR\s*(\d{4,5})/i); if (mb) nbr = mb[1];
+    return { nt, parte, nbr };
+  }
+  // passos (do mais geral ao mais específico) a partir de "2.5 III 17 "m"", "C.1.18", "9", "6.2.4.1"…
+  function tokens(seq) {
+    const out = [];
+    const re = /([A-Z]\.\d+(?:\s*\.\s*\d+)*|\d+(?:\s*\.\s*\d+)*)|\b([IVX]{1,5})\b|"([a-zA-Z]{1,5})"|\b([a-z])\)/g;
+    let m;
+    while ((m = re.exec(seq))) {
+      if (m[1]) out.push({ t: 'num', v: m[1].replace(/\s+/g, '') });
+      else if (m[2]) out.push({ t: 'rom', v: m[2] });
+      else if (m[3]) out.push({ t: 'let', v: m[3] });
+      else if (m[4]) out.push({ t: 'let', v: m[4] });
+    }
+    return out;
+  }
+  function analisarParte(parte) {
+    const t = parte.trim();
+    const n = lerNorma(t);
+    const mAn = t.match(/\bAnexo\s+([A-Z](?:\.\d+)?)(?![a-zà-ú])/);
+    const anexo = mAn ? mAn[1] : null;
+    const tabelas = [];
+    for (const m of t.matchAll(/\bTabelas?\s+((?:[A-Z]\s*[-.]?\s*)?\d+[A-Z]?(?:\s*\.\s*\d+)?)(?:\s+e\s+((?:[A-Z]\s*[-.]?\s*)?\d+[A-Z]?(?:\s*\.\s*\d+)?))?/g)) {
+      tabelas.push(m[1].replace(/\s+/g, '')); if (m[2]) tabelas.push(m[2].replace(/\s+/g, ''));
+    }
+    const mNota = t.match(/\bnota\s+(\d+|[a-z])\b/i);
+    const notaSolta = !mNota && /\(\s*nota\s*\)/i.test(t);
+    // sequências de item: "subitem I do item 2.5" (ordem invertida), "Item(ns) …", "(6.2.3 "e")"
+    const seqs = [];
+    const mSub = t.match(/\bsubitem\s+([IVXivx]+|"?[a-z]"?)\s+do\s+item\s+([\d.]+)/i);
+    if (mSub) seqs.push([...tokens(mSub[2]), ...tokens(/^[IVX]+$/.test(mSub[1]) ? mSub[1] : '"' + mSub[1].replace(/"/g, '') + '"')]);
+    else {
+      const mIt = t.match(/\b(?:Itens|Item)\s+(.+?)(?=\s+(?:da|do|de|dos|das)\s+(?:NT|Anexo|NBR|Tabela)|\s*\)|\s*\(|\s*×|\s+c\/c|$)/i);
+      let corpo = mIt ? mIt[1] : null;
+      if (!corpo) { const mPar = t.match(/\(\s*((?:[A-Z]\.)?\d+(?:\.\d+)+[^)]*)\)/); if (mPar) corpo = mPar[1]; }
+      if (corpo) {
+        // "Itens 5.8.1.2 e 5.8.1.4" → dois itens; "Item 2.5 III 17 "d" e "l"" → dois finais
+        const pedacos = corpo.split(/\s+e\s+/);
+        let base = null;
+        for (const pd of pedacos) {
+          const tk = tokens(pd);
+          if (!tk.length) continue;
+          if (!base || tk[0].t === 'num' && tk.length > 1 || tk[0].t === 'num' && /\./.test(tk[0].v)) { seqs.push(tk); base = tk; }
+          else seqs.push([...base.slice(0, -1), ...tk]);  // mesmo pai, outro final
+        }
+      }
+    }
+    const refs = [];
+    const extra = [];
+    if (mNota) extra.push({ t: 'nota', v: mNota[1] }); else if (notaSolta) extra.push({ t: 'notaSolta' });
+    if (seqs.length) for (const s of seqs) refs.push({ passos: [...s, ...tabelas.map(v => ({ t: 'tab', v, mole: true })), ...extra] });
+    else if (tabelas.length) for (const v of tabelas) refs.push({ passos: [{ t: 'tab', v }, ...extra] });
+    else refs.push({ passos: extra });
+    return refs.map(r => Object.assign(r, n, { anexo }));
+  }
+  function analisar(entrada) {
+    const s = normalizarEntrada(entrada);
+    if (!s) return [];
+    const partes = s.split(/\s+c\/c\s+/i).flatMap(p => p.split(/\s+e\s+(?=(?:o |a )?(?:Item|Itens|subitem|Anexo|Tabela|NT|NBR)\b)/i));
+    let refs = partes.flatMap(analisarParte);
+    // parte sem norma ("Item 5.3.1 c/c Anexo A da NT-06") herda a norma da próxima parte que tiver (senão da anterior)
+    refs.forEach((r, i) => {
+      if (r.nt || r.nbr) return;
+      const d = refs.slice(i + 1).find(x => x.nt || x.nbr) || refs.slice(0, i).reverse().find(x => x.nt || x.nbr);
+      if (d) { r.nt = d.nt; r.parte = d.parte; r.nbr = d.nbr; }
+    });
+    refs = refs.filter(r => r.nt || r.nbr);
+    const vistos = new Set();
+    return refs.filter(r => { const k = JSON.stringify([r.nt, r.parte, r.nbr, r.anexo, r.passos]); if (vistos.has(k)) return false; vistos.add(k); return true; })
+      .map(r => Object.assign(r, { rotulo: rotulo(r) }));
+  }
+  function rotulo(r) {
+    const n = r.nbr ? 'NBR ' + r.nbr : 'NT-' + r.nt + (r.parte ? ' P' + r.parte : '') + (r.anexo ? ' Anexo ' + r.anexo : '');
+    const p = r.passos.map(x => x.t === 'tab' ? 'Tab. ' + x.v : x.t === 'nota' ? 'nota ' + x.v : x.t === 'notaSolta' ? 'nota' : x.v).join(' ');
+    return p ? n + ' · ' + p : n;
+  }
+
+  // ---------- 2) achar o arquivo da norma na pasta _Normas ----------
+  function lerNomeArquivo(nome) {
+    const s = sa(nome);
+    const nt = (s.match(/^\s*NT\s*[-_]?\s*(\d{1,2})\b/i) || [])[1];
+    const nbr = (s.match(/NBR\s*(\d{4,5})/i) || [])[1];
+    const anexo = nt && +nt === 1 ? (s.match(/\bAnexo\s+([A-Z](?:\.\d+)?)\s*[-–]/i) || [])[1] : null;
+    const parte = (s.match(/\bParte\s*(\d+)/i) || [])[1];
+    return { nt: nt ? nt.padStart(2, '0') : null, nbr: nbr || null, anexo: anexo ? anexo.toUpperCase() : null, parte: parte ? +parte : null };
+  }
+  // devolve { arquivo, passos } – o "Anexo" vira um passo de busca quando é parte do próprio PDF (ex.: Anexo C da NT-22)
+  function escolherArquivo(ref, lista) {
+    const fs = lista.map(f => Object.assign({ f }, lerNomeArquivo(f.name)));
+    let passos = ref.passos.slice();
+    if (ref.nbr) { const a = fs.find(x => x.nbr === ref.nbr); return a ? { arquivo: a.f, passos } : null; }
+    const da = fs.filter(x => x.nt === ref.nt);
+    if (!da.length) return null;
+    if (ref.anexo) {
+      const comAnexo = da.find(x => x.anexo === ref.anexo);
+      if (comAnexo) return { arquivo: comAnexo.f, passos };
+      passos = [{ t: 'anexo', v: ref.anexo, mole: true }, ...passos];
+    }
+    const principais = da.filter(x => !x.anexo);
+    const lst = principais.length ? principais : da;
+    const a = (ref.parte && lst.find(x => x.parte === ref.parte)) || lst.slice().sort((x, y) => (x.parte || 0) - (y.parte || 0))[0];
+    return { arquivo: a.f, passos };
+  }
+
+  // ---------- 3) texto do PDF linha a linha (pela posição) ----------
+  async function linhasDoPdf(doc) {
+    const out = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      const pg = await doc.getPage(p);
+      const tc = await pg.getTextContent();
+      const it = tc.items.filter(t => t.str && t.str.trim() && t.transform)
+        .map(t => ({ s: t.str, x: t.transform[4], y: t.transform[5], w: t.width || 0, h: Math.abs(t.transform[3]) || t.height || 8 }))
+        .sort((a, b) => b.y - a.y || a.x - b.x);
+      const L = [];
+      for (const t of it) { const l = L[L.length - 1]; if (l && Math.abs(l.y - t.y) < Math.max(2, t.h * 0.5)) l.it.push(t); else L.push({ y: t.y, it: [t] }); }
+      L.forEach((l, i) => {
+        l.it.sort((a, b) => a.x - b.x);
+        const txt = l.it.map(t => t.s).join(' ').replace(/\s+/g, ' ').trim();
+        const x0 = Math.min(...l.it.map(t => t.x)), x1 = Math.max(...l.it.map(t => t.x + t.w)), h = Math.max(...l.it.map(t => t.h));
+        // cabeçalho/rodapé e sumário não contam na busca
+        const fora = /\.{8,}|(?:\. ){6,}/.test(txt) || /^NORMA T[ÉE]CNICA\b/i.test(txt) && i < 3 || /^\d{1,3}$/.test(txt) && (i < 2 || i > L.length - 3)
+          || /^(ESTADO DO ACRE|CORPO DE BOMBEIROS MILITAR)$/i.test(txt);
+        out.push({ p, txt, sx: sa(txt), x: x0, x1, y: l.y, h, fora });
+      });
+      pg.cleanup && pg.cleanup();
+    }
+    return out;
+  }
+
+  // ---------- 4) localizar o trecho ----------
+  function reTabela(v) {
+    const m = v.match(/^([A-Z]?)[-.]?(\d+[A-Z]?)(?:\.(\d+))?$/i);
+    if (!m) return new RegExp('\\bTabela\\s*' + flex(v) + '(?![\\dA-Za-z])', 'i');
+    const [, l, n, sub] = m;
+    const corpo = (l ? esc(l) + '\\s*[-.–]?\\s*' : '') + flex(n) + (sub ? '\\s*\\.\\s*' + flex(sub) : '');
+    return new RegExp('\\bTABELA\\s*' + corpo + '(?![\\d.]*\\d)(?![A-Za-z])', 'i');
+  }
+  function reDoPasso(ps) {
+    switch (ps.t) {
+      case 'num': return new RegExp('^' + flex(ps.v) + '(?:\\s*[).\\-–]|\\s|$)(?!\\s*\\d)');
+      case 'rom': return new RegExp('^' + ps.v + '\\s*[–\\-.)]');
+      case 'let': return new RegExp('^"?' + esc(ps.v) + '"?\\s*[.)]', /^[ivx]+$/.test(ps.v) ? '' : '');
+      case 'nota': return /^\d+$/.test(ps.v) ? new RegExp('^' + flex(ps.v) + '\\s*[–\\-.)]') : new RegExp('^' + esc(ps.v) + '\\s*[–\\-.)]');
+      case 'notaSolta': return /^NOTAS?\b/i;
+      case 'anexo': return new RegExp('^ANEXO\\s+' + esc(ps.v) + '\\b', 'i');
+      case 'tab': return reTabela(ps.v);
+    }
+    return /$^/;
+  }
+  // começo de item: "5.1.3 …", "C.1.7 …", "9) …", "III – …", "a) …", "ii. …", "NOTA", "Tabela"
+  const RE_CABECA = /^(?:(?:[A-Z]\s*\.\s*)?\d+(?:\s*\.\s*\d+)*\s*[).\-–]?\s+\S|[IVX]{1,5}\s*[–\-.)]\s|[a-z]{1,5}\s*[.)]\s|NOTAS?\b|TABELA\b|ANEXO\s+[A-Z]\b)/i;
+  function localizar(linhas, passos) {
+    const L = linhas;
+    let pos = 0, alvo = -1, achados = 0, ultimo = null;
+    for (const ps of passos) {
+      const re = reDoPasso(ps);
+      let k = -1;
+      if (ps.t === 'tab') {
+        // título da tabela ("Tabela 2 – …" ou "TABELA 6E" no começo da linha) é melhor que uma citação no texto
+        const nota = i => !L[i].fora && re.test(L[i].sx) ? (new RegExp('^' + re.source.replace(/^\\b/, ''), 'i').test(L[i].sx) ? 3 : /tabela\s*\S+\s*[-–—:]/i.test(L[i].sx) ? 2 : 1) : 0;
+        let melhor = -1, mn = 0;
+        for (let i = pos; i < L.length; i++) { const n = nota(i); if (n > mn) { mn = n; melhor = i; if (n === 3) break; } }
+        if (mn < 3) for (let i = 0; i < pos; i++) { const n = nota(i); if (n > mn) { mn = n; melhor = i; if (n === 3) break; } }
+        k = melhor;
+      } else if ((ps.t === 'nota' || ps.t === 'notaSolta') && alvo >= 0) {
+        // a nota tem de ser do item/tabela achado antes: procura só até o fim dele (tabela: até a próxima tabela)
+        let lim;
+        if (ultimo && ultimo.t === 'tab') { lim = L.length; for (let i = alvo + 1; i < L.length; i++) if (!L[i].fora && /^TABELA\s*\S/i.test(L[i].sx)) { lim = i; break; } }
+        else lim = fimDoTrecho(L, alvo, ultimo) + 3;
+        for (let i = pos; i < Math.min(lim, L.length); i++) if (!L[i].fora && re.test(L[i].sx)) { k = i; break; }
+      } else {
+        for (let i = pos; i < L.length; i++) if (!L[i].fora && re.test(L[i].sx)) { k = i; break; }
+      }
+      if (k >= 0) { alvo = k; pos = k + 1; achados++; ultimo = ps; }
+    }
+    if (alvo < 0) return null;
+    return { inicio: alvo, fim: fimDoTrecho(L, alvo, ultimo), achados, total: passos.length, pagina: L[alvo].p };
+  }
+  function fimDoTrecho(L, a, ps) {
+    const base = L[a];
+    const max = ps && ps.t === 'tab' ? 40 : 30;
+    let fim = a, n = 0;
+    for (let i = a + 1; i < L.length && n < max; i++) {
+      const l = L[i];
+      if (l.fora) continue;
+      if (l.p > base.p + 1) break;
+      const cab = RE_CABECA.test(l.sx);
+      if (ps && ps.t === 'tab') { if (cab && /^(?:[A-Z]\s*\.\s*)?\d+(?:\s*\.\s*\d+)+\s|^TABELA\b|^ANEXO\b|^\d+\s*\.\s+[A-Z]/i.test(l.sx)) break; }
+      else if (ps && (ps.t === 'nota' || ps.t === 'notaSolta')) { if (/^(?:\d+|[a-z])\s*[–\-.)]\s|^NOTAS?\b/i.test(l.sx) || cab && l.x <= base.x + 3) break; }
+      else if (cab && l.x <= base.x + 3) break;
+      // formulário (Anexo B): o título em maiúsculas da seção seguinte não entra no trecho
+      else if (/^\d+(?:\s*\.\s*\d+)*\s*\)/.test(base.sx) && /[A-Z]{3}/.test(l.sx) && !/[a-z]/.test(l.sx) && l.sx.replace(/[^A-Z]/g, '').length >= 10) break;
+      fim = i; n++;
+    }
+    return fim;
+  }
+
+  // ---------- 5) guardar as normas neste navegador ----------
+  const BD = { db: null };
+  function bd() {
+    if (BD.db) return Promise.resolve(BD.db);
+    return new Promise((ok, erro) => {
+      const r = indexedDB.open('rev-normas', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('arq');
+      r.onsuccess = () => { BD.db = r.result; ok(BD.db); };
+      r.onerror = () => erro(r.error);
+    });
+  }
+  async function bdLer(id) { try { const d = await bd(); return await new Promise(ok => { const q = d.transaction('arq').objectStore('arq').get(id); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch (e) { return null; } }
+  async function bdGravar(id, v) { try { const d = await bd(); await new Promise(ok => { const t = d.transaction('arq', 'readwrite'); t.objectStore('arq').put(v, id); t.oncomplete = ok; t.onerror = ok; }); } catch (e) {} }
+
+  const LISTA_KEY = 'rev.normas.lista';
+  async function listaNormas(forcar) {
+    if (!forcar) { try { const c = JSON.parse(localStorage.getItem(LISTA_KEY) || 'null'); if (c && Date.now() - c.t < 6 * 3600e3 && c.arquivos.length) return c.arquivos; } catch (e) {} }
+    const raiz = cfg().pastaRaiz;
+    const p = await G.listar(`'${raiz}' in parents and name='_Normas' and mimeType='${PASTA}' and trashed=false`, 'id,name');
+    if (!p.length) throw new Error('não achei a pasta "_Normas" dentro de "Análises PSCIP" no Drive.');
+    const arquivos = (await G.listar(`'${p[0].id}' in parents and mimeType='application/pdf' and trashed=false`, 'id,name,modifiedTime,size'))
+      .map(f => ({ id: f.id, name: f.name, modifiedTime: f.modifiedTime, size: f.size }));
+    localStorage.setItem(LISTA_KEY, JSON.stringify({ t: Date.now(), arquivos }));
+    return arquivos;
+  }
+  const DOCS = new Map();   // id → Promise<{doc, linhas}>
+  function abrirDoc(arq, aoBaixar) {
+    if (DOCS.has(arq.id)) return DOCS.get(arq.id);
+    const pr = (async () => {
+      let c = await bdLer(arq.id), bytes;
+      if (c && c.mod === arq.modifiedTime && c.bytes) bytes = c.bytes;
+      else {
+        aoBaixar && aoBaixar();
+        bytes = await G.binario(arq.id);
+        await bdGravar(arq.id, { mod: arq.modifiedTime, nome: arq.name, bytes });
+      }
+      const pdfjs = await tPdfjs();
+      const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false }).promise;
+      let linhas = c && c.mod === arq.modifiedTime && c.linhas;
+      if (!linhas) { linhas = await linhasDoPdf(doc); const v = await bdLer(arq.id); if (v) { v.linhas = linhas; await bdGravar(arq.id, v); } }
+      return { doc, linhas };
+    })();
+    DOCS.set(arq.id, pr);
+    pr.catch(() => DOCS.delete(arq.id));
+    return pr;
+  }
+
+  // ---------- 6) janela ao lado das pendências ----------
+  const U = { abas: [], atual: -1, el: null, pid: null };
+  function montarPainel() {
+    if (U.el) return U.el;
+    const el = h('aside', { id: 'nm-painel', 'aria-label': 'Conferir na norma' },
+      h('div', { class: 'nm-topo' },
+        h('div', { class: 'nm-abas', id: 'nm-abas' }),
+        h('button', { class: 'nm-x', title: 'Fechar (Esc)', 'aria-label': 'Fechar', onclick: fechar }, '×')),
+      h('div', { class: 'nm-barra' },
+        h('span', { id: 'nm-tit', class: 'nm-tit' }),
+        h('span', { class: 'grow' }),
+        h('button', { title: 'Voltar ao trecho', onclick: () => irAoTrecho(true) }, '◎ Trecho'),
+        h('button', { title: 'Diminuir', onclick: () => zoom(-1) }, '−'),
+        h('span', { id: 'nm-zoom', class: 'muted small' }),
+        h('button', { title: 'Aumentar', onclick: () => zoom(1) }, '+'),
+        h('a', { id: 'nm-drive', target: '_blank', rel: 'noopener', title: 'Abrir o PDF no Drive' }, '↗ Drive')),
+      h('div', { id: 'nm-msg', class: 'nm-msg', hidden: true }),
+      h('div', { id: 'nm-corpo', class: 'nm-corpo' }));
+    document.body.append(el);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('nm-aberto') && !document.querySelector('dialog[open]')) fechar(); });
+    U.el = el;
+    return el;
+  }
+  function fechar() {
+    document.body.classList.remove('nm-aberto');
+    document.querySelectorAll('.card.nm-ativo').forEach(c => c.classList.remove('nm-ativo'));
+    U.abas = []; U.atual = -1;
+    if (U.el) { $('#nm-corpo').innerHTML = ''; }
+  }
+  function msg(t, tipo) { const m = $('#nm-msg'); m.hidden = !t; m.textContent = t || ''; m.className = 'nm-msg ' + (tipo || ''); }
+
+  async function abrir(itemNt, texto, pid) {
+    let refs = analisar(itemNt);
+    if (!refs.length && texto) refs = analisar(String(texto).split(/\.\s/)[0]);
+    if (!refs.length) { aviso('Não achei norma no "Item da NT" desta pendência (ex.: "Item 5.1.2 da NT-21").', 'warn', 6000); return; }
+    if (G.modoTeste) { aviso('Para abrir as normas do Drive, entre com Google (o modo de teste não lê o Drive).', 'warn', 6000); return; }
+    montarPainel();
+    document.body.classList.add('nm-aberto');
+    document.querySelectorAll('.card.nm-ativo').forEach(c => c.classList.remove('nm-ativo'));
+    const card = pid != null && document.getElementById('c-' + pid); if (card) { card.classList.add('nm-ativo'); requestAnimationFrame(() => card.scrollIntoView({ block: 'nearest' })); }
+    U.pid = pid;
+    U.abas = refs.map(r => ({ ref: r, escala: +(localStorage.getItem('rev.normas.zoom') || 1.3) }));
+    desenharAbas();
+    $('#nm-corpo').innerHTML = ''; msg('Abrindo a lista de normas…');
+    let lista;
+    try { lista = await listaNormas(); }
+    catch (e) { msg('Não consegui ler a pasta _Normas do Drive: ' + e.message, 'erro'); return; }
+    for (const a of U.abas) {
+      let e = escolherArquivo(a.ref, lista);
+      if (!e) { try { lista = await listaNormas(true); e = escolherArquivo(a.ref, lista); } catch (x) {} }
+      if (e) { a.arq = e.arquivo; a.passos = e.passos; } else a.erro = `Não há PDF de ${a.ref.nbr ? 'NBR ' + a.ref.nbr : 'NT-' + a.ref.nt + (a.ref.parte ? ' Parte ' + a.ref.parte : '')} na pasta _Normas.`;
+    }
+    desenharAbas();
+    mostrar(0);
+  }
+  function desenharAbas() {
+    const c = $('#nm-abas'); c.innerHTML = '';
+    U.abas.forEach((a, i) => c.append(h('button', { class: 'nm-aba' + (i === U.atual ? ' on' : '') + (a.erro ? ' erro' : ''), title: a.arq ? a.arq.name : (a.erro || ''), onclick: () => mostrar(i) }, a.ref.rotulo)));
+  }
+  async function mostrar(i) {
+    const ant = U.abas[U.atual]; if (ant && ant.pags) ant.rolagem = $('#nm-corpo').scrollTop;
+    U.atual = i; desenharAbas();
+    const a = U.abas[i], corpo = $('#nm-corpo');
+    corpo.innerHTML = ''; $('#nm-tit').textContent = a.arq ? a.arq.name.replace(/\.pdf$/i, '') : ''; $('#nm-zoom').textContent = Math.round(a.escala * 100 / 1.3) + '%';
+    const dr = $('#nm-drive'); dr.hidden = !a.arq; if (a.arq) dr.href = `https://drive.google.com/file/d/${a.arq.id}/view`;
+    if (a.erro) { msg(a.erro, 'erro'); return; }
+    msg('Abrindo a norma…');
+    let d;
+    try { d = await abrirDoc(a.arq, () => U.atual === i && msg('Baixando a norma do Drive (só na primeira vez)…')); }
+    catch (e) { if (U.atual === i) msg('Não consegui abrir a norma: ' + e.message, 'erro'); return; }
+    if (U.atual !== i) return;
+    a.doc = d.doc; a.linhas = d.linhas;
+    if (a.loc === undefined) a.loc = a.passos.length ? localizar(d.linhas, a.passos) : null;
+    const semTexto = d.linhas.filter(l => !l.fora).length < d.doc.numPages * 2;
+    if (!a.passos.length) msg('A pendência cita só a norma, sem item: abri no começo.', 'info');
+    else if (!a.loc) msg(semTexto ? 'Este PDF não tem texto (é imagem): não dá para achar o trecho. Abri no começo.' : 'Não achei o trecho no texto da norma. Abri no começo; use Ctrl+F no Drive (↗ Drive) se precisar.', 'warn');
+    else if (a.loc.achados < a.loc.total) msg(`Achei parte da referência (${a.loc.achados} de ${a.loc.total} níveis). O destaque mostra o nível mais próximo encontrado.`, 'warn');
+    else msg('');
+    await montarPaginas(a);
+    if (a.rolagem != null) corpo.scrollTop = a.rolagem; else irAoTrecho(false);
+  }
+  async function montarPaginas(a) {
+    const corpo = $('#nm-corpo');
+    const p1 = await a.doc.getPage(1);
+    const vp1 = p1.getViewport({ scale: a.escala });
+    a.pags = [];
+    U.obs && U.obs.disconnect();
+    U.obs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) desenharPagina(a, +e.target.dataset.p); }), { root: corpo, rootMargin: '800px 0px' });
+    for (let p = 1; p <= a.doc.numPages; p++) {
+      const div = h('div', { class: 'nm-pag', 'data-p': p, style: `width:${vp1.width}px;height:${vp1.height}px` });
+      corpo.append(div); a.pags[p] = { div, feito: false };
+      U.obs.observe(div);
+    }
+    // tamanho certo da página do trecho antes de rolar até lá
+    if (a.loc) await desenharPagina(a, a.loc.pagina);
+  }
+  async function desenharPagina(a, p) {
+    const pg = a.pags[p]; if (!pg || pg.feito) return; pg.feito = true;
+    const page = await a.doc.getPage(p);
+    const vp = page.getViewport({ scale: a.escala });
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cv = h('canvas', { width: Math.floor(vp.width * dpr), height: Math.floor(vp.height * dpr), style: `width:${vp.width}px;height:${vp.height}px` });
+    pg.div.style.width = vp.width + 'px'; pg.div.style.height = vp.height + 'px';
+    pg.div.append(cv);
+    if (a.loc) {
+      for (let i = a.loc.inicio; i <= a.loc.fim; i++) {
+        const l = a.linhas[i]; if (l.p !== p || l.fora) continue;
+        const r = vp.convertToViewportRectangle([l.x - 2, l.y - l.h * 0.3, Math.max(l.x1, l.x + 20) + 2, l.y + l.h * 0.95]);
+        const x = Math.min(r[0], r[2]), y = Math.min(r[1], r[3]);
+        pg.div.append(h('div', { class: 'nm-luz' + (i === a.loc.inicio ? ' ini' : ''), style: `left:${x}px;top:${y}px;width:${Math.abs(r[2] - r[0])}px;height:${Math.abs(r[3] - r[1])}px` }));
+      }
+    }
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise.catch(() => {});
+  }
+  function irAoTrecho(suave) {
+    const a = U.abas[U.atual]; if (!a || !a.pags) return;
+    const corpo = $('#nm-corpo');
+    if (!a.loc) { corpo.scrollTop = 0; return; }
+    const pg = a.pags[a.loc.pagina];
+    const luz = pg.div.querySelector('.nm-luz.ini');
+    const topo = pg.div.offsetTop - corpo.offsetTop + (luz ? luz.offsetTop : 0) - 70;
+    corpo.scrollTo({ top: Math.max(0, topo), behavior: suave ? 'smooth' : 'auto' });
+  }
+  async function zoom(d) {
+    const a = U.abas[U.atual]; if (!a || !a.doc) return;
+    const corpo = $('#nm-corpo');
+    const rel = corpo.scrollTop / Math.max(1, corpo.scrollHeight);
+    a.escala = Math.max(0.6, Math.min(3, +(a.escala * (d > 0 ? 1.15 : 1 / 1.15)).toFixed(3)));
+    localStorage.setItem('rev.normas.zoom', a.escala);
+    U.abas.forEach(x => { if (x !== a) x.escala = a.escala; x.rolagem = null; });
+    $('#nm-zoom').textContent = Math.round(a.escala * 100 / 1.3) + '%';
+    corpo.innerHTML = '';
+    await montarPaginas(a);
+    corpo.scrollTop = rel * corpo.scrollHeight;
+  }
+  return { abrir, fechar, analisar, escolherArquivo, lerNomeArquivo, linhasDoPdf, localizar };
+})();
+if (typeof globalThis !== 'undefined') globalThis.Norma = Norma;
+
 </script>
 </body>
 </html>
