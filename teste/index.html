@@ -300,6 +300,18 @@ body.v-aberto{overflow:hidden}
 #v-doc-cmp{order:2;max-height:34%;overflow:auto;border-top:1px solid var(--bd);padding:5px 10px;font-size:13px}#v-doc-cmp:empty{display:none}
 #v-doc-cmp button{display:block;width:100%;text-align:left;border:0;background:none;padding:2px 4px;height:auto;border-radius:5px;font-size:13px}#v-doc-cmp button:hover{background:var(--bg)}
 .wa-t{color:var(--wa)}#v-doc-cmp button.ok-t{color:var(--ok)}#v-doc-cmp button.er-t{color:var(--er)}#v-doc-cmp button.wa-t{color:var(--wa)}#v-doc-cmp button.muted{color:var(--mu)}
+/* v48: pendências da revisão ao lado da prancha */
+#v-doc:not(:has(#vd-painel.aberto)) #v-doc-cmp{display:none}#v-doc #vd-painel{order:1}#v-doc #vd-painel.aberto{border-top:1px solid var(--bd)}
+#v-pend{position:relative;flex:0 1 auto;width:min(430px,75%);min-width:280px;display:flex;flex-direction:column;border-left:1px solid var(--bd);background:var(--bg)}#v-pend[hidden]{display:none}
+#v-pend-puxar{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:4;touch-action:none}#v-pend-puxar:hover{background:var(--ac);opacity:.4}
+.vp-topo{display:flex;align-items:center;gap:6px;padding:4px 4px 0 10px;background:var(--card)}#vp-salvo{text-align:right}
+#vp-conta{padding:0 10px 5px;background:var(--card);border-bottom:1px solid var(--bd)}
+#vp-msg{padding:10px;font-size:14px}#vp-msg button{margin-top:8px}
+#vp-corpo{flex:1;min-height:0;overflow:auto;padding:4px 8px 20px;outline:none}#vp-corpo[hidden]{display:none}
+#vp-corpo .secao{margin:12px 0 6px}#vp-corpo .card{padding:8px 10px;font-size:14px}#vp-corpo .card-top{gap:6px;margin-bottom:6px}#vp-corpo .linha2{gap:6px 12px}#vp-corpo .linha2 label{flex:1 1 100%}#vp-corpo .linha2 input.item{width:100%}
+#vp-corpo .segs{flex:1 1 100%}#vp-tit{white-space:nowrap}#v-doc:has(~#v-pend:not([hidden])){width:min(400px,75%)}
+body.v-aberto #toasts{z-index:60}
+#vp-corpo div.obs{padding:8px 10px}#vp-corpo .chip{white-space:normal}
 /* v41: Conferir na norma */
 .nm-painel{display:none}
 .nm-painel.aberto{display:flex;flex-direction:column;position:fixed;top:0;right:0;bottom:0;width:min(52vw,900px);background:var(--card);border-left:1px solid var(--bd);box-shadow:-6px 0 18px rgba(0,0,0,.12);z-index:6}
@@ -467,7 +479,7 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
     <span id="v-salvo" class="small muted"></span>
     <button id="v-fechar" class="prim">✕ Fechar</button>
   </div>
-  <div id="v-ferr"><div class="v-grp"><div class="v-grp-b"><button id="v-procurar" title="Procura os DWF deste protocolo no Drive (pasta entrada)"><span class="v-ic">☁</span><span>Drive</span></button><label class="filelbl v-big" title="Abre um .dwf ou .dwfx do computador ou da pasta da rede"><span class="v-ic">📂</span><span>Abrir</span><input type="file" id="v-arq" accept=".dwf,.dwfx"></label></div><div class="v-grp-t">Arquivo</div></div><div class="v-grp"><div class="v-grp-b"><button id="v-memorial" title="Abre ao lado o memorial (Anexo B), a Declaração, a ART e o relatório anterior deste processo, que estão no Drive. Compara o memorial com a contagem."><span class="v-ic">📄</span><span>Memorial</span></button></div><div class="v-grp-t">Processo</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mao" title="Mover a vista e selecionar (Esc)"><span class="v-ic">✋</span><span>Mão</span></button><button id="v-ajustar" title="Mostrar a folha inteira (Home)"><span class="v-ic">⤢</span><span>Ajustar</span></button><div class="v-pilha"><button id="v-mais" title="Aumentar">＋</button><button id="v-menos" title="Diminuir">－</button></div><button id="v-escuro" title="Fundo escuro, como no AutoCAD"><span class="v-ic">◐</span><span>Fundo</span></button></div><div class="v-grp-t">Ver</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="linha" title="Linha que funciona como cota, com ortogonal (L)"><span class="v-ic">📏</span><span>Linha-cota</span></button><button data-f="dist" title="Distância por um caminho de vários trechos (DI)"><span class="v-ic">〰</span><span>Distância</span></button><button data-f="area" title="Área e perímetro (AA)"><span class="v-ic">⬠</span><span>Área</span></button><button data-f="cal" title="Calibrar a escala por uma cota conhecida (CAL)"><span class="v-ic">⚖</span><span>Calibrar</span></button></div><div class="v-grp-t">Medir</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="circ" title="Círculo com raio (C)"><span class="v-ic">◯</span><span>Círculo</span></button><button data-f="ret" title="Retângulo por dois cantos ou por largura × altura (REC)"><span class="v-ic">▭</span><span>Retângulo</span></button><button data-f="texto" title="Texto (T)"><span class="v-ic">T</span><span>Texto</span></button></div><div class="v-grp-t">Desenhar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mover" title="Mover uma marcação: ponto base e destino (M ou MOVER)"><span class="v-ic">✥</span><span>Mover</span></button><button data-f="copiar" title="Copiar uma marcação (CP ou COPIAR)"><span class="v-ic">⎘</span><span>Copiar</span></button><button data-f="girar" title="Girar uma marcação: ponto base e ângulo (RO ou ROTATE), como no AutoCAD"><span class="v-ic">⟳</span><span>Girar</span></button><button id="v-desfazer" title="Desfazer (Ctrl+Z)"><span class="v-ic">↶</span><span>Desfazer</span></button></div><div class="v-grp-t">Editar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="contar" title="Contar preventivos com a legenda escolhida no painel da direita (CO)"><span class="v-ic">▣</span><span>Contar</span></button><button data-f="pav" title="Marcar a área de um pavimento para contar por pavimento"><span class="v-ic">▤</span><span>Pavimento</span></button></div><div class="v-grp-t">Contar</div></div><div class="v-grp"><div class="v-grp-b"><div class="v-pilha"><button id="v-orto" title="Ortogonal: linhas só na horizontal e vertical (F8)">Orto F8</button><button id="v-agarrar" title="Agarrar nos pontos: fim, meio, centro e ponto mais próximo da linha (F3)">Agarrar F3</button></div></div><div class="v-grp-t">Modos</div></div></div>
+  <div id="v-ferr"><div class="v-grp"><div class="v-grp-b"><button id="v-procurar" title="Procura os DWF deste protocolo no Drive (pasta entrada)"><span class="v-ic">☁</span><span>Drive</span></button><label class="filelbl v-big" title="Abre um .dwf ou .dwfx do computador ou da pasta da rede"><span class="v-ic">📂</span><span>Abrir</span><input type="file" id="v-arq" accept=".dwf,.dwfx"></label></div><div class="v-grp-t">Arquivo</div></div><div class="v-grp"><div class="v-grp-b"><button id="v-memorial" title="Abre ao lado o memorial (Anexo B), a Declaração, a ART e o relatório anterior deste processo, que estão no Drive. Compara o memorial com a contagem."><span class="v-ic">📄</span><span>Memorial</span></button><button id="v-pendencias" title="Abre ao lado as pendências da revisão deste processo. O que você marca ou escreve aqui vale na revisão, e o que muda lá aparece aqui."><span class="v-ic">📋</span><span>Pendências</span></button></div><div class="v-grp-t">Processo</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mao" title="Mover a vista e selecionar (Esc)"><span class="v-ic">✋</span><span>Mão</span></button><button id="v-ajustar" title="Mostrar a folha inteira (Home)"><span class="v-ic">⤢</span><span>Ajustar</span></button><div class="v-pilha"><button id="v-mais" title="Aumentar">＋</button><button id="v-menos" title="Diminuir">－</button></div><button id="v-escuro" title="Fundo escuro, como no AutoCAD"><span class="v-ic">◐</span><span>Fundo</span></button></div><div class="v-grp-t">Ver</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="linha" title="Linha que funciona como cota, com ortogonal (L)"><span class="v-ic">📏</span><span>Linha-cota</span></button><button data-f="dist" title="Distância por um caminho de vários trechos (DI)"><span class="v-ic">〰</span><span>Distância</span></button><button data-f="area" title="Área e perímetro (AA)"><span class="v-ic">⬠</span><span>Área</span></button><button data-f="cal" title="Calibrar a escala por uma cota conhecida (CAL)"><span class="v-ic">⚖</span><span>Calibrar</span></button></div><div class="v-grp-t">Medir</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="circ" title="Círculo com raio (C)"><span class="v-ic">◯</span><span>Círculo</span></button><button data-f="ret" title="Retângulo por dois cantos ou por largura × altura (REC)"><span class="v-ic">▭</span><span>Retângulo</span></button><button data-f="texto" title="Texto (T)"><span class="v-ic">T</span><span>Texto</span></button></div><div class="v-grp-t">Desenhar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mover" title="Mover uma marcação: ponto base e destino (M ou MOVER)"><span class="v-ic">✥</span><span>Mover</span></button><button data-f="copiar" title="Copiar uma marcação (CP ou COPIAR)"><span class="v-ic">⎘</span><span>Copiar</span></button><button data-f="girar" title="Girar uma marcação: ponto base e ângulo (RO ou ROTATE), como no AutoCAD"><span class="v-ic">⟳</span><span>Girar</span></button><button id="v-desfazer" title="Desfazer (Ctrl+Z)"><span class="v-ic">↶</span><span>Desfazer</span></button></div><div class="v-grp-t">Editar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="contar" title="Contar preventivos com a legenda escolhida no painel da direita (CO)"><span class="v-ic">▣</span><span>Contar</span></button><button data-f="pav" title="Marcar a área de um pavimento para contar por pavimento"><span class="v-ic">▤</span><span>Pavimento</span></button></div><div class="v-grp-t">Contar</div></div><div class="v-grp"><div class="v-grp-b"><div class="v-pilha"><button id="v-orto" title="Ortogonal: linhas só na horizontal e vertical (F8)">Orto F8</button><button id="v-agarrar" title="Agarrar nos pontos: fim, meio, centro e ponto mais próximo da linha (F3)">Agarrar F3</button></div></div><div class="v-grp-t">Modos</div></div></div>
   <div id="v-opcoes">
     <span id="v-opc-circ" class="v-opc" hidden>Raio <input id="v-raio" style="width:60px" placeholder="m"> m <button id="v-raio-salvar" class="link" title="Guardar este raio nos seus raios salvos">★ salvar</button> <span id="v-raios"></span></span>
     <span id="v-opc-ret" class="v-opc" hidden>Largura <input id="v-ret-l" style="width:55px" placeholder="m"> × altura <input id="v-ret-a" style="width:55px" placeholder="m"> m (vazio = dois cantos)</span>
@@ -482,6 +494,21 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
       <div id="v-sel" hidden><span id="v-sel-txt"></span> <button id="v-sel-apagar" class="link" style="color:var(--er)">Apagar (Delete)</button></div>
     </div>
     <aside id="v-doc" hidden aria-label="Documentos do processo"><div id="v-doc-puxar" title="Arraste para mudar a largura"></div><div id="v-doc-cmp"></div></aside>
+    <aside id="v-pend" hidden aria-label="Pendências da revisão"><div id="v-pend-puxar" title="Arraste para mudar a largura"></div>
+      <div class="vp-topo"><b id="vp-tit">Pendências</b><span class="grow"></span><span id="vp-salvo" class="muted small"></span><button id="vp-fechar" class="nm-x" title="Fechar" aria-label="Fechar as pendências">×</button></div>
+      <div id="vp-conta" class="muted small"></div>
+      <div id="vp-msg" hidden></div>
+      <div id="vp-corpo" tabindex="-1">
+        <div id="vp-cartoes"></div>
+        <h3 class="secao">Outras pendências (acrescentadas pelo analista)</h3>
+        <div id="vp-manuais"></div>
+        <button id="vp-add">+ Acrescentar pendência</button>
+        <h3 class="secao">Observações do relatório (uma por linha)</h3>
+        <textarea id="vp-obs-rel" rows="2" placeholder="Deixe em branco para o relatório sair sem observações"></textarea>
+        <h3 class="secao">Observações do LEO para conferir <span id="vp-obs-conta" class="muted"></span></h3>
+        <div id="vp-obs"></div>
+      </div>
+    </aside>
     <button id="v-dir-tg" class="v-tg" title="Ocultar o painel da contagem">›</button><aside id="v-dir" class="v-lado"></aside>
   </div>
   <div id="v-rodape">
@@ -1369,29 +1396,31 @@ function telaLista() { tela('lista'); if (G.token) carregarLista(); }
 async function carregarLista() {
   const alvo = $('#lista'); alvo.innerHTML = ''; alvo.append(h('p', { class: 'muted' }, 'Carregando protocolos do Drive…'));
   try {
-    const raiz = cfg().pastaRaiz;
-    const prots = (await G.listar(`'${raiz}' in parents and mimeType='${PASTA}' and trashed=false`)).filter(p => !p.name.startsWith('_'));
-    const subs = prots.length ? await G.filhosDeVarios(prots.map(p => p.id), `mimeType='${PASTA}'`) : [];
-    const ultima = {};
-    for (const s of subs) {
-      const m = RE_ANALISE.exec(s.name.trim()); if (!m) continue;
-      const n = +m[1], pai = s.parents[0];
-      if (!ultima[pai] || ultima[pai].n < n) ultima[pai] = { n, id: s.id, nome: s.name };
-    }
-    const ids = Object.values(ultima).map(u => u.id);
-    const nomes = Object.values(ARQ).map(n => `name='${n}'`).join(' or ');
-    const arqs = ids.length ? await G.filhosDeVarios(ids, `(${nomes})`) : [];
-    const porSub = {};
-    for (const a of arqs) (porSub[a.parents[0]] ||= {})[a.name] = a;
-    lista = prots.map(p => {
-      const u = ultima[p.id]; if (!u) return null;
-      const f = porSub[u.id] || {};
-      const fin = f[ARQ.status] ? f[ARQ.status].properties?.estado === 'finalizada' : !!f[ARQ.p2];
-      return { protocolo: p.name, n: u.n, subId: u.id, subNome: u.nome, arq1: f[ARQ.p1], auto: f[ARQ.auto], rasc: f[ARQ.rasc], p2: f[ARQ.p2], status: f[ARQ.status], finalizada: fin,
-        data: f[ARQ.p1]?.modifiedTime || '' };
-    }).filter(Boolean).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+    lista = await lerItens((await G.listar(`'${cfg().pastaRaiz}' in parents and mimeType='${PASTA}' and trashed=false`)).filter(p => !p.name.startsWith('_')));
     desenharLista();
   } catch (e) { alvo.innerHTML = ''; alvo.append(h('p', { class: 'erro' }, e.message)); }
+}
+// pastas de protocolo → itens da lista (a maior "Nª Análise" de cada um e os arquivos do app nela)
+async function lerItens(prots) {
+  const subs = prots.length ? await G.filhosDeVarios(prots.map(p => p.id), `mimeType='${PASTA}'`) : [];
+  const ultima = {};
+  for (const s of subs) {
+    const m = RE_ANALISE.exec(s.name.trim()); if (!m) continue;
+    const n = +m[1], pai = s.parents[0];
+    if (!ultima[pai] || ultima[pai].n < n) ultima[pai] = { n, id: s.id, nome: s.name };
+  }
+  const ids = Object.values(ultima).map(u => u.id);
+  const nomes = Object.values(ARQ).map(n => `name='${n}'`).join(' or ');
+  const arqs = ids.length ? await G.filhosDeVarios(ids, `(${nomes})`) : [];
+  const porSub = {};
+  for (const a of arqs) (porSub[a.parents[0]] ||= {})[a.name] = a;
+  return prots.map(p => {
+    const u = ultima[p.id]; if (!u) return null;
+    const f = porSub[u.id] || {};
+    const fin = f[ARQ.status] ? f[ARQ.status].properties?.estado === 'finalizada' : !!f[ARQ.p2];
+    return { protocolo: p.name, n: u.n, subId: u.id, subNome: u.nome, arq1: f[ARQ.p1], auto: f[ARQ.auto], rasc: f[ARQ.rasc], p2: f[ARQ.p2], status: f[ARQ.status], finalizada: fin,
+      data: f[ARQ.p1]?.modifiedTime || '' };
+  }).filter(Boolean).sort((a, b) => (b.data || '').localeCompare(a.data || ''));
 }
 
 function linhaLista(x) {
@@ -1473,35 +1502,44 @@ async function abrir(x, soLeitura) {
   if (!analistaAtual() && !soLeitura) { aviso('Escolha o analista no alto da página antes de abrir.', 'erro'); $('#sel-analista').focus(); return; }
   try {
     aviso('Abrindo ' + x.protocolo + '…', 'info', 2000);
-    const arq1 = JSON.parse(await G.texto(x.arq1.id));
-    if (arq1.formato && arq1.formato !== 'revisao-pscip/1') aviso('Formato do arquivo 1 inesperado: ' + arq1.formato, 'erro');
-    let est = null;
-    if (soLeitura && x.p2) { const p2 = JSON.parse(await G.texto(x.p2.id)); est = p2.estado_revisao || null; }
-    else if (x.rasc) {
-      est = JSON.parse(await G.texto(x.rasc.id));
-      if (est.analista_id && est.analista_id !== analistaAtual()) {
-        const dono = analistaPorId(est.analista_id);
-        if (!confirm(`Este rascunho é de ${nomeAnalista(dono)}. Continuar o mesmo rascunho como ${nomeAnalista(analistaPorId(analistaAtual()))}?`)) return;
-        est.analista_id = analistaAtual();
-      }
-    }
-    let msg = '';
-    if (!soLeitura) {
-      const loc = lerLocal(x.protocolo, x.subId);
-      if (loc && (!est || (loc.atualizado_em || '') > (est.atualizado_em || ''))) {
-        msg = `Usei a versão deste computador (${hora(loc.atualizado_em)}), mais recente que a do Drive${est ? ' (' + hora(est.atualizado_em) + ')' : ''}. O Drive será atualizado.`;
-        delete loc._pendenteDrive; loc.analista_id = analistaAtual(); est = loc; sujo = true;
-      } else if (loc && est && (est.atualizado_em || '') > (loc.atualizado_em || '')) {
-        msg = `O rascunho do Drive (${hora(est.atualizado_em)}) é mais recente que a cópia deste computador; usei o do Drive.`;
-      }
-    }
-    S = est || novoEstado(arq1, x);
-    S.subpasta_id = x.subId; S.subpasta_nome = x.subNome; S.soLeitura = !!soLeitura;
-    itemAberto = x;
-    desenharRevisao(); tela('revisao');
-    if (!soLeitura) { salvarLocal(); if (sujo) { clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 500); } }
-    if (msg) aviso(msg, 'info', 12000);
+    const r = await lerEstado(x, soLeitura); if (!r) return;
+    assumir(x, r); tela('revisao');
   } catch (e) { aviso(e.message, 'erro', 10000); }
+}
+// lê a análise do Drive e deste computador e fica com a mais recente; null = o analista desistiu. Não mexe na tela.
+async function lerEstado(x, soLeitura) {
+  const arq1 = JSON.parse(await G.texto(x.arq1.id));
+  if (arq1.formato && arq1.formato !== 'revisao-pscip/1') aviso('Formato do arquivo 1 inesperado: ' + arq1.formato, 'erro');
+  let est = null;
+  if (soLeitura && x.p2) { const p2 = JSON.parse(await G.texto(x.p2.id)); est = p2.estado_revisao || null; }
+  else if (x.rasc) {
+    est = JSON.parse(await G.texto(x.rasc.id));
+    if (est.analista_id && est.analista_id !== analistaAtual()) {
+      const dono = analistaPorId(est.analista_id);
+      if (!confirm(`Este rascunho é de ${nomeAnalista(dono)}. Continuar o mesmo rascunho como ${nomeAnalista(analistaPorId(analistaAtual()))}?`)) return null;
+      est.analista_id = analistaAtual();
+    }
+  }
+  let msg = '', daqui = false;
+  if (!soLeitura) {
+    const loc = lerLocal(x.protocolo, x.subId);
+    if (loc && (!est || (loc.atualizado_em || '') > (est.atualizado_em || ''))) {
+      msg = `Usei a versão deste computador (${hora(loc.atualizado_em)}), mais recente que a do Drive${est ? ' (' + hora(est.atualizado_em) + ')' : ''}. O Drive será atualizado.`;
+      delete loc._pendenteDrive; loc.analista_id = analistaAtual(); est = loc; daqui = true;
+    } else if (loc && est && (est.atualizado_em || '') > (loc.atualizado_em || '')) {
+      msg = `O rascunho do Drive (${hora(est.atualizado_em)}) é mais recente que a cópia deste computador; usei o do Drive.`;
+    }
+  }
+  est = est || novoEstado(arq1, x);
+  est.subpasta_id = x.subId; est.subpasta_nome = x.subNome; est.soLeitura = !!soLeitura;
+  return { est, msg, daqui };
+}
+// põe a análise lida na revisão (S) e desenha
+function assumir(x, r) {
+  S = r.est; itemAberto = x; if (r.daqui) sujo = true;
+  desenharRevisao();
+  if (!S.soLeitura) { salvarLocal(); if (sujo) { clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 500); } }
+  if (r.msg) aviso(r.msg, 'info', 12000);
 }
 
 // modo teste: abre um pendencias.json do computador, sem Drive (rascunho só neste navegador)
@@ -1524,9 +1562,29 @@ function salvarLocal() {
   if (!S || S.soLeitura) return;
   try {
     localStorage.setItem(chaveLocal(S.protocolo, S.subpasta_id), JSON.stringify(Object.assign({}, S, { _pendenteDrive: sujo })));
-    localStorage.setItem('rev.aberta', JSON.stringify({ protocolo: S.protocolo, sub: S.subpasta_id || '', teste: !!G.modoTeste, rolagem: window.scrollY }));
-  } catch (e) { $('#estado-salvo').textContent = 'Atenção: não consegui guardar a cópia neste computador (' + e.message + ').'; }
+    if (!emprestada) localStorage.setItem('rev.aberta', JSON.stringify({ protocolo: S.protocolo, sub: S.subpasta_id || '', teste: !!G.modoTeste, rolagem: window.scrollY }));
+  } catch (e) { estadoSalvo('Atenção: não consegui guardar a cópia neste computador (' + e.message + ').'); }
 }
+// Mesma análise aberta em outra aba ou monitor deste navegador (ex.: revisão numa e LEO Review na outra): o que muda lá aparece aqui na hora.
+window.addEventListener('storage', e => {
+  const g = emprestada && emprestada.S;   // processo guardado enquanto o LEO Review mostra outro
+  if (g && e.newValue == null && e.key === chaveLocal(g.protocolo, g.subpasta_id)) g.soLeitura = true;
+  if (!S || S.soLeitura || e.key !== chaveLocal(S.protocolo, S.subpasta_id)) return;
+  if (e.newValue == null) {   // só o Finalizar apaga a cópia
+    clearTimeout(salvarTimer); sujo = false; S.soLeitura = true; redesenhar();
+    aviso('Esta análise foi finalizada em outra janela. Aqui ficou só para leitura.', 'info', 12000); return;
+  }
+  let n = null; try { n = JSON.parse(e.newValue); } catch (x) { return; }
+  if (!((n.atualizado_em || '') > (S.atualizado_em || ''))) return;
+  // quem mudou é que grava no Drive; se em 8 s ela não gravou (ex.: sem conexão lá), grava daqui
+  clearTimeout(salvarTimer); sujo = false; delete n._pendenteDrive;
+  salvarTimer = setTimeout(() => { const l = S && !S.soLeitura && lerLocal(S.protocolo, S.subpasta_id); if (l && l._pendenteDrive && l.atualizado_em === S.atualizado_em) { sujo = true; salvarRascunho(); } }, 8000);
+  const ids = l => l.map(p => p.id).join();
+  if (ids(n.pendencias) !== ids(S.pendencias)) { S = Object.assign(n, { soLeitura: false }); redesenhar(); return; }
+  const P = S.pendencias; n.pendencias.forEach((q, i) => Object.assign(P[i], q));
+  Object.assign(S, n, { pendencias: P, soLeitura: false });
+  P.forEach(p => espelhar(p)); espelharObsRel(); desenharObs(); atualizarContadores(); estadoSalvo('Atualizado pela outra janela ' + hora(S.atualizado_em));
+});
 function esquecerAberta() { localStorage.removeItem('rev.aberta'); }
 let rolTimer = null;
 window.addEventListener('scroll', () => { if (!S || S.soLeitura) return; clearTimeout(rolTimer); rolTimer = setTimeout(() => {
@@ -1538,16 +1596,18 @@ function restaurarAberta() {
   const loc = lerLocal(a.protocolo, a.sub); if (!loc) { esquecerAberta(); return; }
   S = loc; sujo = !!loc._pendenteDrive; delete S._pendenteDrive; S.soLeitura = false; G.modoTeste = !!a.teste;
   desenharRevisao(); tela('revisao'); setTimeout(() => window.scrollTo(0, a.rolagem || 0), 50);
-  if (!G.modoTeste && S.subpasta_id) $('#estado-salvo').textContent = 'Restaurado deste computador. Clique em "Entrar com Google" para voltar a salvar no Drive.';
+  if (!G.modoTeste && S.subpasta_id) estadoSalvo('Restaurado deste computador. Clique em "Entrar com Google" para voltar a salvar no Drive.');
   aviso(`Análise ${S.protocolo} reaberta do jeito que você deixou.`, 'ok', 8000);
 }
 
 // Depois do login, compara a cópia deste computador com o rascunho do Drive e fica com o mais recente.
 async function conferirComDrive() {
   if (!S || S.soLeitura || G.modoTeste || !S.subpasta_id) return;
+  const alvo = S;
   try {
     const f = (await G.listar(`'${S.subpasta_id}' in parents and name='${ARQ.rasc}' and trashed=false`))[0];
     const drv = f ? JSON.parse(await G.texto(f.id)) : null;
+    if (S !== alvo) return;   // trocou de análise enquanto lia
     if (drv && (drv.atualizado_em || '') > (S.atualizado_em || '')) {
       const sub = { subpasta_id: S.subpasta_id, subpasta_nome: S.subpasta_nome };
       S = Object.assign(drv, sub, { soLeitura: false }); sujo = false; desenharRevisao(); salvarLocal();
@@ -1560,12 +1620,12 @@ async function conferirComDrive() {
 }
 
 // ---------- tela de revisão ----------
-function autoAltura(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
+function autoAltura(t) { if (!t.offsetParent) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
 function marcarSujo() {
   if (S.soLeitura) return;
   sujo = true; S.atualizado_em = agora();
   salvarLocal();
-  $('#estado-salvo').textContent = 'Alterações não salvas…';
+  estadoSalvo('Alterações não salvas…');
   clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 2500);
   atualizarContadores();
 }
@@ -1580,16 +1640,50 @@ async function voltarLista() {
   sujo = false; S = null; esquecerAberta(); telaLista();
 }
 
+// ---------- análise trazida pelo LEO Review ----------
+// O painel do LEO Review mexe no próprio S (não há cópia). Se a revisão estava em outro processo, ele fica guardado aqui e volta quando o painel fecha.
+let emprestada = null;   // { S, item } do que estava aberto antes; null = nada emprestado
+function guardarAtual() {
+  clearTimeout(salvarTimer);
+  const g = { S, item: itemAberto };
+  if (S && sujo && !S.soLeitura) salvarAvulso(S);
+  S = null; sujo = false; return g;
+}
+function emprestar(x, r) { emprestada = guardarAtual(); assumir(x, r); }
+function devolverEmprestada() {
+  if (!emprestada) return;
+  const g = emprestada; guardarAtual(); emprestada = null;
+  S = g.S; itemAberto = g.item; if (!S) return;
+  const loc = !S.soLeitura && lerLocal(S.protocolo, S.subpasta_id);   // outra janela pode ter mudado enquanto isso
+  if (loc && (loc.atualizado_em || '') > (S.atualizado_em || '')) S = Object.assign(loc, { soLeitura: false });
+  if (S._pendenteDrive) { sujo = true; delete S._pendenteDrive; }
+  desenharRevisao();
+  if (sujo) { clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 500); }
+}
+// grava o rascunho de uma análise que já saiu da tela; se falhar, a cópia deste computador é usada na próxima abertura
+async function salvarAvulso(est) {
+  if (G.modoTeste || !est.subpasta_id || !G.token) { est._pendenteDrive = true; return; }
+  while (salvando) await new Promise(r => setTimeout(r, 100));
+  salvando = true;
+  try { await G.gravarDoApp(ARQ.rasc, est.subpasta_id, est, { analista: est.analista_id, estado: 'em_revisao' }); }
+  catch (e) {
+    if (S === est) { sujo = true; clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 2500); } else est._pendenteDrive = true;
+    aviso(`Não consegui gravar ${est.protocolo} no Drive (${e.message}). As mudanças estão guardadas neste computador e vão ao Drive quando você abrir a análise de novo.`, 'erro', 12000);
+  }
+  salvando = false;
+  if (!S && !$('#t-lista').hidden) carregarLista();
+}
+
 async function salvarRascunho() {
   if (!S || S.soLeitura || !sujo) return;
-  if (G.modoTeste || !S.subpasta_id) { sujo = false; $('#estado-salvo').textContent = 'Salvo neste navegador ' + hora(agora()); return; }
-  if (!G.token) { $('#estado-salvo').textContent = 'Salvo neste computador ' + hora(agora()) + '. Entre com Google para salvar também no Drive.'; return; }
+  if (G.modoTeste || !S.subpasta_id) { sujo = false; estadoSalvo('Salvo neste navegador ' + hora(agora())); return; }
+  if (!G.token) { estadoSalvo('Salvo neste computador ' + hora(agora()) + '. Entre com Google para salvar também no Drive.'); return; }
   if (salvando) { clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 1500); return; }
-  salvando = true; sujo = false;
+  salvando = true; sujo = false; const est = S;   // S pode trocar enquanto grava (painel do LEO Review)
   try {
-    await G.gravarDoApp(ARQ.rasc, S.subpasta_id, S, { analista: S.analista_id, estado: 'em_revisao' });
-    $('#estado-salvo').textContent = 'Rascunho salvo no Drive ' + hora(agora()); if (!sujo) salvarLocal();
-  } catch (e) { sujo = true; $('#estado-salvo').textContent = 'Falha ao salvar no Drive (cópia neste navegador). ' + e.message; }
+    await G.gravarDoApp(ARQ.rasc, est.subpasta_id, est, { analista: est.analista_id, estado: 'em_revisao' });
+    if (S === est) { estadoSalvo('Rascunho salvo no Drive ' + hora(agora())); if (!sujo) salvarLocal(); }
+  } catch (e) { if (S !== est) est._pendenteDrive = true; else { sujo = true; estadoSalvo('Falha ao salvar no Drive (cópia neste navegador). ' + e.message); } }
   salvando = false;
 }
 
@@ -1598,10 +1692,21 @@ function atualizarContadores() {
   const usadas = P.filter(p => p.usar === true).length, recus = ag.filter(p => p.usar === false).length, naoVer = ag.filter(p => p.usar == null).length;
   const ed = ag.filter(p => p.texto !== p.texto_original || p.item_nt !== p.item_nt_original).length, man = P.filter(p => p.manual).length;
   const semMotivo = ag.filter(p => p.usar === false && !p.motivo.trim()).length;
-  $('#contadores').textContent = `${ag.length} propostas · ${naoVer ? naoVer + ' não verificadas · ' : ''}${usadas} usadas · ${recus} recusadas${semMotivo ? ` (${semMotivo} sem motivo)` : ''} · ${ed} editadas · ${man} acrescentadas`;
+  const t = `${ag.length} propostas · ${naoVer ? naoVer + ' não verificadas · ' : ''}${usadas} usadas · ${recus} recusadas${semMotivo ? ` (${semMotivo} sem motivo)` : ''} · ${ed} editadas · ${man} acrescentadas`;
+  for (const v of VISTAS) $(v.conta).textContent = t;
 }
+function estadoSalvo(t) { for (const v of VISTAS) $(v.salvo).textContent = t; }
 
-function cartao(p, i) {
+// ---------- vistas: a tela da revisão e, no LEO Review, o painel ao lado da prancha ----------
+// Todas mostram o mesmo S. Quem muda um campo grava em S e chama espelhar(p, cartão) para as outras acompanharem.
+const VISTA_REV = { pre: 'c-', cartoes: '#cartoes', manuais: '#manuais', obs: '#obs', obsConta: '#obs-conta', obsRel: '#obs-rel', add: '#b-add', conta: '#contadores', salvo: '#estado-salvo',
+  norma: p => Norma.abrir(p.item_nt, p.texto, p.id), memorial: p => Memorial.abrir(p) };
+const VISTAS = [VISTA_REV];
+const vistaAtiva = () => VISTAS[VISTAS.length - 1];
+function espelhar(p, menos) { for (const v of VISTAS) { const c = document.getElementById(v.pre + p.id); if (c && c !== menos) c.sincronizar(); } }
+function espelharObsRel(menos) { for (const v of VISTAS) { const t = $(v.obsRel); if (t !== menos) t.value = S.obs_relatorio || ''; } }
+
+function cartao(p, v) {
   const ro = S.soLeitura;
   const [base, suf] = p.chave.split('#');
   const txt = h('textarea', { class: 'txt', rows: 3, disabled: ro, value: p.texto });
@@ -1609,13 +1714,16 @@ function cartao(p, i) {
   const motivo = h('textarea', { class: 'motivo', rows: 2, disabled: ro, value: p.motivo, placeholder: 'Motivo (obrigatório ao não usar)' });
   const obs = h('textarea', { class: 'obs', rows: 1, disabled: ro, value: p.obs, placeholder: 'Observações do analista (para a equipe; não vão ao relatório)' });
   const editado = h('span', { class: 'chip warn' }, 'editada');
-  const desfazer = h('button', { class: 'link', disabled: ro, onclick: () => { p.texto = p.texto_original; p.item_nt = p.item_nt_original; txt.value = p.texto; item.value = p.item_nt; autoAltura(txt); refrescar(); marcarSujo(); } }, 'desfazer edição');
-  const bUsar = h('button', { class: 'seg sim', disabled: ro, onclick: () => { p.usar = true; refrescar(); marcarSujo(); if (p.de_observacoes) desenharObs(); } }, 'Usar');
-  const bNeu = p.manual ? null : h('button', { class: 'seg neu', disabled: ro, title: 'Não verificada (ponto de partida): não vai ao relatório. Marque Usar ou Não usar.', 'aria-label': 'Não verificada', onclick: () => { p.usar = null; refrescar(); marcarSujo(); } }, '?');
-  const bNao = h('button', { class: 'seg nao', disabled: ro, onclick: () => { p.usar = false; refrescar(); marcarSujo(); if (p.de_observacoes) desenharObs(); setTimeout(() => motivo.focus(), 0); } }, p.manual ? 'Remover' : 'Não usar');
-  const bMem = h('button', { class: 'link nm-btn', type: 'button', title: 'Abre o Anexo B deste processo (Drive) no campo citado', onclick: () => Memorial.abrir(p) }, '📄 Conferir no memorial');
+  const desfazer = h('button', { class: 'link', disabled: ro, onclick: () => { p.texto = p.texto_original; p.item_nt = p.item_nt_original; txt.value = p.texto; item.value = p.item_nt; autoAltura(txt); mudou(); } }, 'desfazer edição');
+  const bUsar = h('button', { class: 'seg sim', disabled: ro, onclick: () => { p.usar = true; mudou(); if (p.de_observacoes) desenharObs(); } }, 'Usar');
+  const bNeu = p.manual ? null : h('button', { class: 'seg neu', disabled: ro, title: 'Não verificada (ponto de partida): não vai ao relatório. Marque Usar ou Não usar.', 'aria-label': 'Não verificada', onclick: () => { p.usar = null; mudou(); } }, '?');
+  const bNao = h('button', { class: 'seg nao', disabled: ro, onclick: () => { p.usar = false; mudou(); if (p.de_observacoes) desenharObs(); setTimeout(() => motivo.focus(), 0); } }, p.manual ? 'Remover' : 'Não usar');
+  const bMem = h('button', { class: 'link nm-btn', type: 'button', title: 'Abre o Anexo B deste processo (Drive) no campo citado', onclick: () => v.memorial(p) }, '📄 Conferir no memorial');
+  const local = p.manual ? h('input', { class: 'item', value: p.local, disabled: ro, oninput: () => { p.local = local.value; mudou(); } }) : null;
+  const chaveVista = () => p.chave.startsWith('MANUAL-') ? '' : p.chave;
+  const chv = p.manual ? h('input', { class: 'chv', value: chaveVista(), disabled: ro, placeholder: 'ex.: B-10', oninput: () => { p.chave = chv.value.trim() || 'MANUAL-' + p.id; mudou(); } }) : null;
   const caixaMotivo = h('div', { class: 'motivo-box' }, motivo);
-  const el = h('div', { class: 'card', id: 'c-' + p.id },
+  const el = h('div', { class: 'card', id: v.pre + p.id },
     h('div', { class: 'card-top' },
       h('span', { class: 'num' }, p.id),
       p.chave ? h('span', { class: 'chip chave', title: 'Chave: pendências de mesma chave são juntadas no relatório' }, base) : null,
@@ -1624,8 +1732,8 @@ function cartao(p, i) {
       p.local ? h('span', { class: 'local' }, '📍 ' + p.local) : null,
       h('span', { class: 'grow' }), editado, desfazer,
       h('span', { class: 'segs' }, bUsar, bNeu, bNao)),
-    txt, h('div', { class: 'linha2' }, h('label', {}, 'Item da NT ', item), h('button', { class: 'link nm-btn', type: 'button', title: 'Abre o PDF da norma (pasta _Normas do Drive) no trecho do item citado', onclick: () => Norma.abrir(p.item_nt, p.texto, p.id) }, '📖 Conferir na norma'), bMem, p.manual ? h('label', {}, 'Local ', h('input', { class: 'item', value: p.local, disabled: ro, oninput: e => { p.local = e.target.value; marcarSujo(); } })) : null,
-      p.manual ? h('label', {}, 'Chave (opcional) ', h('input', { class: 'chv', value: p.chave.startsWith('MANUAL-') ? '' : p.chave, disabled: ro, placeholder: 'ex.: B-10', oninput: e => { p.chave = e.target.value.trim() || 'MANUAL-' + p.id; marcarSujo(); } })) : null),
+    txt, h('div', { class: 'linha2' }, h('label', {}, 'Item da NT ', item), h('button', { class: 'link nm-btn', type: 'button', title: 'Abre o PDF da norma (pasta _Normas do Drive) no trecho do item citado', onclick: () => v.norma(p) }, '📖 Conferir na norma'), bMem, p.manual ? h('label', {}, 'Local ', local) : null,
+      p.manual ? h('label', {}, 'Chave (opcional) ', chv) : null),
     p.manual ? null : caixaMotivo, obs);
   function refrescar() {
     el.classList.toggle('recusada', p.usar === false); el.classList.toggle('naover', p.usar == null);
@@ -1635,11 +1743,18 @@ function cartao(p, i) {
     caixaMotivo.hidden = p.usar !== false; bMem.hidden = !Memorial.eDoMemorial(p);
     motivo.classList.toggle('falta', p.usar === false && !p.motivo.trim());
   }
-  txt.oninput = () => { p.texto = txt.value; autoAltura(txt); refrescar(); marcarSujo(); };
-  item.oninput = () => { p.item_nt = item.value; refrescar(); marcarSujo(); };
-  motivo.oninput = () => { p.motivo = motivo.value; refrescar(); marcarSujo(); };
-  obs.oninput = () => { p.obs = obs.value; autoAltura(obs); marcarSujo(); };
-  refrescar(); requestAnimationFrame(() => { autoAltura(txt); autoAltura(obs); });
+  function mudou() { refrescar(); espelhar(p, el); marcarSujo(); }
+  // outra vista (ou outra janela) mudou esta pendência
+  el.sincronizar = () => {
+    for (const [campo, val] of [[txt, p.texto], [item, p.item_nt], [motivo, p.motivo], [obs, p.obs], [local, p.local], [chv, chaveVista()]]) if (campo && campo.value !== val) { campo.value = val; if (campo === txt || campo === obs) autoAltura(campo); }
+    refrescar();
+  };
+  el.ajustar = () => { autoAltura(txt); autoAltura(obs); };
+  txt.oninput = () => { p.texto = txt.value; autoAltura(txt); mudou(); };
+  item.oninput = () => { p.item_nt = item.value; mudou(); };
+  motivo.oninput = () => { p.motivo = motivo.value; mudou(); };
+  obs.oninput = () => { p.obs = obs.value; autoAltura(obs); mudou(); };
+  refrescar(); requestAnimationFrame(el.ajustar);
   return el;
 }
 
@@ -1650,27 +1765,41 @@ function desenharRevisao() {
   $('#rev-ro').hidden = !S.soLeitura;
   for (const b of ['#b-finalizar', '#b-importar-lbl']) $(b).hidden = S.soLeitura;
   $('#b-reabrir').hidden = !(S.soLeitura && itemAberto && itemAberto.p2);
-  const alvo = $('#cartoes'); alvo.innerHTML = '';
-  let origem = null;
-  S.pendencias.filter(p => !p.manual).forEach((p, i) => {
-    if (p.origem !== origem) { origem = p.origem; alvo.append(h('h3', { class: 'secao' }, origem || 'sem origem')); }
-    alvo.append(cartao(p, i));
-  });
-  const man = $('#manuais'); man.innerHTML = '';
-  S.pendencias.filter(p => p.manual).forEach((p, i) => man.append(cartao(p, i)));
-  $('#b-add').hidden = S.soLeitura;
-  $('#obs-rel').value = S.obs_relatorio || ''; $('#obs-rel').disabled = S.soLeitura;
+  VISTAS.forEach(desenharVista);
   desenharObs(); atualizarContadores();
-  $('#estado-salvo').textContent = S.soLeitura ? 'Somente leitura (finalizada)' : (G.modoTeste ? 'Modo teste – rascunho só neste navegador' : 'Rascunho no Drive: ' + hora(S.atualizado_em));
+  estadoSalvo(S.soLeitura ? 'Somente leitura (finalizada)' : (G.modoTeste ? 'Modo teste – rascunho só neste navegador' : 'Rascunho no Drive: ' + hora(S.atualizado_em)));
+}
+
+function desenharVista(v) {
+  const alvo = $(v.cartoes); alvo.innerHTML = '';
+  let origem = null;
+  S.pendencias.filter(p => !p.manual).forEach(p => {
+    if (p.origem !== origem) { origem = p.origem; alvo.append(h('h3', { class: 'secao' }, origem || 'sem origem')); }
+    alvo.append(cartao(p, v));
+  });
+  const man = $(v.manuais); man.innerHTML = '';
+  S.pendencias.filter(p => p.manual).forEach(p => man.append(cartao(p, v)));
+  const add = $(v.add), rel = $(v.obsRel);
+  add.hidden = rel.disabled = S.soLeitura; rel.value = S.obs_relatorio || '';
+  add.onclick = () => acrescentar();
+  rel.oninput = () => { S.obs_relatorio = rel.value; espelharObsRel(rel); marcarSujo(); };
+}
+// desenha tudo de novo sem perder o lugar
+function redesenhar() {
+  const y = window.scrollY, corpo = $('#vp-corpo'), t = corpo.scrollTop;
+  desenharRevisao(); requestAnimationFrame(() => requestAnimationFrame(() => { window.scrollTo(0, y); corpo.scrollTop = t; }));
 }
 
 function desenharObs() {
-  const alvo = $('#obs'); alvo.innerHTML = '';
   const grupos = agruparObs(S.observacoes);
-  $('#obs-conta').textContent = `${S.observacoes.length} observações em ${grupos.length} pontos`;
+  for (const v of VISTAS) desenharObsEm(v, grupos);
+}
+function desenharObsEm(v, grupos) {
+  const alvo = $(v.obs); alvo.innerHTML = '';
+  $(v.obsConta).textContent = `${S.observacoes.length} observações em ${grupos.length} pontos`;
   const chk = (itens) => {
     const c = h('input', { type: 'checkbox', disabled: S.soLeitura, checked: itens.every(o => o.conferida) });
-    c.onchange = () => { itens.forEach(o => o.conferida = c.checked); marcarSujo(); };
+    c.onchange = () => { itens.forEach(o => o.conferida = c.checked); marcarSujo(); if (VISTAS.length > 1) VISTAS.forEach(x => x !== v && desenharObsEm(x, grupos)); };
     return h('label', { class: 'conf' }, c, ' conferida');
   };
   // "Virar pendência": botão, ou a marca "virou pendência Mxxx" com "ir" e "desfazer"
@@ -1707,7 +1836,8 @@ function acrescentar(extra) {
   const id = novoIdManual();
   const p = Object.assign({ id, chave: 'MANUAL-' + id, origem: 'analista', local: '', item_nt_original: '', item_nt: '', texto_original: '', texto: '', usar: true, motivo: '', obs: '', manual: true }, extra || {});
   S.pendencias.push(p);
-  const c = cartao(p); $('#manuais').append(c); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.querySelector('textarea').focus(); marcarSujo();
+  for (const v of VISTAS) $(v.manuais).append(cartao(p, v));
+  const c = document.getElementById(vistaAtiva().pre + id); c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.querySelector('textarea').focus(); marcarSujo();
   return p;
 }
 // Observação do agente que o analista decidiu considerar pendência
@@ -1724,11 +1854,11 @@ function desfazerConversao(pid) {
   if (p && p.texto.trim() !== (p.texto_observacao || '').trim() && !confirm(`Desfazer apaga a pendência ${pid} e o texto que você ajustou nela. Continuar?`)) return;
   S.pendencias = S.pendencias.filter(x => x.id !== pid);
   S.observacoes.forEach(o => { if (o.convertida === pid) { delete o.convertida; o.conferida = false; } });
-  const c = document.getElementById('c-' + pid); if (c) c.remove();
+  for (const v of VISTAS) { const c = document.getElementById(v.pre + pid); if (c) c.remove(); }
   desenharObs(); marcarSujo(); atualizarContadores();
 }
 function irPara(pid) {
-  const c = document.getElementById('c-' + pid); if (!c) return;
+  const c = document.getElementById(vistaAtiva().pre + pid); if (!c) return;
   c.scrollIntoView({ behavior: 'smooth', block: 'center' }); c.classList.add('pisca'); setTimeout(() => c.classList.remove('pisca'), 1500);
 }
 
@@ -1956,8 +2086,6 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#b-voltar').onclick = voltarLista; $('#b-voltar-topo').onclick = voltarLista;
   $('#b-backup').onclick = baixarBackup;
   $('#arq-backup').onchange = e => { if (e.target.files[0]) importarBackup(e.target.files[0]); e.target.value = ''; };
-  $('#b-add').onclick = () => acrescentar();
-  $('#obs-rel').oninput = e => { S.obs_relatorio = e.target.value; marcarSujo(); };
   $('#b-sugestao').onclick = abrirSugestao; $('#sug-ok').onclick = enviarSugestao; $('#sug-cancelar').onclick = () => $('#dlg-sugestao').close();
   $('#b-memorial').onclick = () => Memorial.abrir();
   $('#b-pranchas').onclick = () => { if (typeof vAbrir === 'function') vAbrir({ protocolo: S?.protocolo || '', analise_n: S?.analise_n || 1 }); };
@@ -5376,13 +5504,14 @@ const V = {
 // ---------- abrir ----------
 // ctx: { protocolo, analise_n } (do cartão ou da revisão). Sem protocolo: só arquivo do computador, sem gravar.
 async function vAbrir(ctx) {
+  vSalvarAgora();
   V.ctx = Object.assign({ protocolo: '', analise_n: 0 }, ctx || {});
   V.aberto = true; V.arq = null; V.cache = []; V.dados = null; V.sel = null; V.desf = []; V.pts = []; V.ferr = 'mao';
   V.escuro = localStorage.getItem('rev.v.escuro') === '1';
   $('#t-pranchas').hidden = false; document.body.classList.add('v-aberto');
   if (!V.tituloApp) V.tituloApp = document.title; document.title = 'LEO Review';
   $('#v-prot').value = V.ctx.protocolo || '';
-  Docs.fechar();
+  Docs.fechar(); Pend.fechar();
   vStatus(''); vDesenharPainel(); vRedimensionar();
   vCarregarPrefs();
   if (V.ctx.protocolo) await vListarDrive();
@@ -5398,8 +5527,8 @@ function vPedirProtocolo(msg) {
   setTimeout(() => inp.focus(), 0);
 }
 function vFechar() {
-  if (V.sujo) vSalvarAgora();
-  Docs.fechar(); V.aberto = false; $('#t-pranchas').hidden = true; document.body.classList.remove('v-aberto');
+  vSalvarAgora();
+  Docs.fechar(); Pend.fechar(); V.aberto = false; $('#t-pranchas').hidden = true; document.body.classList.remove('v-aberto');
   if (V.tituloApp) document.title = V.tituloApp;
   clearTimeout(vSessaoT); try { sessionStorage.removeItem('rev.v.sessao'); } catch (e) {}
 }
@@ -5412,8 +5541,13 @@ function vInicio(msg, lista) {
 async function vListarDrive() {
   const prot = ($('#v-prot').value || '').trim().toUpperCase();
   if (!prot) { vPedirProtocolo(); return; }
-  if (prot !== V.ctx.protocolo) Object.assign(V.ctx, { analise_n: 0, pasta: null, protPasta: null });
-  V.ctx.protocolo = prot; Docs.atualizar();   // outro protocolo: fecha já os documentos do anterior
+  if (prot !== V.ctx.protocolo) {
+    vSalvarAgora();   // grava já no processo de antes, sem esperar os 2,5 s
+    // e tira a prancha dele da tela: marcação feita nela iria para o processo novo
+    if (V.ctx.protocolo) { V.arq = null; V.dados = null; V.cache = []; V.sel = null; V.desf = []; V.pts = []; V.legAtiva = null; }
+    Object.assign(V.ctx, { analise_n: 0, pasta: null, protPasta: null });
+  }
+  V.ctx.protocolo = prot; vDesenharPainel(); vPedirDesenho();   // outro protocolo: fecha já os documentos e as pendências do anterior
   if (G.modoTeste || (!G.token && !localStorage.getItem('rev.ponte.senha'))) { vInicio('Sem conexão com o Google: entre no app para abrir do Drive, ou use "Abrir arquivo".'); return; }
   vInicio('Procurando as pranchas de ' + prot + ' no Drive…');
   try {
@@ -5445,7 +5579,7 @@ async function vListarDrive() {
 async function vAbrirDrive(f) {
   vInicio(`Baixando ${f.name}…`);
   try {
-    V.ctx.analise_n = f.sub.n; V.ctx.pasta = f.sub.id;
+    vSalvarAgora(); V.ctx.analise_n = f.sub.n; V.ctx.pasta = f.sub.id;
     const buf = await G.binario(f.id);
     await vCarregar(f.name, buf);
   } catch (e) { vInicio('Não abriu: ' + e.message); }
@@ -5453,6 +5587,7 @@ async function vAbrirDrive(f) {
 async function vAbrirLocal(file) {
   try {
     const prot = ($('#v-prot').value || '').trim().toUpperCase() || (file.name.match(/AP\d{4}\.\d{4}\.\d{4}-\d{2}/i) || [''])[0].toUpperCase();
+    vSalvarAgora();
     if (prot && prot !== V.ctx.protocolo) Object.assign(V.ctx, { protocolo: prot, pasta: null, protPasta: null, analise_n: 0 });
     $('#v-prot').value = V.ctx.protocolo || '';
     vInicio(`Lendo ${file.name}…`);
@@ -5564,7 +5699,7 @@ function vPedirDesenho() { if (!vRaf) vRaf = requestAnimationFrame(() => { vRaf 
 let vSessaoT = 0;
 function vGuardarSessao() {
   clearTimeout(vSessaoT); vSessaoT = setTimeout(() => {
-    try { if (V.aberto && V.arq) sessionStorage.setItem('rev.v.sessao', JSON.stringify({ nome: V.arq.nome, pi: V.pi, vista: V.vista, mexeu: V.mexeu, escuro: V.escuro, abaEsq: V.abaEsq, doc: Docs.abaAberta() })); } catch (e) {}
+    try { if (V.aberto && V.arq) sessionStorage.setItem('rev.v.sessao', JSON.stringify({ nome: V.arq.nome, pi: V.pi, vista: V.vista, mexeu: V.mexeu, escuro: V.escuro, abaEsq: V.abaEsq, doc: Docs.abaAberta(), pend: Pend.aberto() })); } catch (e) {}
   }, 400);
 }
 async function vGuardarArquivo(nome, buf) { try { await tIdb('readwrite', s => s.put({ nome, buf, ctx: JSON.parse(JSON.stringify(V.ctx || {})) }, 'v_ultimo')); } catch (e) {} }
@@ -5584,6 +5719,7 @@ async function vRestaurarSessao() {
     if (ss.abaEsq) V.abaEsq = ss.abaEsq;
     if (ss.mexeu && ss.vista) { V.mexeu = true; V.vista = ss.vista; }
     vDesenharPainel(); vPedirDesenho();
+    if (ss.pend) Pend.abrir();
     if (ss.doc) Docs.abrir(ss.doc);
   } catch (e) { vInicio('Não reabriu: ' + e.message); }
 }
@@ -5678,23 +5814,24 @@ function vDadosArq() {
 }
 function vDadosPrancha(i = V.pi) { const a = vDadosArq(); return a.pranchas[i] ||= { cal: null, itens: [] }; }
 const vPodeGravar = () => !!(V.ctx?.protocolo && !G.modoTeste && (G.token || localStorage.getItem('rev.ponte.senha')));
-async function vPastaAnalise(criar) {
-  if (V.ctx.pasta) return V.ctx.pasta;
+async function vPastaAnalise(criar, ctx = V.ctx) {
+  if (ctx.pasta) return ctx.pasta;
   const raiz = cfg().pastaRaiz;
   const mk = async (nm, pai) => (await (await G.api('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', { method: 'POST', body: JSON.stringify({ name: nm, mimeType: PASTA, parents: [pai] }), headers: { 'Content-Type': 'application/json' } })).json()).id;
-  let prot = V.ctx.protPasta || (await G.listar(`'${raiz}' in parents and name='${V.ctx.protocolo}' and mimeType='${PASTA}' and trashed=false`, 'id'))[0]?.id;
-  if (!prot) { if (!criar) return null; prot = await mk(V.ctx.protocolo, raiz); }
-  V.ctx.protPasta = prot;
-  if (!V.ctx.analise_n) { // sem cartão: usa a análise mais recente que já existe no Drive
+  let prot = ctx.protPasta || (await G.listar(`'${raiz}' in parents and name='${ctx.protocolo}' and mimeType='${PASTA}' and trashed=false`, 'id'))[0]?.id;
+  if (!prot) { if (!criar) return null; prot = await mk(ctx.protocolo, raiz); }
+  ctx.protPasta = prot;
+  if (!ctx.analise_n) { // sem cartão: usa a análise mais recente que já existe no Drive
     const subs = (await G.listar(`'${prot}' in parents and mimeType='${PASTA}' and trashed=false`, 'id,name')).filter(s => RE_ANALISE.test(s.name)).map(s => ({ id: s.id, n: +RE_ANALISE.exec(s.name)[1] })).sort((a, b) => b.n - a.n);
-    if (subs.length) { V.ctx.analise_n = subs[0].n; return V.ctx.pasta = subs[0].id; }
+    if (subs.length) { ctx.analise_n = subs[0].n; return ctx.pasta = subs[0].id; }
   }
-  const nome = `${V.ctx.analise_n || 1}ª Análise`;
+  const nome = `${ctx.analise_n || 1}ª Análise`;
   let sub = (await G.listar(`'${prot}' in parents and name='${nome}' and mimeType='${PASTA}' and trashed=false`, 'id'))[0]?.id;
   if (!sub) { if (!criar) return null; sub = await mk(nome, prot); }
-  return V.ctx.pasta = sub;
+  return ctx.pasta = sub;
 }
 async function vCarregarDados() {
+  await V.gravacao;   // ex.: voltou logo ao mesmo processo: lê depois de gravar
   V.dados = null; V.sujo = false; V.salvoEm = null;
   if (!vPodeGravar()) { vDadosArq(); vMarcarSalvo(); return; }
   try {
@@ -5707,16 +5844,20 @@ function vMudou() {
   V.sujo = true; vMarcarSalvo(); vDesenharPainel(); vPedirDesenho();
   clearTimeout(V.salvarTimer); if (vPodeGravar()) V.salvarTimer = setTimeout(vSalvarAgora, 2500);
 }
-async function vSalvarAgora() {
-  clearTimeout(V.salvarTimer); if (!V.sujo || !vPodeGravar() || V.salvando) return;
-  V.salvando = true; V.sujo = false;
-  try {
-    V.dados.protocolo = V.ctx.protocolo; V.dados.analise_n = V.ctx.analise_n || 1; V.dados.atualizado_em = agora();
-    const pasta = await vPastaAnalise(true);
-    await G.gravarDoApp(V_ARQ, pasta, V.dados, { tipo: 'anotacoes_pranchas' });
-    V.salvoEm = agora();
-  } catch (e) { V.sujo = true; aviso('Marcações não gravadas no Drive: ' + e.message, 'erro', 10000); }
-  V.salvando = false; vMarcarSalvo();
+// As marcações vão para o processo em que foram feitas, mesmo que a tela já esteja em outro: guarda o destino no começo. Uma gravação por vez.
+function vSalvarAgora() {
+  clearTimeout(V.salvarTimer); if (!V.sujo || !V.dados || !vPodeGravar()) return V.gravacao;
+  const ctx = { ...V.ctx }, dados = V.dados; V.sujo = false;
+  return V.gravacao = Promise.resolve(V.gravacao).then(async () => {
+    V.salvando = true; vMarcarSalvo();
+    try {
+      const pasta = await vPastaAnalise(true, ctx);
+      Object.assign(dados, { protocolo: ctx.protocolo, analise_n: ctx.analise_n || 1, atualizado_em: agora() });
+      await G.gravarDoApp(V_ARQ, pasta, dados, { tipo: 'anotacoes_pranchas' });
+      if (V.dados === dados) { V.salvoEm = agora(); if (!V.ctx.pasta) Object.assign(V.ctx, { pasta, protPasta: ctx.protPasta, analise_n: ctx.analise_n }); }
+    } catch (e) { if (V.dados === dados) V.sujo = true; aviso(`Marcações de ${ctx.protocolo} não gravadas no Drive: ` + e.message, 'erro', 10000); }
+    V.salvando = false; vMarcarSalvo();
+  });
 }
 function vMarcarSalvo() {
   const el = $('#v-salvo'); if (!el) return;
@@ -6080,7 +6221,7 @@ function vBuscaProx(d) {
 // ---------- painel ----------
 function vDesenharPainel() {
   const esq = $('#v-esq'), dir = $('#v-dir'); if (!esq || !dir) return;
-  Docs.atualizar();   // compara a contagem com o memorial (documentos.js)
+  Docs.atualizar(); Pend.atualizar();   // compara a contagem com o memorial (documentos.js); pendências do mesmo processo (pendreview.js)
   esq.innerHTML = ''; dir.innerHTML = '';
   if (!V.arq) { esq.append(h('p', { class: 'muted small', style: 'padding:8px' }, 'Nenhuma prancha aberta.')); vRodapeCal(); return; }
   // ----- esquerda: abas Folhas | Camadas (como a lista de folhas e as camadas do Design Review) -----
@@ -6221,7 +6362,7 @@ function vTecla(e) {
   if (e.key === 'F3') { e.preventDefault(); V.agarrar = !V.agarrar; vBotoesModo(); aviso('Agarrar nos pontos ' + (V.agarrar ? 'ligado' : 'desligado'), 'info', 1500); return; }
   if (!digitando && (alvo?.id !== 'v-cmd' || !alvo.value) && !e.ctrlKey && !e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); vIrPrancha(V.pi + (e.key === 'ArrowRight' ? 1 : -1)); return; }
   if (digitando || alvo?.id === 'v-cmd') return;
-  if (alvo?.closest?.('#v-doc') && ['PageUp', 'PageDown', 'Home', 'End', ' ', 'Enter'].includes(e.key)) return;   // rolagem e botões do documento ao lado
+  if (alvo?.closest?.('#v-doc, #v-pend') && ['PageUp', 'PageDown', 'Home', 'End', ' ', 'Enter'].includes(e.key)) return;   // rolagem e botões do documento ao lado
   if (e.key === 'Escape') { e.preventDefault(); vEsc(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); vDesfazer(); return; }
   if (e.key === 'Delete' || e.key === 'Backspace') { if (V.sel) { e.preventDefault(); vApagar(V.sel); vStatusSel(); } return; }
@@ -6716,7 +6857,7 @@ const Norma = (() => {
     const p = PAINEIS.find(x => x.aberto() && !x.fixo()); if (p) p.fechar();   // o memorial fixo só fecha no ×
   });
   // op (LEO Review, documentos.js): dentro = elemento onde o painel fica; docs = quantos documentos na memória; ajustar = folha na largura do painel;
-  // aoAbrirAba(aba) e aoFechar(). Com "dentro", o painel não entra em PAINEIS: não mexe na revisão e o Esc não fecha.
+  // cartao = prefixo do id do cartão da pendência; aoAbrirAba(aba) e aoFechar(). Com "dentro", o painel não entra em PAINEIS: não mexe na revisão e o Esc não fecha.
   function criarPainel(pre, nome, op = {}) {
     const $ = s => U.el && U.el.querySelector(s.replace('#nm-', `#${pre}-`));
     const U = { abas: [], atual: -1, el: null };
@@ -6755,7 +6896,7 @@ const Norma = (() => {
     async function abrirAbas(abas, pid, espera, falha, acharArquivos, inicial = 0) {
       montarPainel(); guardarRolagem();
       U.el.classList.add('aberto'); ajustarTela(); semCartaoAtivo();
-      const card = pid != null && document.getElementById('c-' + pid); if (card) { card.classList.add('nm-ativo'); requestAnimationFrame(() => card.scrollIntoView({ block: 'nearest' })); }
+      const card = pid != null && document.getElementById((op.cartao || 'c-') + pid); if (card) { card.classList.add('nm-ativo'); requestAnimationFrame(() => card.scrollIntoView({ block: 'nearest' })); }
       abas.forEach(a => { a.escala = +(localStorage.getItem('rev.normas.zoom') || 1.3); });
       U.abas = abas; U.atual = -1; U.zoomManual = false;
       desenharAbas();
@@ -6893,21 +7034,25 @@ const Norma = (() => {
       if (!pg.vp) await desenharPagina(a, loc.pagina);
       if (U.abas[U.atual] === a) irAoTrecho(true);
     }
-    const painel = { abrirAbas, fechar, aberto, fixo, mostrar, marcar, destacar, reajustar, abas: () => U.abas, atual: () => U.abas[U.atual] || null };
+    // leva a aba (já aberta) a uma página, sem destaque
+    async function irPagina(a, p) {
+      a.loc = null; a.pagina = p; redesenhar(a); irAoTrecho(true);
+    }
+    const painel = { abrirAbas, irPagina, fechar, aberto, fixo, mostrar, marcar, destacar, reajustar, abas: () => U.abas, atual: () => U.abas[U.atual] || null };
     if (!op.dentro) PAINEIS.push(painel);
     return painel;
   }
   const painelNorma = criarPainel('nm', 'Conferir na norma'), painelMemorial = criarPainel('mm', 'Memorial descritivo');
   function fecharTudo() { PAINEIS.forEach(p => p.fechar()); }
 
-  async function abrir(itemNt, texto, pid) {
+  async function abrir(itemNt, texto, pid, painel = painelNorma) {
     let refs = analisar(itemNt);
     if (!refs.length && texto) refs = analisar(String(texto).split(/\.\s/)[0]);
     if (!refs.length) { aviso('Não achei norma no "Item da NT" desta pendência (ex.: "Item 5.1.2 da NT-21").', 'warn', 6000); return; }
     if (G.modoTeste) { aviso('Para abrir as normas do Drive, entre com Google (o modo de teste não lê o Drive).', 'warn', 6000); return; }
     const abas = refs.map(r => ({ ref: r }));
-    if (!painelMemorial.fixo()) painelMemorial.fechar();
-    return painelNorma.abrirAbas(abas, pid, 'Abrindo a lista de normas…', 'Não consegui ler a pasta _Normas do Drive: ', async () => {
+    if (painel === painelNorma && !painelMemorial.fixo()) painelMemorial.fechar();
+    return painel.abrirAbas(abas, pid, 'Abrindo a lista de normas…', 'Não consegui ler a pasta _Normas do Drive: ', async () => {
       let lista = await listaNormas();
       for (const a of abas) {
         let e = escolherArquivo(a.ref, lista);
@@ -7296,6 +7441,16 @@ const Conferencia = (() => {
 })();
 
 // ---------- 2) painel ao lado da prancha ----------
+// painel ao lado da prancha: arrastar a borda esquerda muda a largura (fica guardada neste navegador)
+function vPuxarLargura(el, borda, chave, aoMudar) {
+  const larg = +localStorage.getItem(chave); if (larg) el.style.width = `min(${larg}px, 75%)`;
+  let ini = null;
+  borda.addEventListener('pointerdown', e => { ini = { x: e.clientX, w: el.offsetWidth }; borda.setPointerCapture(e.pointerId); e.preventDefault(); });
+  borda.addEventListener('pointermove', e => { if (ini) el.style.width = `min(${Math.max(280, ini.w + ini.x - e.clientX)}px, 75%)`; });
+  borda.addEventListener('pointerup', () => { if (!ini) return; ini = null; localStorage.setItem(chave, el.offsetWidth); });
+  let t = 0; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(aoMudar, 200); }).observe(el);
+}
+
 const Docs = (() => {
   const CLASSE = { ok: 'ok-t', ruim: 'er-t', contando: 'wa-t', confira: 'wa-t' }, ICONE = { ok: '✓', ruim: '✗', contando: '…', confira: '?', semconta: '○' };
   const D = { painel: null, chave: null, mem: null, linhas: null, res: [], aba: null, legVista: null, falhou: false };
@@ -7351,7 +7506,14 @@ const Docs = (() => {
     if (D.painel) return;
     D.painel = Norma.criarPainel('vd', 'Documentos do processo', { dentro: $('#v-doc'), docs: 8, ajustar: true, aoFechar, aoAbrirAba });
   }
-  function aoFechar() { $('#v-doc').hidden = true; D.aba = null; vGuardarSessao(); }
+  const normaAberta = () => !!D.norma && D.norma.aberto();
+  const mostrarColuna = () => { $('#v-doc').hidden = !aberto() && !normaAberta(); };
+  function aoFechar() { mostrarColuna(); D.aba = null; vGuardarSessao(); }
+  // "Conferir na norma" do painel de pendências: a norma fica em cima e o memorial (se aberto) embaixo, como na revisão
+  function abrirNorma(p) {
+    if (!D.norma) D.norma = Norma.criarPainel('vn', 'Conferir na norma', { dentro: $('#v-doc'), ajustar: true, cartao: 'vp-', aoFechar: mostrarColuna });
+    const r = Norma.abrir(p.item_nt, p.texto, p.id, D.norma); mostrarColuna(); return r;
+  }
   function aoAbrirAba(a) {
     D.aba = a.tipo; vGuardarSessao();
     if (a.tipo !== 'memorial' || D.linhas === a.linhas) return;
@@ -7373,7 +7535,7 @@ const Docs = (() => {
       catch (e) { D.falhou = true; throw e; }
     }, () => inicial);
   }
-  const fechar = () => { if (aberto()) D.painel.fechar(); D.chave = D.mem = D.linhas = null; D.res = []; };
+  const fechar = () => { if (normaAberta()) D.norma.fechar(); if (aberto()) D.painel.fechar(); D.chave = D.mem = D.linhas = null; D.res = []; };
 
   // chamado a cada mudança da contagem (vDesenharPainel)
   function atualizar() {
@@ -7412,6 +7574,17 @@ const Docs = (() => {
     if (!loc) { aviso(`Não achei o campo ${campo} no memorial (o RT pode ter mudado o modelo).`, 'warn', 4000); return; }
     await D.painel.destacar(a, loc);
   }
+  // "Conferir no memorial" do painel de pendências: vai ao campo citado; com mais de um campo, cada clique vai ao seguinte
+  async function irPendencia(p) {
+    await abrir('memorial');
+    const a = D.painel && D.painel.atual(); if (!a || a.tipo !== 'memorial' || !a.linhas) return;
+    if (S && V.ctx.analise_n && S.analise_n !== V.ctx.analise_n) aviso(`Atenção: o memorial ao lado é o da ${V.ctx.analise_n}ª Análise (a da prancha aberta), e as pendências são da ${S.analise_n}ª.`, 'erro', 9000);
+    const cs = Memorial.campos(p), pag = Memorial.paginaCitada(p);
+    if (!cs.length) { if (pag) await D.painel.irPagina(a, pag); return; }
+    D.vez = D.vez && D.vez.id === p.id ? { id: p.id, i: (D.vez.i + 1) % cs.length } : { id: p.id, i: 0 };
+    if (cs.length > 1) aviso(`Campo ${cs[D.vez.i]} do memorial (${D.vez.i + 1} de ${cs.length}). Clique de novo para ir ao ${cs[(D.vez.i + 1) % cs.length]}.`, 'info', 5000);
+    await irCampo(cs[D.vez.i]);
+  }
   async function irPara(nome) { if (!aberto()) await abrir('memorial'); await irCampo(campoDaLegenda(nome)); }
   // escolheu outra legenda com o memorial à mostra: vai ao campo dela. Com a ART ou outro documento à mostra, não troca.
   function seguirLegenda() {
@@ -7422,16 +7595,84 @@ const Docs = (() => {
 
   // ---------- largura do painel ----------
   document.addEventListener('DOMContentLoaded', () => {
-    const el = $('#v-doc'), px = $('#v-doc-puxar'); if (!el) return;
+    const el = $('#v-doc'); if (!el) return;
     $('#v-memorial').onclick = () => abrir('memorial');
-    const larg = +localStorage.getItem('rev.v.doc.larg'); if (larg) el.style.width = `min(${larg}px, 75%)`;
-    let ini = null;
-    px.addEventListener('pointerdown', e => { ini = { x: e.clientX, w: el.offsetWidth }; px.setPointerCapture(e.pointerId); e.preventDefault(); });
-    px.addEventListener('pointermove', e => { if (ini) el.style.width = `min(${Math.max(280, ini.w + ini.x - e.clientX)}px, 75%)`; });
-    px.addEventListener('pointerup', () => { if (!ini) return; ini = null; localStorage.setItem('rev.v.doc.larg', el.offsetWidth); });
-    let t = 0; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => aberto() && D.painel.reajustar(), 200); }).observe(el);
+    vPuxarLargura(el, $('#v-doc-puxar'), 'rev.v.doc.larg', () => { if (aberto()) D.painel.reajustar(); if (normaAberta()) D.norma.reajustar(); });
   });
-  return { abrir, fechar, atualizar, daLegenda, campoDaLegenda, irPara, irCampo, seguirLegenda, abaAberta: () => aberto() ? D.aba : null, CLASSE, D };
+  return { abrir, fechar, atualizar, abrirNorma, irPendencia, daLegenda, campoDaLegenda, irPara, irCampo, seguirLegenda, abaAberta: () => aberto() ? D.aba : null, CLASSE, D };
+})();
+
+</script>
+<script>
+// ---------- Pendências da revisão no LEO Review (v48) ----------
+// Painel ao lado da prancha com as mesmas pendências, observações e campos da tela de revisão. Não há cópia:
+// o painel é mais uma vista (VISTAS, app.js) da análise aberta (S) e grava no mesmo rascunho.
+// Aberto pela Fila (ou com outro processo na revisão), a análise é lida do Drive e fica emprestada enquanto o painel está aberto.
+const Pend = (() => {
+  const VISTA = { pre: 'vp-', cartoes: '#vp-cartoes', manuais: '#vp-manuais', obs: '#vp-obs', obsConta: '#vp-obs-conta', obsRel: '#vp-obs-rel', add: '#vp-add', conta: '#vp-conta', salvo: '#vp-salvo',
+    norma: p => Docs.abrirNorma(p), memorial: p => Docs.irPendencia(p) };
+  let prot = null, vez = 0;   // prot = protocolo mostrado (null = painel fechado); vez = cancela a leitura que ficou para trás
+  const aberto = () => prot != null;
+  const igual = (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase();
+  const naRevisao = p => !!S && (igual(S.protocolo, p) || !!itemAberto && itemAberto.subId === S.subpasta_id && igual(itemAberto.protocolo, p));
+
+  function msg(...x) { const m = $('#vp-msg'); m.innerHTML = ''; m.hidden = !x.length; m.append(...x); $('#vp-corpo').hidden = !!x.length; }
+  function mostrar() {
+    msg(); $('#vp-tit').textContent = `Pendências · ${S.analise_n}ª análise` + (S.soLeitura ? ' (só leitura)' : '');
+    $('#vp-salvo').textContent = $('#estado-salvo').textContent;
+    VISTAS.push(VISTA); desenharVista(VISTA); desenharObs(); atualizarContadores();
+    $('#vp-corpo').scrollTop = 0;
+  }
+  async function abrir() {
+    const p = V.ctx && V.ctx.protocolo;
+    if (!p) { aviso('Digite o protocolo no campo do topo para abrir as pendências.', 'info', 4000); $('#v-prot').focus(); return; }
+    if (aberto() && igual(prot, p) && VISTAS.includes(VISTA)) return;
+    fechar(); prot = p; const minha = ++vez;
+    $('#v-pend').hidden = false; $('#vp-tit').textContent = 'Pendências'; $('#vp-conta').textContent = $('#vp-salvo').textContent = '';
+    vGuardarSessao();
+    // a revisão está atrás, na tela: é ela mesma. Se ficou aberta atrás da Fila, pode ser antiga: lê de novo o mais recente
+    if (naRevisao(p) && (!$('#t-revisao').hidden || !vPodeGravar())) { mostrar(); return; }
+    if (!vPodeGravar()) { msg('Sem conexão com o Google: entre no app para abrir as pendências do Drive.'); return; }
+    msg('Procurando as pendências no Drive…');
+    try {
+      const x = await procurar(p); if (minha !== vez) return;
+      if (!x || !x.arq1) { msg(`${p} ainda não tem pendências para revisar${x ? ` na ${x.n}ª análise` : ''} (a análise do LEO não foi feita ou não terminou).`, h('br'), h('button', { onclick: denovo }, 'Procurar de novo')); return; }
+      if (!x.finalizada && !analistaAtual()) { escolherAnalista(); return; }
+      const r = await lerEstado(x, x.finalizada); if (minha !== vez) return;
+      if (!r) { fechar(); return; }
+      emprestar(x, r); mostrar();
+    } catch (e) { if (minha === vez) msg('Não consegui abrir as pendências: ' + e.message, h('br'), h('button', { onclick: denovo }, 'Tentar de novo')); }
+  }
+  const denovo = () => { fechar(); abrir(); };
+  async function procurar(p) {
+    const esc = s => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    return (await lerItens(await G.listar(`'${cfg().pastaRaiz}' in parents and name='${esc(p)}' and mimeType='${PASTA}' and trashed=false`)))[0] || null;
+  }
+  // o campo do analista fica atrás do LEO Review
+  function escolherAnalista() {
+    const s = h('select', { 'aria-label': 'Analista', onchange: () => { const t = $('#sel-analista'); t.value = s.value; t.onchange(); denovo(); } }, h('option', { value: '' }, '— escolha o analista —'), ANALISTAS.map(a => h('option', { value: a.id }, nomeAnalista(a))));
+    msg('Quem está revisando? ', s);
+  }
+  function fechar() {
+    if (!aberto()) return;
+    prot = null; vez++;
+    const i = VISTAS.indexOf(VISTA); if (i >= 0) VISTAS.splice(i, 1);
+    devolverEmprestada();
+    for (const id of [VISTA.cartoes, VISTA.manuais, VISTA.obs]) $(id).innerHTML = '';
+    $('#v-pend').hidden = true; vGuardarSessao();
+  }
+  // outro processo no LEO Review: nunca deixa as pendências do anterior ao lado
+  function atualizar() {
+    const p = (V.ctx && V.ctx.protocolo) || '';
+    if (!aberto() || igual(prot, p)) return;
+    fechar(); if (p) setTimeout(abrir, 0);
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    if (!$('#v-pend')) return;
+    $('#v-pendencias').onclick = abrir; $('#vp-fechar').onclick = fechar;
+    vPuxarLargura($('#v-pend'), $('#v-pend-puxar'), 'rev.v.pend.larg', () => document.querySelectorAll('#vp-corpo .card').forEach(c => c.ajustar()));
+  });
+  return { abrir, fechar, atualizar, aberto };
 })();
 
 </script>
