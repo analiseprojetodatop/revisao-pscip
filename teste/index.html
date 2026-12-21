@@ -483,6 +483,7 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
   <button id="b-backup">Baixar backup</button>
   <label class="filelbl" id="b-importar-lbl">Importar backup<input type="file" id="arq-backup" accept=".json"></label>
   <button id="b-reabrir" class="prim" hidden title="Volta a análise para edição. Ao finalizar de novo, o arquivo de revisão no Drive é atualizado.">Reabrir para editar</button>
+  <button id="b-memorial" title="Abre o Anexo B deste processo (Drive) ao lado das pendências">📄 Abrir memorial</button>
   <button id="b-pranchas" title="Abre os DWF deste processo no visualizador">📐 LEO Review</button>
   <button id="b-previa" title="Gera o relatório só para conferir. Não grava nada no Drive e não finaliza.">Prévia do relatório</button>
   <button id="b-finalizar" class="prim">Finalizar e gerar relatório</button>
@@ -1243,6 +1244,7 @@ function tela(nome) {
   $('#nav-fila').classList.toggle('on', nome === 'kanban'); $('#nav-revisao').classList.toggle('on', nome === 'lista' || nome === 'revisao');
   document.querySelector('main').classList.toggle('largo', nome === 'kanban');
   $('#barra-rev').hidden = nome !== 'revisao';
+  if (nome !== 'revisao' && window.Norma) Norma.fechar(); // o memorial de um processo não pode ficar aberto ao lado de outro
   window.scrollTo(0, 0);
   try { sessionStorage.setItem('rev.tela', nome); } catch (e) {} // v22: lembra a tela só nesta aba (F5 volta para ela)
 }
@@ -1591,6 +1593,7 @@ function cartao(p, i) {
   const bUsar = h('button', { class: 'seg sim', disabled: ro, onclick: () => { p.usar = true; refrescar(); marcarSujo(); if (p.de_observacoes) desenharObs(); } }, 'Usar');
   const bNeu = p.manual ? null : h('button', { class: 'seg neu', disabled: ro, title: 'Não verificada (ponto de partida): não vai ao relatório. Marque Usar ou Não usar.', 'aria-label': 'Não verificada', onclick: () => { p.usar = null; refrescar(); marcarSujo(); } }, '?');
   const bNao = h('button', { class: 'seg nao', disabled: ro, onclick: () => { p.usar = false; refrescar(); marcarSujo(); if (p.de_observacoes) desenharObs(); setTimeout(() => motivo.focus(), 0); } }, p.manual ? 'Remover' : 'Não usar');
+  const bMem = h('button', { class: 'link nm-btn', type: 'button', title: 'Abre o Anexo B deste processo (Drive) no campo citado', onclick: () => Memorial.abrir(p) }, '📄 Conferir no memorial');
   const caixaMotivo = h('div', { class: 'motivo-box' }, motivo);
   const el = h('div', { class: 'card', id: 'c-' + p.id },
     h('div', { class: 'card-top' },
@@ -1601,7 +1604,7 @@ function cartao(p, i) {
       p.local ? h('span', { class: 'local' }, '📍 ' + p.local) : null,
       h('span', { class: 'grow' }), editado, desfazer,
       h('span', { class: 'segs' }, bUsar, bNeu, bNao)),
-    txt, h('div', { class: 'linha2' }, h('label', {}, 'Item da NT ', item), h('button', { class: 'link nm-btn', type: 'button', title: 'Abre o PDF da norma (pasta _Normas do Drive) no trecho do item citado', onclick: () => Norma.abrir(p.item_nt, p.texto, p.id) }, '📖 Conferir na norma'), p.manual ? h('label', {}, 'Local ', h('input', { class: 'item', value: p.local, disabled: ro, oninput: e => { p.local = e.target.value; marcarSujo(); } })) : null,
+    txt, h('div', { class: 'linha2' }, h('label', {}, 'Item da NT ', item), h('button', { class: 'link nm-btn', type: 'button', title: 'Abre o PDF da norma (pasta _Normas do Drive) no trecho do item citado', onclick: () => Norma.abrir(p.item_nt, p.texto, p.id) }, '📖 Conferir na norma'), bMem, p.manual ? h('label', {}, 'Local ', h('input', { class: 'item', value: p.local, disabled: ro, oninput: e => { p.local = e.target.value; marcarSujo(); } })) : null,
       p.manual ? h('label', {}, 'Chave (opcional) ', h('input', { class: 'chv', value: p.chave.startsWith('MANUAL-') ? '' : p.chave, disabled: ro, placeholder: 'ex.: B-10', oninput: e => { p.chave = e.target.value.trim() || 'MANUAL-' + p.id; marcarSujo(); } })) : null),
     p.manual ? null : caixaMotivo, obs);
   function refrescar() {
@@ -1609,7 +1612,7 @@ function cartao(p, i) {
     bUsar.classList.toggle('on', p.usar === true); bNao.classList.toggle('on', p.usar === false); if (bNeu) bNeu.classList.toggle('on', p.usar == null);
     const ed = !p.manual && (p.texto !== p.texto_original || p.item_nt !== p.item_nt_original);
     editado.hidden = !ed; desfazer.hidden = !ed;
-    caixaMotivo.hidden = p.usar !== false;
+    caixaMotivo.hidden = p.usar !== false; bMem.hidden = !Memorial.eDoMemorial(p);
     motivo.classList.toggle('falta', p.usar === false && !p.motivo.trim());
   }
   txt.oninput = () => { p.texto = txt.value; autoAltura(txt); refrescar(); marcarSujo(); };
@@ -1936,6 +1939,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#b-add').onclick = () => acrescentar();
   $('#obs-rel').oninput = e => { S.obs_relatorio = e.target.value; marcarSujo(); };
   $('#b-sugestao').onclick = abrirSugestao; $('#sug-ok').onclick = enviarSugestao; $('#sug-cancelar').onclick = () => $('#dlg-sugestao').close();
+  $('#b-memorial').onclick = () => Memorial.abrir();
   $('#b-pranchas').onclick = () => { if (typeof vAbrir === 'function') vAbrir({ protocolo: S?.protocolo || '', analise_n: S?.analise_n || 1 }); };
   $('#b-previa').onclick = abrirPrevia; $('#pv-ok').onclick = baixarPrevia; $('#pv-cancelar').onclick = () => $('#dlg-previa').close();
   $('#b-reabrir').onclick = () => { if (itemAberto) reabrir(itemAberto); };
@@ -6568,24 +6572,33 @@ const Norma = (() => {
     return arquivos;
   }
   const DOCS = new Map();   // id → Promise<{doc, linhas}>
-  function abrirDoc(arq, aoBaixar) {
-    if (DOCS.has(arq.id)) return DOCS.get(arq.id);
+  let memorialAberto = null;
+  // temporario = memorial do processo: não vai para o IndexedDB e só o último fica na memória
+  function abrirDoc(arq, aoBaixar, temporario) {
+    const chave = temporario ? arq.id + '|' + arq.modifiedTime : arq.id;
+    if (DOCS.has(chave)) return DOCS.get(chave);
+    if (temporario) {
+      const velho = memorialAberto && DOCS.get(memorialAberto);
+      if (velho) { DOCS.delete(memorialAberto); velho.then(d => d.doc.destroy()).catch(() => {}); }
+      memorialAberto = chave;
+    }
+    const ler = temporario ? async () => null : bdLer, gravar = temporario ? async () => {} : bdGravar;
     const pr = (async () => {
-      let c = await bdLer(arq.id), bytes;
+      let c = await ler(arq.id), bytes;
       if (c && c.mod === arq.modifiedTime && c.bytes) bytes = c.bytes;
       else {
         aoBaixar && aoBaixar();
         bytes = await G.binario(arq.id);
-        await bdGravar(arq.id, { mod: arq.modifiedTime, nome: arq.name, bytes });
+        await gravar(arq.id, { mod: arq.modifiedTime, nome: arq.name, bytes });
       }
       const pdfjs = await tPdfjs();
       const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false }).promise;
       let linhas = c && c.mod === arq.modifiedTime && c.linhas;
-      if (!linhas) { linhas = await linhasDoPdf(doc); const v = await bdLer(arq.id); if (v) { v.linhas = linhas; await bdGravar(arq.id, v); } }
+      if (!linhas) { linhas = await linhasDoPdf(doc); const v = await ler(arq.id); if (v) { v.linhas = linhas; await gravar(arq.id, v); } }
       return { doc, linhas };
     })();
-    DOCS.set(arq.id, pr);
-    pr.catch(() => DOCS.delete(arq.id));
+    DOCS.set(chave, pr);
+    pr.catch(() => DOCS.delete(chave));
     return pr;
   }
 
@@ -6593,14 +6606,14 @@ const Norma = (() => {
   const U = { abas: [], atual: -1, el: null, pid: null };
   function montarPainel() {
     if (U.el) return U.el;
-    const el = h('aside', { id: 'nm-painel', 'aria-label': 'Conferir na norma' },
+    const el = h('aside', { id: 'nm-painel', 'aria-label': 'Norma ou memorial ao lado' },
       h('div', { class: 'nm-topo' },
         h('div', { class: 'nm-abas', id: 'nm-abas' }),
         h('button', { class: 'nm-x', title: 'Fechar (Esc)', 'aria-label': 'Fechar', onclick: fechar }, '×')),
       h('div', { class: 'nm-barra' },
         h('span', { id: 'nm-tit', class: 'nm-tit' }),
         h('span', { class: 'grow' }),
-        h('button', { title: 'Voltar ao trecho', onclick: () => irAoTrecho(true) }, '◎ Trecho'),
+        h('button', { title: 'Voltar ao trecho citado', onclick: () => irAoTrecho(true) }, '◎ Trecho'),
         h('button', { title: 'Diminuir', onclick: () => zoom(-1) }, '−'),
         h('span', { id: 'nm-zoom', class: 'muted small' }),
         h('button', { title: 'Aumentar', onclick: () => zoom(1) }, '+'),
@@ -6625,22 +6638,30 @@ const Norma = (() => {
     if (!refs.length && texto) refs = analisar(String(texto).split(/\.\s/)[0]);
     if (!refs.length) { aviso('Não achei norma no "Item da NT" desta pendência (ex.: "Item 5.1.2 da NT-21").', 'warn', 6000); return; }
     if (G.modoTeste) { aviso('Para abrir as normas do Drive, entre com Google (o modo de teste não lê o Drive).', 'warn', 6000); return; }
+    const abas = refs.map(r => ({ ref: r }));
+    return abrirAbas(abas, pid, 'Abrindo a lista de normas…', 'Não consegui ler a pasta _Normas do Drive: ', async () => {
+      let lista = await listaNormas();
+      for (const a of abas) {
+        let e = escolherArquivo(a.ref, lista);
+        if (!e) { try { lista = await listaNormas(true); e = escolherArquivo(a.ref, lista); } catch (x) {} }
+        if (e) { a.arq = e.arquivo; a.passos = e.passos; } else a.erro = `Não há PDF de ${a.ref.nbr ? 'NBR ' + a.ref.nbr : 'NT-' + a.ref.nt + (a.ref.parte ? ' Parte ' + a.ref.parte : '')} na pasta _Normas.`;
+      }
+    });
+  }
+  // abre o painel com as abas; acharArquivos(abas) preenche em cada uma: arq e passos, ou erro. Também usado pelo memorial.js.
+  async function abrirAbas(abas, pid, espera, falha, acharArquivos) {
     montarPainel();
     document.body.classList.add('nm-aberto');
     document.querySelectorAll('.card.nm-ativo').forEach(c => c.classList.remove('nm-ativo'));
     const card = pid != null && document.getElementById('c-' + pid); if (card) { card.classList.add('nm-ativo'); requestAnimationFrame(() => card.scrollIntoView({ block: 'nearest' })); }
     U.pid = pid;
-    U.abas = refs.map(r => ({ ref: r, escala: +(localStorage.getItem('rev.normas.zoom') || 1.3) }));
+    abas.forEach(a => { a.escala = +(localStorage.getItem('rev.normas.zoom') || 1.3); });
+    U.abas = abas; U.atual = -1;
     desenharAbas();
-    $('#nm-corpo').innerHTML = ''; msg('Abrindo a lista de normas…');
-    let lista;
-    try { lista = await listaNormas(); }
-    catch (e) { msg('Não consegui ler a pasta _Normas do Drive: ' + e.message, 'erro'); return; }
-    for (const a of U.abas) {
-      let e = escolherArquivo(a.ref, lista);
-      if (!e) { try { lista = await listaNormas(true); e = escolherArquivo(a.ref, lista); } catch (x) {} }
-      if (e) { a.arq = e.arquivo; a.passos = e.passos; } else a.erro = `Não há PDF de ${a.ref.nbr ? 'NBR ' + a.ref.nbr : 'NT-' + a.ref.nt + (a.ref.parte ? ' Parte ' + a.ref.parte : '')} na pasta _Normas.`;
-    }
+    $('#nm-corpo').innerHTML = ''; $('#nm-tit').textContent = ''; $('#nm-drive').hidden = true; msg(espera);
+    try { await acharArquivos(abas); }
+    catch (e) { if (U.abas === abas) msg(falha + e.message, 'erro'); return; }
+    if (U.abas !== abas) return;   // fechou ou abriu outra enquanto procurava
     desenharAbas();
     mostrar(0);
   }
@@ -6653,26 +6674,32 @@ const Norma = (() => {
     U.atual = i; desenharAbas();
     const a = U.abas[i], corpo = $('#nm-corpo');
     corpo.innerHTML = ''; $('#nm-tit').textContent = a.arq ? a.arq.name.replace(/\.pdf$/i, '') : ''; $('#nm-zoom').textContent = Math.round(a.escala * 100 / 1.3) + '%';
-    const dr = $('#nm-drive'); dr.hidden = !a.arq; if (a.arq) dr.href = `https://drive.google.com/file/d/${a.arq.id}/view`;
+    const dr = $('#nm-drive'); dr.hidden = !a.arq && !a.link; if (!dr.hidden) dr.href = a.link || `https://drive.google.com/file/d/${a.arq.id}/view`;
     if (a.erro) { msg(a.erro, 'erro'); return; }
-    msg('Abrindo a norma…');
+    const doc = a.memorial ? 'o memorial' : 'a norma', naTela = () => U.abas[U.atual] === a;
+    msg(`Abrindo ${doc}…`);
     let d;
-    try { d = await abrirDoc(a.arq, () => U.atual === i && msg('Baixando a norma do Drive (só na primeira vez)…')); }
-    catch (e) { if (U.atual === i) msg('Não consegui abrir a norma: ' + e.message, 'erro'); return; }
-    if (U.atual !== i) return;
+    try { d = await abrirDoc(a.arq, () => naTela() && msg(a.memorial ? 'Baixando o memorial do Drive…' : 'Baixando a norma do Drive (só na primeira vez)…'), a.memorial); }
+    catch (e) { if (naTela()) msg(`Não consegui abrir ${doc}: ` + e.message, 'erro'); return; }
+    if (!naTela()) return;
     a.doc = d.doc; a.linhas = d.linhas;
-    if (a.loc === undefined) a.loc = a.passos.length ? localizar(d.linhas, a.passos) : null;
+    if (a.loc === undefined) a.loc = a.passos.length ? (a.localizar ? a.localizar(d.linhas) : localizar(d.linhas, a.passos)) : null;
     const semTexto = d.linhas.filter(l => !l.fora).length < d.doc.numPages * 2;
-    if (!a.passos.length) msg('A pendência cita só a norma, sem item: abri no começo.', 'info');
+    const abriEm = a.pagina > 1 ? `na página ${a.pagina}` : 'no começo';
+    if (a.memorial && !a.passos.length) msg('');
+    else if (a.memorial && !a.loc) msg((semTexto ? 'Este memorial é imagem (sem texto): não dá para achar o campo.' : 'Não achei este campo no memorial (o RT pode ter mudado o modelo).') + ` Abri ${abriEm}.`, 'warn');
+    else if (!a.passos.length) msg('A pendência cita só a norma, sem item: abri no começo.', 'info');
     else if (!a.loc) msg(semTexto ? 'Este PDF não tem texto (é imagem): não dá para achar o trecho. Abri no começo.' : 'Não achei o trecho no texto da norma. Abri no começo; use Ctrl+F no Drive (↗ Drive) se precisar.', 'warn');
     else if (a.loc.achados < a.loc.total) msg(`Achei parte da referência (${a.loc.achados} de ${a.loc.total} níveis). O destaque mostra o nível mais próximo encontrado.`, 'warn');
     else msg('');
     await montarPaginas(a);
+    if (!naTela()) return;
     if (a.rolagem != null) corpo.scrollTop = a.rolagem; else irAoTrecho(false);
   }
   async function montarPaginas(a) {
     const corpo = $('#nm-corpo');
     const p1 = await a.doc.getPage(1);
+    if (U.abas[U.atual] !== a) return;
     const vp1 = p1.getViewport({ scale: a.escala });
     a.pags = [];
     U.obs && U.obs.disconnect();
@@ -6706,7 +6733,7 @@ const Norma = (() => {
   function irAoTrecho(suave) {
     const a = U.abas[U.atual]; if (!a || !a.pags) return;
     const corpo = $('#nm-corpo');
-    if (!a.loc) { corpo.scrollTop = 0; return; }
+    if (!a.loc) { const pg = a.pags[a.pagina]; corpo.scrollTop = pg ? pg.div.offsetTop - corpo.offsetTop - 12 : 0; return; }
     const pg = a.pags[a.loc.pagina];
     const luz = pg.div.querySelector('.nm-luz.ini');
     const topo = pg.div.offsetTop - corpo.offsetTop + (luz ? luz.offsetTop : 0) - 70;
@@ -6724,9 +6751,150 @@ const Norma = (() => {
     await montarPaginas(a);
     corpo.scrollTop = rel * corpo.scrollHeight;
   }
-  return { abrir, fechar, analisar, escolherArquivo, lerNomeArquivo, linhasDoPdf, localizar };
+  return { abrir, abrirAbas, fechar, analisar, escolherArquivo, lerNomeArquivo, linhasDoPdf, localizar, sa, flex };
 })();
 if (typeof globalThis !== 'undefined') globalThis.Norma = Norma;
+
+</script>
+<script>
+// ---------- Abrir memorial (v44) ----------
+// Abre o Anexo B do próprio processo (Drive: <protocolo>/<Nª Análise>/entrada) no painel lateral da norma (norma.js).
+// Botão "Abrir memorial" na barra de baixo = abre no começo. Botão "Conferir no memorial" na pendência = abre no campo citado,
+// com destaque, uma aba para cada campo. Sem IA: lê os números dos campos no item da NT, no texto e na chave da pendência.
+// O memorial NÃO fica guardado no navegador (só na memória, enquanto a página está aberta).
+const Memorial = (() => {
+  const { sa, flex } = Norma;
+  // campo do Anexo B → palavra do título (sem acento, só letras), para não confundir "9)" de uma lista com o campo 9
+  const TITULOS = { 1: /obra/, 2: /proprietario/, 3: /autor/, 4: /forma/, 5: /caracteristicas/, 6: /medidas/, 7: /riscos/, 8: /pavimentos/, 9: /extintores/,
+    10: /iluminacao/, 11: /sinalizacao/, 12: /saida/, 13: /escada/, 14: /hidrante/, 15: /alarme/, 16: /deteccao/, 17: /acesso/, 18: /material/, 19: /horizontal/,
+    20: /isolamento/, 21: /vertical/, 22: /spda|descargas/, 23: /glp|gas/, 24: /chuveiro/, 25: /fumaca/, 26: /brigada/, 27: /pressurizada/, 28: /elevador/,
+    29: /liquidos/, 30: /perigosos/, 31: /caracteristicas/, 32: /banho/, 33: /local/ };
+  const COM_SUBITEM = new Set([7, 8, 12, 13, 14, 15, 23, 24, 27, 29, 30, 32]);
+  // sem campo escrito na pendência: vale a chave (roteiro da análise documental) e, na B-10, o preventivo de origem
+  const POR_CHAVE = { 'B-03': '1', 'B-04': '2', 'B-05': '3', 'B-06': '4', 'B-07': '5', 'B-08': '5', 'B-09': '6', 'B-11': '7', 'B-12': '8', 'B-13': '12.6',
+    'B-14': '13', 'B-15': '20', 'B-16': '26', 'B-17': '31', 'B-18': '33' };
+  const POR_ORIGEM = { extintores: '9', iluminacao: '10', sinalizacao: '11', saidas: '12', hidrantes: '14', alarme: '15', 'acesso-viatura': '17', acabamento: '18',
+    glp: '23', chuveiros: '24', 'controle-fumaca': '25', brigada: '26' };
+
+  // ---------- 1) quais campos a pendência cita ----------
+  const chaveBase = p => String(p.chave || '').split('#')[0].trim().toUpperCase();
+  const ehChaveB = p => /^B-\d/.test(chaveBase(p));
+  function campoValido(v) { const n = +v.split('.')[0]; return !!TITULOS[n] && (!v.includes('.') || COM_SUBITEM.has(n)); }
+  // "5 e 8.1" → 5, 8.1; "6 × campos 9 a 32" → 6
+  const numeros = s => (s.split('×')[0].replace(/\d+\s+a\s+\d+/g, ' ').match(/\d+(?:\.\d+)*/g) || []);
+  const RE_PARENTESES = /Anexo\s+B\s*\(\s*(?:Item|Itens|Campos?)\s+([^)]*)\)(?:\s+da\s+(NT|NBR)\s*-?\s*(\d+))?/gi;
+  const RE_INVERTIDO = /(?:Item|Itens|Campos?)\s+(\d[\d.]*(?:(?:\s*,\s*|\s+e\s+)\d[\d.]*)*)\s+do\s+Anexo\s+B(?![a-z])(?:\s+da\s+(NT|NBR)\s*-?\s*(\d+))?/gi;
+  // na pendência de chave B, "Item 12.5: …" é campo do memorial, a não ser que seja item de norma ou de outro anexo
+  const RE_SOLTO = /\b(?:Item|Itens|Campos?)\s+(\d+(?:\.\d+)*(?:(?:\s*,\s*|\s+e\s+)\d+(?:\.\d+)*)*)(?!\.?\d)(?![^.;:=×(]{0,30}\s(?:da|do)\s+(?:NT|NBR|Anexo\s+[AC-Z]\b))/gi;
+  function campos(p) {
+    const fontes = [String(p.item_nt || ''), String(p.texto || '')], out = [];
+    const por = v => { if (campoValido(v) && !out.includes(v)) out.push(v); };
+    for (const s of fontes) {
+      for (const re of [RE_PARENTESES, RE_INVERTIDO]) for (const m of s.matchAll(re)) if (!m[2] || /^NT$/i.test(m[2]) && +m[3] === 1) numeros(m[1]).forEach(por);
+      if (ehChaveB(p)) for (const m of s.matchAll(RE_SOLTO)) numeros(m[1]).forEach(por);
+    }
+    if (!out.length && ehChaveB(p)) {
+      const c = POR_CHAVE[chaveBase(p)] || (chaveBase(p) === 'B-10' && POR_ORIGEM[String(p.origem || '').replace(/^preventivo-/, '')]);
+      if (c) out.push(c);
+    }
+    // com "12.5" citado, a aba do "12" inteiro não acrescenta nada
+    return out.filter(v => !out.some(x => x.startsWith(v + '.')));
+  }
+  const RE_ANEXO_B = /Anexo\s+B(?![a-z])(?!\s*(?:\([^)]*\)\s*)?da\s+(?:NBR|NT\s*-?\s*(?!0?1\b)\d))/i;
+  // a pendência é do memorial? (mostra o botão no cartão)
+  const eDoMemorial = p => ehChaveB(p) || campos(p).length > 0 || RE_ANEXO_B.test(p.item_nt || '') || /\bmemorial\b/i.test(p.local || '') || RE_ANEXO_B.test(p.local || '');
+  function paginaCitada(p) {
+    const m = String(p.local || '').match(/(?:memorial|anexo\s+b)[^;]*?p[áa]g(?:ina|\.)?\s*(\d+)/i);
+    return m ? +m[1] : null;
+  }
+
+  // ---------- 2) achar o campo no texto do PDF ----------
+  const letras = s => s.toLowerCase().replace(/[^a-z]/g, '');
+  function topos(L) {
+    // candidatos: linhas "N) …" com a palavra do título. Fica a maior sequência em ordem (números e posições crescentes),
+    // para uma nota solta com o mesmo número no fim do arquivo não tomar o lugar do título.
+    const cand = [];
+    for (let n = 1; n <= 33; n++) {
+      const re = new RegExp('^' + flex(String(n)) + '\\s*[).\\-–](?!\\s*\\d)');
+      L.forEach((l, i) => { if (!l.fora && re.test(l.sx) && TITULOS[n].test(letras(l.sx))) cand.push({ n, i, tam: 1, ant: null }); });
+    }
+    const melhor = cs => cs.reduce((a, c) => (!a || c.tam > a.tam || c.tam === a.tam && c.i < a.i ? c : a), null);
+    for (const c of cand) { c.ant = melhor(cand.filter(x => x.n < c.n && x.i < c.i)); if (c.ant) c.tam = c.ant.tam + 1; }
+    const r = {};
+    for (let c = melhor(cand); c; c = c.ant) r[c.n] = c.i;
+    // memorial com título apagado ou renumerado pelo RT: procura entre os campos vizinhos já achados
+    // o primeiro subitem ("8.1)" sem o "8)") ou o mesmo título com número próximo ("20) Compartimentação horizontal")
+    for (let n = 1; n <= 33; n++) {
+      if (r[n] != null) continue;
+      const ks = Object.keys(r).map(Number);
+      const de = Math.max(-1, ...ks.filter(x => x < n).map(x => r[x])) + 1, ate = Math.min(L.length, ...ks.filter(x => x > n).map(x => r[x]));
+      const sub1 = new RegExp('^' + flex(n + '.1') + '\\s*\\)');
+      for (let i = de; i < ate; i++) {
+        const l = L[i]; if (l.fora) continue;
+        const num = l.sx.match(/^(\d{1,2})\s*\)/);
+        if (sub1.test(l.sx) || num && Math.abs(+num[1] - n) <= 2 && TITULOS[n].test(letras(l.sx))) { r[n] = i; break; }
+      }
+    }
+    return r;
+  }
+  function localizar(L, campo) {
+    const t = topos(L), n = +campo.split('.')[0];
+    if (t[n] == null) return null;
+    const seguintes = Object.keys(t).map(Number).filter(x => x > n).map(x => t[x]);
+    const fimCampo = seguintes.length ? Math.min(...seguintes) : L.length;
+    let inicio = t[n], limite = fimCampo, achados = 1;
+    const partes = campo.split('.');
+    // do geral ao específico: 13 → 13.3 → 13.3.2 (se faltar o último, fica no nível de cima)
+    for (let q = 2; q <= partes.length; q++) {
+      const v = partes.slice(0, q).join('.');
+      const acha = fim => { const re = new RegExp('^' + flex(v) + fim); for (let i = inicio; i < limite; i++) if (!L[i].fora && re.test(L[i].sx)) return i; return -1; };
+      let k = acha('\\s*\\)'); if (k < 0) k = acha('\\s*[–-]?\\s*[A-Za-z]{3}');
+      if (k < 0) break;
+      const reIrmao = new RegExp('^' + flex(String(n)) + '(?:\\s*\\.\\s*\\d+)+\\s*\\)'), reFilho = new RegExp('^' + flex(v + '.'));
+      let f = k + 1; while (f < limite && (L[f].fora || !reIrmao.test(L[f].sx) || reFilho.test(L[f].sx))) f++;
+      inicio = k; limite = f; achados = q;
+    }
+    // tira do fim o título em maiúsculas da seção seguinte ("ILUMINAÇÃO DE EMERGÊNCIA")
+    let fim = limite - 1;
+    const sobra = l => l.fora || /[A-Z]{3}/.test(l.sx) && !/[a-z\d]/.test(l.sx) && letras(l.sx).length >= 10;
+    if (limite === fimCampo && seguintes.length) while (fim > inicio && sobra(L[fim])) fim--;
+    return { inicio, fim, achados, total: partes.length, pagina: L[inicio].p };
+  }
+
+  // ---------- 3) achar o arquivo no Drive ----------
+  // devolve o PDF do Anexo B da "Nª Análise" aberta: pasta "entrada" e, se não houver, a própria "Nª Análise"
+  function escolher(arquivos) {
+    const nota = f => { const s = sa(f.name).toLowerCase(); return (/^anexo[\s_-]*b\.pdf$/.test(s) ? 4 : /anexo[\s_-]*b(?![a-z])/.test(s) ? 3 : /memorial[\s_-]*descritivo/.test(s) ? 2 : 0) - (/preenchido/.test(s) ? 1 : 0); };
+    return arquivos.map(f => ({ f, n: nota(f) })).filter(x => x.n > 0)
+      .sort((a, b) => b.n - a.n || String(b.f.modifiedTime || '').localeCompare(String(a.f.modifiedTime || '')))[0]?.f || null;
+  }
+  async function acharArquivo(subId) {
+    const CAMPOS = 'id,name,modifiedTime';
+    const pastas = await G.listar(`'${subId}' in parents and name='${A_ENTRADA}' and mimeType='${PASTA}' and trashed=false`, 'id,name');
+    const naEntrada = pastas.length ? escolher(await G.filhosDeVarios(pastas.map(x => x.id), "mimeType='application/pdf'", CAMPOS)) : null;
+    return naEntrada || escolher(await G.listar(`'${subId}' in parents and mimeType='application/pdf' and trashed=false`, CAMPOS));
+  }
+
+  // ---------- 4) abrir no painel ----------
+  function abrir(p) {
+    if (!S) return;
+    if (G.modoTeste || !S.subpasta_id) { aviso('Para abrir o memorial, entre com Google e abra a análise pelo Drive (o modo de teste não lê o Drive).', 'warn', 6000); return; }
+    const sub = S.subpasta_id, onde = `${S.protocolo} › ${S.subpasta_nome || S.analise_n + 'ª Análise'}`;
+    const cs = p ? campos(p) : [], pagina = p ? paginaCitada(p) : null;
+    const aba = campo => ({ memorial: true, ref: { rotulo: campo ? 'Memorial · Item ' + campo : 'Memorial' }, passos: campo ? [campo] : [], pagina,
+      localizar: L => localizar(L, campo) });
+    return Norma.abrirAbas(cs.length ? cs.map(aba) : [aba(null)], p ? p.id : null, 'Procurando o memorial no Drive…', 'Não consegui procurar o memorial no Drive: ', async abas => {
+      const arq = await acharArquivo(sub);
+      for (const a of abas) {
+        if (arq) { a.arq = arq; continue; }
+        a.erro = `Não achei o Anexo B deste processo no Drive (${onde} › ${A_ENTRADA}). Coloque o arquivo "Anexo B.pdf" nessa pasta (↗ Drive) e clique de novo.`;
+        a.link = `https://drive.google.com/drive/folders/${sub}`;
+      }
+    });
+  }
+  return { abrir, campos, eDoMemorial, paginaCitada, localizar, topos, escolher };
+})();
+if (typeof globalThis !== 'undefined') globalThis.Memorial = Memorial;
 
 </script>
 <script>
