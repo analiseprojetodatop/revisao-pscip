@@ -236,21 +236,38 @@ html[data-tema=escuro] .k-prazo.quase{background:#4a3a07;color:#fedf89}
 #t-pranchas{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;flex-direction:column;max-width:none!important;margin:0!important;padding:0!important}
 #t-pranchas[hidden]{display:none}
 body.v-aberto{overflow:hidden}
-#v-topo,#v-ferr,#v-rodape{display:flex;gap:6px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--bd);background:var(--card);flex-wrap:wrap}
-#v-rodape{border-top:1px solid var(--bd);border-bottom:0;flex-wrap:nowrap}#v-dica{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
-#v-topo button,#v-ferr button:not(.link),#v-topo .filelbl{height:30px;padding:0 10px}
-#v-ferr button.on,#v-topo button.on{background:#1f4e79;color:#fff;border-color:#1f4e79}
-#v-ferr kbd{font-size:10px;opacity:.7;margin-left:2px}
+#v-topo,#v-rodape,#v-opcoes{display:flex;gap:6px;align-items:center;padding:4px 10px;border-bottom:1px solid var(--bd);background:var(--card);flex-wrap:wrap}
+#v-rodape{border-top:1px solid var(--bd);border-bottom:0;flex-wrap:nowrap;padding:3px 10px}#v-dica{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+#v-topo button{height:28px;padding:0 10px}
+#v-opcoes{min-height:30px;padding:2px 10px;font-size:13px}#v-opcoes[hidden]{display:none}
+#v-ferr{display:flex;align-items:stretch;gap:0;padding:3px 4px 0;border-bottom:1px solid var(--bd);background:linear-gradient(var(--card),var(--bg));overflow-x:auto;flex-wrap:nowrap}
+.v-grp{display:flex;flex-direction:column;border-right:1px solid var(--bd);padding:0 5px;flex:none}
+.v-grp-b{display:flex;gap:2px;align-items:stretch;flex:1}
+.v-grp-t{font-size:11px;text-align:center;color:var(--mu,#777);padding:1px 0 2px}
+#v-ferr .v-grp-b>button,#v-ferr .v-big{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:54px;height:52px;padding:2px 5px;border:1px solid transparent;background:none;border-radius:5px;font-size:12px;line-height:1.1;cursor:pointer}
+#v-ferr .v-grp-b>button:hover,#v-ferr .v-big:hover{border-color:var(--bd);background:var(--card)}
+.v-ic{font-size:20px;line-height:24px}
+.v-pilha{display:flex;flex-direction:column;gap:2px;justify-content:center}.v-pilha button{height:24px;padding:0 8px;font-size:12px;min-width:44px}
+#v-ferr button.on,#v-ferr .v-grp-b>button.on{background:#1f4e79;color:#fff;border-color:#1f4e79}
+.v-busca{display:inline-flex;align-items:center;gap:2px}.v-busca input{width:200px;height:28px}.v-busca button{height:28px!important;padding:0 8px!important}
 .v-tit{margin-right:6px}.v-sep{width:10px}
-.v-opc{display:inline-flex;gap:4px;align-items:center;font-size:13px;margin-left:8px;flex-wrap:wrap}
+.v-opc{display:inline-flex;gap:4px;align-items:center;font-size:13px;flex-wrap:wrap}
 #v-corpo{flex:1;display:flex;min-height:0}
-#v-painel{width:290px;flex:none;overflow:auto;border-right:1px solid var(--bd);background:var(--card);padding:6px 8px;font-size:14px}
-#v-painel details{border-bottom:1px solid var(--bd);padding:4px 0}#v-painel summary{font-weight:600;cursor:pointer;padding:3px 0}
+.v-lado{width:240px;flex:none;overflow:auto;background:var(--card);font-size:13px;display:flex;flex-direction:column}
+#v-esq{border-right:1px solid var(--bd)}#v-dir{width:270px;border-left:1px solid var(--bd)}
+.v-abas{display:flex;border-bottom:1px solid var(--bd)}.v-abas button{flex:1;border:0;border-radius:0;background:none;height:30px;font-weight:600;border-bottom:3px solid transparent}.v-abas button.on{border-bottom-color:#1f4e79}
+.v-pad{padding:4px 8px}.v-unid{margin-top:auto;border-top:1px solid var(--bd);padding:6px 8px}
+.v-folhas{max-height:none;padding:4px}.v-camadas{max-height:none;padding:2px 8px}.v-fn{display:inline-block;min-width:22px;color:var(--mu,#888);font-size:11px}
+.v-sec{border-bottom:1px solid var(--bd);padding:6px 8px}.v-sec-t{font-weight:700;margin-bottom:4px}.v-sec-cresce{flex:1;min-height:120px}
+.v-leg-linha{display:flex;gap:6px;align-items:center}.v-leg-linha select{flex:1;min-width:0;height:30px}.v-q-g{width:18px;height:18px}
+.v-leg-at{margin-top:5px;background:var(--bg);border-radius:6px;padding:5px 7px}
+.v-tab{width:100%;border-collapse:collapse;margin-top:6px}.v-tab th,.v-tab td{padding:2px 3px;border-bottom:1px solid var(--bd);text-align:left}.v-tab td:not(:first-child),.v-tab th:not(:first-child){text-align:right;width:40px}.v-tab tr{cursor:pointer}.v-tab tr.on td{background:#1f4e7922;font-weight:600}
+.v-marc{max-height:none}.v-mi{display:flex;gap:4px;align-items:center;padding:3px 6px;border-radius:5px;cursor:pointer}.v-mi:hover{background:var(--bg)}.v-mi.on{background:#1f4e79;color:#fff}.v-mi-t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:1100px){#v-esq{width:190px}#v-dir{width:230px}}
 .v-lista{display:flex;flex-direction:column;gap:2px;max-height:240px;overflow:auto}
 .v-lista button{text-align:left;border:0;background:none;padding:3px 6px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:auto}
 .v-lista button.on{background:#1f4e79;color:#fff}
 .v-camadas label{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
-.v-leg{border:1px solid var(--bd);border-radius:7px;padding:5px 7px;margin:4px 0}.v-leg.on{border-color:#1f4e79;box-shadow:0 0 0 2px #1f4e7933}
 .v-leg-l{display:flex;gap:6px;align-items:center;cursor:pointer}.v-leg-b{display:flex;gap:4px;align-items:center;margin-top:3px;flex-wrap:wrap}.v-leg-b input{height:24px;padding:0 4px}
 .v-q{display:inline-block;width:13px;height:13px;border:1px solid #0006;border-radius:2px;flex:none}
 .v-n{font-weight:700}.ok-t{color:var(--ok)}.er-t{color:var(--er)}
@@ -362,44 +379,27 @@ body.v-aberto{overflow:hidden}
   <div id="v-topo">
     <b class="v-tit">📐 Pranchas</b>
     <input id="v-prot" placeholder="Protocolo" style="width:190px">
-    <button id="v-procurar" title="Procura os DWF deste protocolo no Drive (pasta entrada)">Abrir do Drive</button>
-    <label class="filelbl" title="Abre um .dwf ou .dwfx do computador ou da pasta da rede">Abrir arquivo<input type="file" id="v-arq" accept=".dwf,.dwfx"></label>
-    <span class="v-sep"></span>
-    <button id="v-menos" title="Diminuir">−</button><button id="v-mais" title="Aumentar">+</button>
-    <button id="v-ajustar" title="Mostrar a prancha inteira (Home)">Ajustar</button>
-    <button id="v-escuro" title="Fundo escuro, como no AutoCAD">Fundo escuro</button>
-    <button id="v-desfazer" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
+    <span id="v-nome-arq" class="small muted"></span>
     <span class="grow"></span>
+    <span class="v-busca"><input id="v-busca" placeholder="Buscar texto (ex.: PQS, HID)" autocomplete="off"><button id="v-busca-ant" title="Anterior (Shift+Enter)">‹</button><button id="v-busca-prox" title="Próximo (Enter)">›</button><span id="v-busca-n" class="small muted"></span></span>
     <span id="v-salvo" class="small muted"></span>
     <button id="v-fechar" class="prim">✕ Fechar</button>
   </div>
-  <div id="v-ferr">
-    <button data-f="mao" title="Mover e selecionar (Esc)">✋ Mão</button>
-    <button data-f="linha" title="Linha que funciona como cota, com ortogonal (L)">📏 Linha-cota</button>
-    <button data-f="dist" title="Distância por um caminho de vários trechos (DI)">〰 Distância</button>
-    <button data-f="area" title="Área e perímetro (AA)">⬠ Área</button>
-    <button data-f="circ" title="Círculo com raio (C)">◯ Círculo</button>
-    <button data-f="ret" title="Retângulo por dois cantos ou por largura × altura (REC)">▭ Retângulo</button>
-    <button data-f="texto" title="Texto (T)">T Texto</button>
-    <button data-f="contar" title="Contar preventivos com a legenda escolhida (CO)">▪ Contar</button>
-    <button data-f="mover" title="Mover uma marcação: ponto base e destino (M ou MOVER)">✥ Mover</button>
-    <button data-f="copiar" title="Copiar uma marcação (CP ou COPIAR)">⎘ Copiar</button>
-    <button data-f="cal" title="Calibrar a escala por uma cota conhecida (CAL)">⚖ Calibrar</button>
+  <div id="v-ferr"><div class="v-grp"><div class="v-grp-b"><button id="v-procurar" title="Procura os DWF deste protocolo no Drive (pasta entrada)"><span class="v-ic">☁</span><span>Drive</span></button><label class="filelbl v-big" title="Abre um .dwf ou .dwfx do computador ou da pasta da rede"><span class="v-ic">📂</span><span>Abrir</span><input type="file" id="v-arq" accept=".dwf,.dwfx"></label></div><div class="v-grp-t">Arquivo</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mao" title="Mover a vista e selecionar (Esc)"><span class="v-ic">✋</span><span>Mão</span></button><button id="v-ajustar" title="Mostrar a folha inteira (Home)"><span class="v-ic">⤢</span><span>Ajustar</span></button><div class="v-pilha"><button id="v-mais" title="Aumentar">＋</button><button id="v-menos" title="Diminuir">－</button></div><button id="v-escuro" title="Fundo escuro, como no AutoCAD"><span class="v-ic">◐</span><span>Fundo</span></button></div><div class="v-grp-t">Ver</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="linha" title="Linha que funciona como cota, com ortogonal (L)"><span class="v-ic">📏</span><span>Linha-cota</span></button><button data-f="dist" title="Distância por um caminho de vários trechos (DI)"><span class="v-ic">〰</span><span>Distância</span></button><button data-f="area" title="Área e perímetro (AA)"><span class="v-ic">⬠</span><span>Área</span></button><button data-f="cal" title="Calibrar a escala por uma cota conhecida (CAL)"><span class="v-ic">⚖</span><span>Calibrar</span></button></div><div class="v-grp-t">Medir</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="circ" title="Círculo com raio (C)"><span class="v-ic">◯</span><span>Círculo</span></button><button data-f="ret" title="Retângulo por dois cantos ou por largura × altura (REC)"><span class="v-ic">▭</span><span>Retângulo</span></button><button data-f="texto" title="Texto (T)"><span class="v-ic">T</span><span>Texto</span></button></div><div class="v-grp-t">Desenhar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mover" title="Mover uma marcação: ponto base e destino (M ou MOVER)"><span class="v-ic">✥</span><span>Mover</span></button><button data-f="copiar" title="Copiar uma marcação (CP ou COPIAR)"><span class="v-ic">⎘</span><span>Copiar</span></button><button id="v-desfazer" title="Desfazer (Ctrl+Z)"><span class="v-ic">↶</span><span>Desfazer</span></button></div><div class="v-grp-t">Editar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="contar" title="Contar preventivos com a legenda escolhida no painel da direita (CO)"><span class="v-ic">▣</span><span>Contar</span></button><button data-f="pav" title="Marcar a área de um pavimento para contar por pavimento"><span class="v-ic">▤</span><span>Pavimento</span></button></div><div class="v-grp-t">Contar</div></div><div class="v-grp"><div class="v-grp-b"><div class="v-pilha"><button id="v-orto" title="Ortogonal: linhas só na horizontal e vertical (F8)">Orto F8</button><button id="v-agarrar" title="Agarrar nos pontos: fim, meio, centro e ponto mais próximo da linha (F3)">Agarrar F3</button></div></div><div class="v-grp-t">Modos</div></div></div>
+  <div id="v-opcoes">
     <span id="v-opc-circ" class="v-opc" hidden>Raio <input id="v-raio" style="width:60px" placeholder="m"> m <button id="v-raio-salvar" class="link" title="Guardar este raio nos seus raios salvos">★ salvar</button> <span id="v-raios"></span></span>
     <span id="v-opc-ret" class="v-opc" hidden>Largura <input id="v-ret-l" style="width:55px" placeholder="m"> × altura <input id="v-ret-a" style="width:55px" placeholder="m"> m (vazio = dois cantos)</span>
-    <span class="v-sep"></span>
-    <button id="v-orto" title="Ortogonal: linhas só na horizontal e vertical (F8)">Orto F8</button>
-    <button id="v-agarrar" title="Agarrar nos pontos: fim, meio, centro e ponto mais próximo da linha (F3)">Agarrar F3</button>
     <span class="grow"></span>
     <span id="v-cal-info" class="small"></span> <button id="v-cal-tirar" class="link small" hidden>voltar à escala automática</button>
   </div>
   <div id="v-corpo">
-    <aside id="v-painel"></aside>
+    <aside id="v-esq" class="v-lado"></aside>
     <div id="v-area">
       <canvas id="v-canvas"></canvas>
       <div id="v-inicio" class="box"></div>
       <div id="v-sel" hidden><span id="v-sel-txt"></span> <button id="v-sel-apagar" class="link" style="color:var(--er)">Apagar (Delete)</button></div>
     </div>
+    <aside id="v-dir" class="v-lado"></aside>
   </div>
   <div id="v-rodape">
     <span class="small">Comando:</span> <input id="v-cmd" autocomplete="off" placeholder="L, DI, AA, C, REC, M, CP, CO, CAL…" style="width:230px">
@@ -5451,12 +5451,12 @@ const V_FERR = {
 };
 function vFerramenta(f) {
   if (!V_FERR[f]) return;
-  if (f === 'contar' && !V.legAtiva) { if (!V.dados?.legendas?.length) { aviso('Crie uma legenda no painel "Contagem" primeiro.', 'info', 5000); $('#v-leg-nome')?.focus(); return; } V.legAtiva = V.dados.legendas[0].id; }
+  if (f === 'contar' && !V.legAtiva) { if (!V.dados?.legendas?.length) { aviso('Escolha ou crie uma legenda em "Contagem", à direita.', 'info', 5000); $('#v-leg-sel')?.focus(); return; } V.legAtiva = V.dados.legendas[0].id; }
   if (f !== 'mao') V.ultFerr = f;
   V.ferr = f; V.pts = []; vTextoFechar();
   V.movIt = (f === 'mover' || f === 'copiar') ? V.sel : null;
   document.querySelectorAll('#v-ferr button[data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === f));
-  $('#v-opc-circ').hidden = f !== 'circ'; $('#v-opc-ret').hidden = f !== 'ret';
+  $('#v-opc-circ').hidden = f !== 'circ'; $('#v-opc-ret').hidden = f !== 'ret'; vOpcoesVis();
   $('#v-dica').textContent = V_FERR[f].dica; $('#v-canvas').style.cursor = f === 'mao' ? 'grab' : 'crosshair';
   vDesenharPainel(); vPedirDesenho();
 }
@@ -5585,8 +5585,8 @@ function vDesenharMarcas(g, d) {
     }
     else if (it.tipo === 'texto') { const [x, y] = T(it.c); g.font = 'bold 14px Arial, sans-serif'; rotulo(it.texto, x, y, cor); g.font = 'bold 14px Arial'; }
     else if (it.tipo === 'marca') {
-      const l = leg.get(it.leg); const [x, y] = T(it.c), pis = V.piscar && V.piscar.leg === it.leg && V.piscar.on, z = pis ? 11 : 6;
-      g.fillStyle = l?.cor || '#000'; g.globalAlpha = 0.85; g.fillRect(x - z, y - z, 2 * z, 2 * z); g.globalAlpha = 1; g.strokeStyle = sel || pis ? '#ff9800' : (V.escuro ? '#fff' : '#000'); g.lineWidth = sel || pis ? 2.5 : 1; g.strokeRect(x - z, y - z, 2 * z, 2 * z);
+      const l = leg.get(it.leg); const [x, y] = T(it.c), pis = V.piscar && V.piscar.leg === it.leg && V.piscar.on, z0 = Math.max(3, vTamMarca() / 2 * V.vista.s), z = pis ? z0 * 1.6 : z0;
+      g.fillStyle = l?.cor || '#000'; g.globalAlpha = 0.4; g.fillRect(x - z, y - z, 2 * z, 2 * z); g.globalAlpha = 1; g.strokeStyle = sel || pis ? '#ff9800' : (V.escuro ? '#fff' : '#000'); g.strokeStyle = sel || pis ? '#ff9800' : (l?.cor || '#000'); g.lineWidth = sel || pis ? 3 : 2; g.strokeRect(x - z, y - z, 2 * z, 2 * z);
     }
   }
   // em andamento
@@ -5617,7 +5617,8 @@ function vAcharItem(pt, soMarca) {
   for (const it of vDadosPrancha().itens) {
     if (soMarca && it.tipo !== 'marca') continue;
     let dd = Infinity;
-    if (it.tipo === 'marca' || it.tipo === 'texto') dd = Math.hypot(it.c[0] - pt[0], it.c[1] - pt[1]) * (it.tipo === 'marca' ? 0.7 : 1);
+    if (it.tipo === 'marca') { const meio = Math.max(vTamMarca() / 2, 3 / V.vista.s); dd = Math.max(0, Math.max(Math.abs(it.c[0] - pt[0]), Math.abs(it.c[1] - pt[1])) - meio) * 0.7 + (Math.hypot(it.c[0] - pt[0], it.c[1] - pt[1]) < meio ? 0 : 1e-6); }
+    else if (it.tipo === 'texto') dd = Math.hypot(it.c[0] - pt[0], it.c[1] - pt[1]);
     else if (it.tipo === 'circ') dd = Math.min(Math.abs(Math.hypot(it.c[0] - pt[0], it.c[1] - pt[1]) - it.raio_m * it.mmPorM), Math.hypot(it.c[0] - pt[0], it.c[1] - pt[1]));
     else { let q = it.pts; if (it.tipo === 'ret' || it.tipo === 'pav') { const [a, b] = q; q = [a, [b[0], a[1]], b, [a[0], b[1]], a]; } else if (it.tipo === 'area') q = [...q, q[0]]; for (let j = 1; j < q.length; j++) dd = Math.min(dd, dSeg(pt, q[j - 1], q[j])); }
     if (dd < bd) { bd = dd; best = it; }
@@ -5672,59 +5673,98 @@ function vBuscaProx(d) {
 
 // ---------- painel ----------
 function vDesenharPainel() {
-  const pn = $('#v-painel'); if (!pn) return; const ab = new Set([...pn.querySelectorAll('details[open]')].map(d => d.dataset.k)); pn.innerHTML = '';
-  const sec = (k, titulo, ...corpo) => h('details', { 'data-k': k, open: ab.size ? ab.has(k) : ['pr', 'co'].includes(k) ? '' : null }, h('summary', {}, titulo), ...corpo);
-  if (!V.arq) { pn.append(h('p', { class: 'muted small' }, 'Nenhuma prancha aberta.')); return; }
-  // pranchas
-  pn.append(sec('pr', `Pranchas (${V.arq.pranchas.length})`, h('div', { class: 'v-lista' }, V.arq.pranchas.map((p, i) => h('button', { class: i === V.pi ? 'on' : '', title: p.nome, onclick: () => vIrPrancha(i) }, `${i + 1}. ${p.nome}`)))));
-  // camadas
-  if (V.arq.tipo === 'w2d') {
+  const esq = $('#v-esq'), dir = $('#v-dir'); if (!esq || !dir) return;
+  esq.innerHTML = ''; dir.innerHTML = '';
+  if (!V.arq) { esq.append(h('p', { class: 'muted small', style: 'padding:8px' }, 'Nenhuma prancha aberta.')); vRodapeCal(); return; }
+  // ----- esquerda: abas Folhas | Camadas (como a lista de folhas e as camadas do Design Review) -----
+  V.abaEsq ||= 'folhas';
+  const temCam = V.arq.tipo === 'w2d';
+  esq.append(h('div', { class: 'v-abas' },
+    h('button', { class: V.abaEsq === 'folhas' ? 'on' : '', onclick: () => { V.abaEsq = 'folhas'; vDesenharPainel(); } }, `Folhas (${V.arq.pranchas.length})`),
+    temCam ? h('button', { class: V.abaEsq === 'camadas' ? 'on' : '', onclick: () => { V.abaEsq = 'camadas'; vDesenharPainel(); } }, 'Camadas') : null));
+  if (V.abaEsq === 'camadas' && temCam) {
     const p = V.arq.pranchas[V.pi], c = vPreparar(V.pi), ids = Object.keys(c.camN).map(Number).sort((a, b) => (p.camadas[a] || '').localeCompare(p.camadas[b] || ''));
     const marcar = on => { ids.forEach(id => on ? V.camOff.delete(id) : V.camOff.add(id)); vDesenharPainel(); vPedirDesenho(); };
-    pn.append(sec('ca', `Camadas (${ids.length})`, h('div', { class: 'small' }, h('button', { class: 'link', onclick: () => marcar(true) }, 'todas'), ' · ', h('button', { class: 'link', onclick: () => marcar(false) }, 'nenhuma')),
+    esq.append(h('div', { class: 'small v-pad' }, h('button', { class: 'link', onclick: () => marcar(true) }, 'mostrar todas'), ' · ', h('button', { class: 'link', onclick: () => marcar(false) }, 'esconder todas')),
       h('div', { class: 'v-lista v-camadas' }, ids.map(id => h('label', { title: p.camadas[id] || `camada ${id}` },
         h('input', { type: 'checkbox', checked: !V.camOff.has(id), onchange: e => { e.target.checked ? V.camOff.delete(id) : V.camOff.add(id); vPedirDesenho(); } }),
-        ' ', p.camadas[id] || `(camada ${id})`, ' ', h('button', { class: 'link small', title: 'Mostrar só esta camada', onclick: e => { e.preventDefault(); ids.forEach(x => x === id ? V.camOff.delete(x) : V.camOff.add(x)); vDesenharPainel(); vPedirDesenho(); } }, 'só')))) ));
+        ' ', p.camadas[id] || `(camada ${id})`, ' ', h('button', { class: 'link small', title: 'Mostrar só esta camada', onclick: e => { e.preventDefault(); ids.forEach(x => x === id ? V.camOff.delete(x) : V.camOff.add(x)); vDesenharPainel(); vPedirDesenho(); } }, 'só')))));
+  } else {
+    esq.append(h('div', { class: 'v-lista v-folhas' }, V.arq.pranchas.map((p, i) => h('button', { class: i === V.pi ? 'on' : '', title: p.nome, onclick: () => vIrPrancha(i) }, h('span', { class: 'v-fn' }, i + 1), p.nome))));
   }
-  // contagem
+  if (temCam) { const a = vDadosArq(); esq.append(h('div', { class: 'small v-pad v-unid' }, 'Unidade do desenho ', h('select', { title: 'Se as medidas saírem 100× erradas, o desenho foi feito em outra unidade', onchange: e => { a.unid = e.target.value; vMudou(); } }, Object.keys(V_UNID).map(u => h('option', { value: u, selected: a.unid === u ? '' : null }, { m: 'metro', cm: 'centímetro', mm: 'milímetro' }[u]))))); }
+
+  // ----- direita: Contagem (caixa de seleção) e Marcações -----
   const { out, pavs } = vContar(), legs = V.dados?.legendas || [];
-  const nomeLeg = h('input', { id: 'v-leg-nome', placeholder: 'Nova legenda (ex.: Extintor PQS)', onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') vNovaLegenda(e.target.value); } });
   const usada = n => legs.some(l => l.nome.toLowerCase() === n.toLowerCase());
   const minhas = (V.prefs.legendas || []).filter(m => !usada(m.nome));
   const padrao = V_LEG_PADRAO.filter(m => !usada(m.nome) && !(V.prefs.legendas || []).some(x => x.nome.toLowerCase() === m.nome.toLowerCase()));
-  pn.append(sec('co', `Contagem (${legs.length})`,
-    h('div', { class: 'v-legendas' }, legs.map(l => {
-      const o = out.get(l.id) || { prancha: 0, total: 0, pav: new Map() }, alvo = vNum(l.anexo_b), dif = alvo != null ? o.total - alvo : null;
-      return h('div', { class: 'v-leg' + (V.legAtiva === l.id && V.ferr === 'contar' ? ' on' : '') },
-        h('div', { class: 'v-leg-l', title: 'Clique para contar esta legenda', onclick: () => { V.legAtiva = l.id; vFerramenta('contar'); } },
-          h('span', { class: 'v-q', style: `background:${l.cor}` }), h('b', {}, l.nome), h('span', { class: 'grow' }), h('span', { class: 'v-n', title: 'nesta prancha / em todas' }, `${o.prancha}`, h('span', { class: 'muted' }, ` / ${o.total}`))),
-        pavs.length ? h('div', { class: 'small muted v-pavs' }, pavs.map(pv => `${pv.texto}: ${o.pav.get(pv.id) || 0}`).join(' · ')) : null,
-        h('div', { class: 'small v-leg-b' }, 'Anexo B: ', h('input', { value: l.anexo_b || '', style: 'width:52px', title: 'Quantidade informada no memorial', onkeydown: e => e.stopPropagation(), onchange: e => { l.anexo_b = e.target.value.trim(); vMudou(); } }),
-          dif == null ? null : h('span', { class: dif === 0 ? 'ok-t' : 'er-t' }, dif === 0 ? ' ✓ confere' : ` ${dif > 0 ? '+' : ''}${dif} (${o.total} marcados)`),
-          h('span', { class: 'grow' }),
-          h('button', { class: 'link', title: 'Piscar as marcas desta legenda', onclick: () => vPiscar(l.id) }, 'piscar'), ' ',
-          h('button', { class: 'link', title: 'Guardar nas minhas legendas', onclick: () => { V.prefs.legendas = [...(V.prefs.legendas || []).filter(x => x.nome.toLowerCase() !== l.nome.toLowerCase()), { nome: l.nome, cor: l.cor }]; vSalvarPrefs(); aviso('Legenda guardada nas suas legendas.', 'ok', 3000); } }, '★'), ' ',
-          h('button', { class: 'link', style: 'color:var(--er)', title: 'Tirar a legenda (só se não tiver marcas)', onclick: () => { if (o.total) { aviso('Apague as marcas desta legenda antes.', 'erro'); return; } V.dados.legendas = legs.filter(x => x !== l); if (V.legAtiva === l.id) V.legAtiva = null; vMudou(); } }, '×')));
-    })),
-    h('div', { class: 'v-nova' }, nomeLeg, h('button', { onclick: () => vNovaLegenda(nomeLeg.value) }, '+')),
-    minhas.length ? h('div', { class: 'small' }, h('span', { class: 'muted' }, 'Minhas legendas: '), minhas.map(m => h('button', { class: 'v-chip', onclick: () => vNovaLegenda(m.nome, m.cor) }, h('span', { class: 'v-q', style: `background:${m.cor}` }), m.nome, h('span', { class: 'v-x', title: 'Tirar das minhas legendas', onclick: e => { e.stopPropagation(); V.prefs.legendas = V.prefs.legendas.filter(x => x !== m); vSalvarPrefs(); } }, '×')))) : null,
-    padrao.length ? h('div', { class: 'small' }, h('span', { class: 'muted' }, 'Prontas: '), padrao.map(m => h('button', { class: 'v-chip', title: 'Usar esta legenda', onclick: () => vNovaLegenda(m.nome, m.cor) }, h('span', { class: 'v-q', style: `background:${m.cor}` }), m.nome))) : null,
-    h('p', { class: 'small' }, h('button', { onclick: () => vFerramenta('pav') }, '▭ Marcar pavimento'), ' ', h('span', { class: 'muted' }, pavs.length ? `${pavs.length} nesta prancha` : 'total por pavimento'))));
-  // busca
-  const b = V.busca;
-  pn.append(sec('bu', 'Buscar texto', h('div', { class: 'v-nova' }, h('input', { id: 'v-busca', placeholder: 'ex.: PQS, HID, S12', value: b.termo, onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') { if (b.termo && e.target.value.trim().toLowerCase() === b.termo) vBuscaProx(e.shiftKey ? -1 : 1); else vBuscar(e.target.value); } } }),
-    h('button', { onclick: () => vBuscar($('#v-busca').value) }, '🔍')),
-    b.termo ? h('div', { class: 'small' }, b.achados.length ? [`${b.i + 1} de ${b.achados.length} `, h('button', { class: 'link', onclick: () => vBuscaProx(-1) }, '◀'), ' ', h('button', { class: 'link', onclick: () => vBuscaProx(1) }, '▶'), h('span', { class: 'muted' }, ` · nesta prancha: ${b.achados.filter(a => a.i === V.pi).length}`)] : 'Nada encontrado.') : null));
-  // unidade
-  if (V.arq.tipo === 'w2d') {
-    const a = vDadosArq();
-    pn.append(sec('un', 'Unidade do desenho', h('p', { class: 'small muted' }, 'A escala vem das janelas da prancha. Se as medidas saírem 100× erradas, o desenho foi feito em outra unidade.'),
-      h('select', { onchange: e => { a.unid = e.target.value; vMudou(); } }, Object.keys(V_UNID).map(u => h('option', { value: u, selected: a.unid === u ? '' : null }, { m: 'metro', cm: 'centímetro', mm: 'milímetro' }[u])))));
-  }
-  // raios salvos
+  const sel = h('select', { id: 'v-leg-sel', title: 'Escolha a legenda para contar' },
+    h('option', { value: '' }, legs.length ? '— escolha a legenda —' : '— escolha ou crie uma legenda —'),
+    legs.length ? h('optgroup', { label: 'Nesta análise' }, legs.map(l => h('option', { value: 'L:' + l.id, selected: V.legAtiva === l.id ? '' : null }, `■ ${l.nome} (${(out.get(l.id) || {}).total || 0})`))) : null,
+    minhas.length ? h('optgroup', { label: 'Minhas legendas' }, minhas.map((m, i) => h('option', { value: 'M:' + i }, '■ ' + m.nome))) : null,
+    padrao.length ? h('optgroup', { label: 'Prontas' }, padrao.map((m, i) => h('option', { value: 'P:' + i }, '■ ' + m.nome))) : null,
+    h('option', { value: 'N:' }, '+ Nova legenda…'));
+  sel.onchange = () => {
+    const v = sel.value, [t, k] = [v.slice(0, 1), v.slice(2)];
+    if (t === 'L') { V.legAtiva = k; vFerramenta('contar'); }
+    else if (t === 'M') vNovaLegenda(minhas[+k].nome, minhas[+k].cor);
+    else if (t === 'P') vNovaLegenda(padrao[+k].nome, padrao[+k].cor);
+    else if (t === 'N') { $('#v-leg-nova').hidden = false; $('#v-leg-nome').focus(); sel.value = V.legAtiva ? 'L:' + V.legAtiva : ''; }
+  };
+  sel.onkeydown = e => e.stopPropagation();
+  const nomeLeg = h('input', { id: 'v-leg-nome', placeholder: 'Nome (ex.: Extintor CO2 6kg)', onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') vNovaLegenda(e.target.value); if (e.key === 'Escape') $('#v-leg-nova').hidden = true; } });
+  const at = legs.find(l => l.id === V.legAtiva), oa = at ? out.get(at.id) || { prancha: 0, total: 0, pav: new Map() } : null;
+  const corSel = at ? h('span', { class: 'v-q v-q-g', style: `background:${at.cor}` }) : null;
+  const alvo = at ? vNum(at.anexo_b) : null, dif = alvo != null ? oa.total - alvo : null;
+  dir.append(h('div', { class: 'v-sec' }, h('div', { class: 'v-sec-t' }, 'Contagem'),
+    h('div', { class: 'v-leg-linha' }, corSel, sel),
+    h('div', { id: 'v-leg-nova', class: 'v-nova', hidden: true }, nomeLeg, h('button', { onclick: () => vNovaLegenda(nomeLeg.value) }, 'Criar')),
+    at ? h('div', { class: 'v-leg-at small' },
+      h('div', {}, 'Nesta folha: ', h('b', {}, oa.prancha), ' · em todas: ', h('b', {}, oa.total),
+        pavs.length ? h('span', { class: 'muted' }, ' · ' + pavs.map(pv => `${pv.texto}: ${oa.pav.get(pv.id) || 0}`).join(' · ')) : null),
+      h('div', { class: 'v-leg-b' }, 'Anexo B: ', h('input', { value: at.anexo_b || '', style: 'width:52px', title: 'Quantidade informada no memorial', onkeydown: e => e.stopPropagation(), onchange: e => { at.anexo_b = e.target.value.trim(); vMudou(); } }),
+        dif == null ? null : h('span', { class: dif === 0 ? 'ok-t' : 'er-t' }, dif === 0 ? ' ✓ confere' : ` ${dif > 0 ? '+' : ''}${dif}`)),
+      h('div', { class: 'v-leg-b' },
+        h('button', { class: 'link', title: 'Piscar as marcas desta legenda', onclick: () => vPiscar(at.id) }, 'piscar'), ' · ',
+        h('button', { class: 'link', title: 'Guardar nas minhas legendas', onclick: () => { V.prefs.legendas = [...(V.prefs.legendas || []).filter(x => x.nome.toLowerCase() !== at.nome.toLowerCase()), { nome: at.nome, cor: at.cor }]; vSalvarPrefs(); aviso('Legenda guardada nas suas legendas.', 'ok', 3000); } }, '★ guardar'), ' · ',
+        h('label', { class: 'link', title: 'Trocar a cor' }, 'cor ', h('input', { type: 'color', value: at.cor, style: 'width:22px;height:16px;padding:0;border:0', onchange: e => { at.cor = e.target.value; vMudou(); } })), ' · ',
+        h('button', { class: 'link', style: 'color:var(--er)', title: 'Tirar a legenda (só sem marcas)', onclick: () => { if (oa.total) { aviso('Apague as marcas desta legenda antes.', 'erro'); return; } V.dados.legendas = legs.filter(x => x !== at); V.legAtiva = null; vMudou(); } }, 'tirar'))) : null,
+    legs.length > 1 ? h('table', { class: 'v-tab small' }, h('tr', {}, h('th', {}, 'Legenda'), h('th', { title: 'nesta folha' }, 'Folha'), h('th', {}, 'Total'), h('th', { title: 'Anexo B' }, 'An. B')),
+      legs.map(l => { const o = out.get(l.id) || { prancha: 0, total: 0 }, a = vNum(l.anexo_b);
+        return h('tr', { class: l.id === V.legAtiva ? 'on' : '', onclick: () => { V.legAtiva = l.id; vFerramenta('contar'); } }, h('td', {}, h('span', { class: 'v-q', style: `background:${l.cor}` }), ' ', l.nome), h('td', {}, o.prancha), h('td', {}, o.total), h('td', { class: a == null ? '' : a === o.total ? 'ok-t' : 'er-t' }, l.anexo_b || '')); })) : null,
+    h('div', { class: 'small v-leg-b' }, 'Quadrado: ', h('input', { value: String(vTamMarca()).replace('.', ','), style: 'width:40px', title: 'Lado do quadrado no papel, em mm (igual para todas as marcas)', onkeydown: e => e.stopPropagation(), onchange: e => { const v = vNum(e.target.value); if (v) { V.dados.tam_marca = v; vMudou(); } } }), ' mm no papel', h('span', { class: 'grow' }),
+      h('button', { class: 'link', onclick: () => vFerramenta('pav') }, '▭ pavimento'))));
+  // marcações da folha (como a lista de marcações do Design Review)
+  const itens = vDadosPrancha().itens.filter(i => i.tipo !== 'marca'), nm = vDadosPrancha().itens.length - itens.length;
+  dir.append(h('div', { class: 'v-sec v-sec-cresce' }, h('div', { class: 'v-sec-t' }, `Marcações da folha (${itens.length})`),
+    itens.length ? h('div', { class: 'v-lista v-marc' }, itens.map(it => h('div', { class: 'v-mi' + (V.sel === it ? ' on' : ''), onclick: () => { V.sel = it; vCentrarItem(it); vStatusSel(); vDesenharPainel(); } },
+      h('span', { class: 'v-mi-t' }, vDescrever(it)), h('button', { class: 'link', style: 'color:var(--er)', title: 'Apagar', onclick: e => { e.stopPropagation(); vApagar(it); vStatusSel(); } }, '×')))) : h('p', { class: 'muted small v-pad' }, 'Nenhuma. Use as ferramentas de cima.'),
+    nm ? h('p', { class: 'muted small v-pad' }, `+ ${nm} marca(s) de contagem`) : null));
+  vRodapeCal();
+}
+function vRodapeCal() {
   const rs = $('#v-raios'); if (rs) { rs.innerHTML = ''; (V.prefs.raios || []).forEach(r => rs.append(h('button', { class: 'v-chip', title: 'Usar este raio', onclick: () => { $('#v-raio').value = String(r).replace('.', ','); vPedirDesenho(); } }, `${String(r).replace('.', ',')} m`, h('span', { class: 'v-x', title: 'Tirar dos raios salvos', onclick: e => { e.stopPropagation(); V.prefs.raios = V.prefs.raios.filter(x => x !== r); vSalvarPrefs(); } }, '×')))); }
-  const pr = V.arq ? vDadosPrancha() : null;
-  $('#v-cal-info').textContent = pr?.cal ? vTextoEscala({ mmPorM: pr.cal, cal: true }) : ''; $('#v-cal-tirar').hidden = !pr?.cal;
+  const pr = V.arq ? vDadosPrancha() : null, na = $('#v-nome-arq'); if (na) na.textContent = V.arq ? `${V.arq.nome} · folha ${V.pi + 1}/${V.arq.pranchas.length}` : '';
+  $('#v-cal-info').textContent = pr?.cal ? vTextoEscala({ mmPorM: pr.cal, cal: true }) : ''; $('#v-cal-tirar').hidden = !pr?.cal; vOpcoesVis();
+  const b = V.busca, bi = $('#v-busca-n'); if (bi) bi.textContent = b.termo ? (b.achados.length ? `${b.i + 1}/${b.achados.length}` : '0') : '';
+}
+const vOpcoesVis = () => { const o = $('#v-opcoes'); if (o) o.hidden = $('#v-opc-circ').hidden && $('#v-opc-ret').hidden && $('#v-cal-tirar').hidden; };
+const vTamMarca = () => V.dados?.tam_marca || 6;
+function vDescrever(it) {
+  const m = v => vFmtM(v) + ' m', e = it.mmPorM;
+  if (it.tipo === 'linha') return '📏 ' + (e ? m(vComprimento(it.pts[0], it.pts[1], e)) : 'linha');
+  if (it.tipo === 'dist') { let t = 0; for (let j = 1; j < it.pts.length; j++) t += vComprimento(it.pts[j - 1], it.pts[j], e) || 0; return '〰 ' + (e ? m(t) : 'distância'); }
+  if (it.tipo === 'area') return '⬠ ' + (e ? vFmtM(vAreaPts(it.pts) / e ** 2) + ' m²' : 'área');
+  if (it.tipo === 'circ') return '◯ R ' + m(it.raio_m);
+  if (it.tipo === 'ret') return '▭ ' + (e ? `${vFmtM(Math.abs(it.pts[1][0] - it.pts[0][0]) / e)} × ${vFmtM(Math.abs(it.pts[1][1] - it.pts[0][1]) / e)} m` : 'retângulo');
+  if (it.tipo === 'pav') return '▭ Pavimento: ' + it.texto;
+  if (it.tipo === 'texto') return 'T ' + it.texto;
+  return it.tipo;
+}
+function vCentrarItem(it) {
+  const q = it.pts || [it.c], x = q.reduce((s, p) => s + p[0], 0) / q.length, y = q.reduce((s, p) => s + p[1], 0) / q.length;
+  V.mexeu = true; V.vista = { s: V.vista.s, x: x - V.W / 2 / V.vista.s, y: y + V.H / 2 / V.vista.s }; vPedirDesenho();
 }
 function vStatus(t) { const el = $('#v-status'); if (el) el.textContent = t; }
 
@@ -5802,6 +5842,9 @@ document.addEventListener('DOMContentLoaded', () => {
   for (const id of ['#v-raio', '#v-ret-l', '#v-ret-a']) { $(id).onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); }; $(id).oninput = vPedirDesenho; }
   $('#v-cal-tirar').onclick = () => { const pr = vDadosPrancha(); V.desf.push({ op: 'cal', pi: V.pi, antes: pr.cal, it: {} }); pr.cal = null; vMudou(); };
   $('#nav-pranchas').onclick = () => vAbrir({});
+  $('#v-busca').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { const t = e.target.value.trim(); const sem = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); if (V.busca.termo && sem(t) === V.busca.termo) vBuscaProx(e.shiftKey ? -1 : 1); else vBuscar(t); } if (e.key === 'Escape') e.target.blur(); };
+  $('#v-busca-prox').onclick = () => V.busca.termo ? vBuscaProx(1) : vBuscar($('#v-busca').value);
+  $('#v-busca-ant').onclick = () => V.busca.termo ? vBuscaProx(-1) : vBuscar($('#v-busca').value);
   vBotoesModo(); vFerramenta('mao');
 });
 
