@@ -5851,6 +5851,214 @@ if (typeof module !== 'undefined') module.exports = Iguais;
 
 </script>
 <script>
+// ---------- Legendas prontas da contagem no LEO Review (v54) ----------
+// Lista aprovada pelo Datop em 22/12/2026. Placas: Anexo B da NT-20. Equipamentos: NT-04 e as NTs de cada sistema.
+// Cada legenda tem uma cor só dela. A nota aparece só na caixa de seleção; o nome gravado é o primeiro campo.
+// Nome novo aqui: conferir em Conferencia.classe (documentos.js) a que campo do memorial ele vai.
+const V_LEG_GRUPOS = [
+  { grupo: 'Iluminação de emergência', itens: [
+    ['ILUMINAÇÃO DE EMERGÊNCIA', '#0f3c96'],
+    ['ILUMINAÇÃO DE BALIZAMENTO', '#c33c78'],
+    ['ILUMINAÇÃO À PROVA DE EXPLOSÃO', '#8796c3'],
+    ['CENTRAL DE ILUMINAÇÃO', '#693c87'],
+    ['GRUPO MOTOGERADOR', '#f04b69'],
+  ] },
+  { grupo: 'Extintores portáteis', itens: [
+    ['PQS ABC 02KG', '#f0a5ff'],
+    ['PQS ABC 04KG', '#ff69d2'],
+    ['PQS ABC 06KG', '#f0b400'],
+    ['PQS ABC 08KG', '#ffa55a'],
+    ['PQS ABC 12KG', '#5a2d5a'],
+    ['PQS BC 04KG', '#1e5aff'],
+    ['PQS BC 06KG', '#870078'],
+    ['PQS BC 08KG', '#87d2e1'],
+    ['PQS BC 12KG', '#2d69e1'],
+    ['CO2 04KG', '#78a500'],
+    ['CO2 06KG', '#9696ff'],
+    ['CO2 12KG', '#b40fb4'],
+    ['AP 10L', '#ff0069', 'água pressurizada'],
+    ['EM 10L', '#b47869', 'espuma mecânica'],
+    ['CLASSE K 06L', '#f00096', 'cozinha'],
+    ['PÓ D', '#69872d', 'metais'],
+    ['HALOGENADO', '#b4d200'],
+  ] },
+  { grupo: 'Extintores sobre rodas', itens: [
+    ['PQS ABC 20KG RODAS', '#ff4b4b'],
+    ['PQS ABC 30KG RODAS', '#b4003c'],
+    ['PQS BC 20KG RODAS', '#1e3c69'],
+    ['PQS BC 30KG RODAS', '#3ca5ff'],
+    ['PQS BC 50KG RODAS', '#a5d269'],
+    ['CO2 10KG RODAS', '#004b2d'],
+    ['CO2 25KG RODAS', '#78d22d'],
+    ['AP 50L RODAS', '#b4c396', 'água pressurizada'],
+    ['AP 75L RODAS', '#4b96b4', 'água pressurizada'],
+    ['EM 50L RODAS', '#784bd2', 'espuma mecânica'],
+  ] },
+  { grupo: 'Placas de orientação e salvamento (S)', itens: [
+    ['S1', '#e10000', 'saída, seta à direita'],
+    ['S2', '#0000ff', 'saída, seta à esquerda'],
+    ['S3', '#00e100', 'saída, seta para cima'],
+    ['S4', '#960000', 'saída, diagonal para cima à direita'],
+    ['S5', '#693c1e', 'saída, diagonal para cima à esquerda'],
+    ['S6', '#e1693c', 'saída, diagonal para baixo à direita'],
+    ['S7', '#78691e', 'saída, diagonal para baixo à esquerda'],
+    ['S8', '#00873c', 'escada, descendo à direita'],
+    ['S9', '#00a5a5', 'escada, descendo à esquerda'],
+    ['S10', '#005a00', 'escada, subindo à esquerda'],
+    ['S11', '#001ed2', 'escada, subindo à direita'],
+    ['S12', '#00c3ff', 'SAÍDA'],
+    ['S13-D', '#ff7800', 'SAÍDA com seta à direita'],
+    ['S13-E', '#d25a5a', 'SAÍDA com seta à esquerda'],
+    ['S14', '#1ea578', 'SAÍDA para PcD ou área de resgate'],
+    ['S15-D', '#871e5a', 'saída acessível, seta à direita'],
+    ['S15-E', '#a587c3', 'saída acessível, seta à esquerda'],
+    ['S16-D', '#00d2c3', 'SAÍDA acessível, seta à direita'],
+    ['S16-E', '#963c2d', 'SAÍDA acessível, seta à esquerda'],
+    ['S17', '#5a00a5', 'número do pavimento'],
+    ['S18', '#5ab45a', 'barra antipânico'],
+    ['S19', '#d28700', 'porta corta-fogo, manter fechada'],
+    ['S20', '#5a1e87', 'porta corta-fogo'],
+    ['S21', '#c33ca5', 'acesso ao dispositivo de abertura da porta'],
+    ['S22', '#d296a5', 'mecanismo de abertura da porta'],
+    ['S23', '#78a569', 'elevador de emergência'],
+    ['S24', '#ff5a96', 'ponto de encontro'],
+  ] },
+  { grupo: 'Placas de equipamentos (E)', itens: [
+    ['E1', '#e10fff', 'alarme sonoro'],
+    ['E2', '#a55a0f', 'comando manual do alarme'],
+    ['E3', '#00e178', 'comando manual da bomba'],
+    ['E4', '#a5b4ff', 'telefone ou interfone de emergência'],
+    ['E5', '#3c4b00', 'extintor de incêndio'],
+    ['E6', '#ff69ff', 'mangotinho'],
+    ['E7', '#780f2d', 'abrigo de mangueira e hidrante'],
+    ['E8', '#e1b478', 'hidrante de incêndio'],
+    ['E9', '#783c4b', 'conjunto de equipamentos de combate a incêndio'],
+    ['E10', '#c3b400', 'válvula dos chuveiros automáticos'],
+    ['E11', '#c33c00', 'extintor de incêndio sobre rodas'],
+    ['E12', '#3c8700', 'manta antichama'],
+    ['E13', '#0f2da5', 'seta à esquerda'],
+    ['E14', '#c3874b', 'seta à direita'],
+    ['E15', '#5a5aa5', 'seta diagonal à esquerda'],
+    ['E16', '#ff8778', 'seta diagonal à direita'],
+    ['E17', '#d2b4e1', 'sinalização de piso'],
+  ] },
+  { grupo: 'Placas de proibição (P)', itens: [
+    ['P1', '#965ab4', 'proibido fumar'],
+    ['P2', '#a58700', 'proibido produzir chama'],
+    ['P3', '#00e1a5', 'proibido utilizar água para apagar o fogo'],
+    ['P4', '#8778ff', 'proibido usar elevador em incêndio'],
+    ['P5', '#d278e1', 'proibido obstruir este local'],
+    ['P6', '#96c3f0', 'proibido fogo ou faísca (revenda de GLP)'],
+    ['P7', '#d2c35a', 'perigo, inflamável, GLP'],
+  ] },
+  { grupo: 'Placas de alerta (A)', itens: [
+    ['A1', '#964b87', 'alerta geral'],
+    ['A2', '#ff00d2', 'cuidado, risco de incêndio'],
+    ['A3', '#78b4a5', 'cuidado, risco de explosão'],
+    ['A4', '#1ed23c', 'cuidado, risco de corrosão'],
+    ['A5', '#872df0', 'cuidado, risco de choque elétrico'],
+    ['A6', '#b45a78', 'cuidado, risco de radiação'],
+    ['A7', '#d269b4', 'cuidado, risco de exposição a produtos tóxicos'],
+  ] },
+  { grupo: 'Mensagens escritas (M)', itens: [
+    ['M1', '#4b78b4', 'sistemas de segurança da edificação'],
+    ['M2', '#c369ff', 'lotação máxima'],
+    ['M3', '#96693c', 'escada pressurizada'],
+    ['M4', '#78784b', 'área de banho (piscina)'],
+  ] },
+  { grupo: 'Setas de rota no rodapé ou piso (C)', itens: [
+    ['C1', '#d2002d', 'seta longa'],
+    ['C2', '#3c692d', 'seta à direita'],
+    ['C3', '#ff5a2d', 'seta à esquerda'],
+    ['C4', '#b42de1', 'diagonal para cima à esquerda'],
+    ['C5', '#784b00', 'diagonal para cima à direita'],
+    ['C6', '#007878', 'diagonal para baixo à esquerda'],
+    ['C7', '#e17887', 'diagonal para baixo à direita'],
+  ] },
+  { grupo: 'Obstáculos (O)', itens: [
+    ['O1', '#695a87', 'zebrada amarela e preta'],
+    ['O2', '#d26900', 'zebrada vermelha e fotoluminescente'],
+  ] },
+  { grupo: 'Alarme e detecção', itens: [
+    ['ACIONADOR ALARME', '#ffb4a5'],
+    ['AVISADOR SONORO', '#005a69'],
+    ['AVISADOR VISUAL', '#3c87f0'],
+    ['AVISADOR SONORO E VISUAL', '#4b785a'],
+    ['CENTRAL DE ALARME', '#96a53c'],
+    ['PAINEL REPETIDOR', '#00d2f0'],
+    ['INTERFONE DE EMERGÊNCIA', '#5a4bb4'],
+    ['DETECTOR DE FUMAÇA', '#966987'],
+    ['DETECTOR DE TEMPERATURA', '#f087b4'],
+    ['DETECTOR DE CHAMA', '#00784b'],
+    ['DETECTOR DE GÁS', '#69d25a'],
+    ['DETECTOR LINEAR DE FUMAÇA', '#b40078'],
+    ['DETECTOR DE FUMAÇA ENTREFORRO', '#875a4b'],
+    ['DETECTOR DE TEMPERATURA ENTREFORRO', '#875aff'],
+    ['DETECTOR DE FUMAÇA ENTREPISO', '#0096d2'],
+    ['DETECTOR DE TEMPERATURA ENTREPISO', '#963cb4'],
+  ] },
+  { grupo: 'Hidrantes e mangotinhos', itens: [
+    ['HIDRANTE SIMPLES', '#78d296'],
+    ['HIDRANTE DUPLO', '#4b3c00'],
+    ['MANGOTINHO', '#d2a53c'],
+    ['RECALQUE HIDRANTES', '#782d00'],
+    ['ACIONADOR BOMBA', '#00a51e'],
+    ['BOMBA DE INCÊNDIO', '#b4c33c'],
+    ['BOMBA JOCKEY', '#c33c2d'],
+    ['CHAVE DE FLUXO', '#ff9600'],
+    ['HIDRANTE PÚBLICO', '#005a87'],
+  ] },
+  { grupo: 'Chuveiros automáticos', itens: [
+    ['CHUVEIRO AUTOMÁTICO', '#a5965a', 'bico'],
+    ['VGA', '#d2785a', 'válvula de governo e alarme'],
+    ['RECALQUE CHUVEIROS', '#e11e78'],
+    ['BOMBA CHUVEIROS', '#0069c3'],
+    ['CHAVE DE FLUXO CHUVEIROS', '#4b2dff'],
+  ] },
+  { grupo: 'Saídas e compartimentação', itens: [
+    ['PORTA CORTA-FOGO P-60', '#ff004b'],
+    ['PORTA CORTA-FOGO P-90', '#1e4bd2'],
+    ['PORTA CORTA-FOGO P-120', '#d2a587'],
+    ['BARRA ANTIPÂNICO', '#a5b469'],
+    ['SAÍDA FINAL', '#ff873c'],
+    ['CATRACA', '#7878d2'],
+    ['ELEVADOR DE EMERGÊNCIA', '#b400ff'],
+    ['ABERTURA PROTEGIDA P-30', '#a53c4b'],
+    ['ABERTURA PROTEGIDA P-60', '#d24bd2'],
+    ['DÂMPER CORTA-FOGO', '#78d2b4'],
+    ['DÂMPER CORTA-FUMAÇA', '#ffa5e1'],
+    ['DÂMPER CORTA-FOGO E FUMAÇA', '#1ec378'],
+  ] },
+  { grupo: 'Controle de fumaça e pressurização', itens: [
+    ['VENTILADOR OU EXAUSTOR', '#e11ee1'],
+    ['ACIONADOR PRESSURIZAÇÃO/EXAUSTÃO', '#787800'],
+    ['VENEZIANA ENTRADA DE AR', '#966900'],
+    ['VENEZIANA EXAUSTÃO', '#c378a5'],
+    ['GRELHA CONTROLE DE FUMAÇA', '#e11eb4'],
+    ['DÂMPER SOBREPRESSÃO', '#2d2dc3'],
+  ] },
+  { grupo: 'GLP', itens: [
+    ['CENTRAL DE GLP', '#ff87ff'],
+    ['BOTIJÃO P-13', '#a578e1'],
+    ['CILINDRO P-45', '#ffa5b4'],
+    ['CILINDRO P-190', '#8700a5'],
+  ] },
+  { grupo: 'Sistemas fixos, espuma e riscos', itens: [
+    ['BATERIA DE CILINDROS CO2 FIXO', '#695a2d'],
+    ['ACIONADOR CO2 FIXO', '#7896e1'],
+    ['CANHÃO MONITOR', '#4b9678'],
+    ['CÂMARA DE ESPUMA', '#007896'],
+    ['TANQUE', '#870f1e'],
+    ['VASO SOB PRESSÃO', '#ff87d2'],
+    ['QUADRO ELÉTRICO', '#8700c3'],
+    ['CHAVE ELÉTRICA PRINCIPAL', '#a55a5a'],
+    ['PARA-RAIO', '#ff002d'],
+  ] },
+];
+const V_LEG_PADRAO = V_LEG_GRUPOS.flatMap(g => g.itens.map(([nome, cor, nota]) => ({ nome, cor, nota: nota || '', grupo: g.grupo })));
+
+</script>
+<script>
 // ===== Visualizador de pranchas DWF/DWFx (v34) =====
 // Abre o DWF no próprio navegador (sem bibliotecas novas): pranchas, zoom, arrastar, camadas, buscar texto,
 // medir com a escala de cada janela da prancha (ou calibrada), linha-cota com ortogonal (F8), agarrar nos pontos (F3),
@@ -5861,13 +6069,6 @@ if (typeof module !== 'undefined') module.exports = Iguais;
 
 const V_ARQ = 'anotacoes_pranchas.json', V_PREF_PASTA = '_Pranchas';
 const V_CORES = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6', '#9a6324', '#469990', '#800000', '#808000', '#000075'];
-// legendas que já vêm prontas (o analista pode guardar outras com ★)
-const V_LEG_PADRAO = [
-  { nome: 'Extintor PQS 3A:20:BC', cor: '#e6194b' }, { nome: 'Extintor CO2 5B:C', cor: '#4363d8' }, { nome: 'Extintor AP 2A', cor: '#42d4f4' },
-  { nome: 'Hidrante', cor: '#c00000' }, { nome: 'Iluminação de emergência', cor: '#f58231' }, { nome: 'Placa de saída', cor: '#3cb44b' },
-  { nome: 'Placa de equipamento', cor: '#808000' }, { nome: 'Acionador manual', cor: '#911eb4' }, { nome: 'Avisador sonoro/visual', cor: '#f032e6' },
-  { nome: 'Detector de fumaça', cor: '#9a6324' }, { nome: 'Chuveiro automático', cor: '#000075' },
-];
 const V_UNID = { m: 1, cm: 0.01, mm: 0.001 };
 const V = {
   aberto: false, arq: null, cache: [], pi: 0, vista: { x: 0, y: 0, s: 1 },
@@ -6671,7 +6872,8 @@ function vDesenharPainel() {
     h('option', { value: '' }, legs.length ? '— escolha a legenda —' : '— escolha ou crie uma legenda —'),
     legs.length ? h('optgroup', { label: 'Nesta análise' }, legs.map(l => h('option', { value: 'L:' + l.id, selected: V.legAtiva === l.id ? '' : null }, `■ ${l.nome} (${(out.get(l.id) || {}).total || 0})`))) : null,
     minhas.length ? h('optgroup', { label: 'Minhas legendas' }, minhas.map((m, i) => h('option', { value: 'M:' + i }, '■ ' + m.nome))) : null,
-    padrao.length ? h('optgroup', { label: 'Prontas' }, padrao.map((m, i) => h('option', { value: 'P:' + i }, '■ ' + m.nome))) : null,
+    // sem o ■ na frente: com a caixa aberta, digitar "S12" já vai à legenda
+    ...V_LEG_GRUPOS.map(g => { const it = padrao.map((m, i) => [m, i]).filter(([m]) => m.grupo === g.grupo); return it.length ? h('optgroup', { label: g.grupo }, it.map(([m, i]) => h('option', { value: 'P:' + i }, m.nome + (m.nota ? ' – ' + m.nota : '')))) : null; }),
     h('option', { value: 'N:' }, '+ Nova legenda…'));
   sel.onchange = () => {
     const v = sel.value, [t, k] = [v.slice(0, 1), v.slice(2)];
@@ -7654,13 +7856,17 @@ const Conferencia = (() => {
   const { sa } = Norma;
   const NOMES = { '10': 'Iluminação de emergência', '11': 'Sinalização', '14.4': 'Hidrantes', '15.1': 'Acionadores', '15.2': 'Avisadores', '24.7': 'Chuveiros automáticos',
     '16|fumaca': 'Detector de fumaça', '16|temperatura': 'Detector de temperatura', '16|linear': 'Detector linear', '16|chama': 'Detector de chamas',
-    '9': 'Extintores (total)', '9|pqs': 'Extintor PQS', '9|co2': 'Extintor CO2', '9|agua': 'Extintor água', '9|espuma': 'Extintor espuma' };
+    '9': 'Extintores (total)', '9|pqs': 'Extintor PQS', '9|co2': 'Extintor CO2', '9|agua': 'Extintor água', '9|espuma': 'Extintor espuma',
+    '9|k': 'Extintor classe K', '9|d': 'Extintor pó D', '9|halogenado': 'Extintor halogenado' };
 
   function agente(t) {
     const s = sa(t).toUpperCase(), r = [];
+    if (/\bPO\s+(?:CLASSE\s+|TIPO\s+)?D\b/.test(s)) return 'd';
+    if (/CLASSE\s+K\b|ACETATO DE POTASSIO/.test(s)) r.push('k');
+    if (/HALOGENAD|\bHALON\b/.test(s)) r.push('halogenado');
     if (/PQS|\bPO\b|QUIMICO/.test(s)) r.push('pqs');
     if (/CO\s*2|CARBONIC/.test(s)) r.push('co2');
-    if (/ESPUMA/.test(s)) r.push('espuma');
+    if (/ESPUMA|\bEM\s*\d+\s*L\b/.test(s)) r.push('espuma');
     if (!r.length && /\bAGUA|\bAP\b|H2O/.test(s)) r.push('agua');
     if (!r.length && /\bABC\b/.test(s)) r.push('pqs');
     return r.length === 1 ? r[0] : null;
@@ -7672,9 +7878,11 @@ const Conferencia = (() => {
   }
   // nome da legenda → campo do memorial. null = legenda que o memorial não tem como conferir
   function classe(nome) {
-    const s = sa(nome).toLowerCase(), cod = sa(nome).toUpperCase().match(/\b([SEMPA])\s?-?\s?(\d{1,2})\b/);
+    const s = sa(nome).toLowerCase(), cod = sa(nome).toUpperCase().match(/\b([SEMPACO])\s?-?\s?(\d{1,2})\b/);
     if (/placa|sinaliza/.test(s) || cod && cod.index === 0) return { campo: '11', chave: '11', cod: cod ? cod[1] + +cod[2] : null };
-    if (/extint|\bpqs\b|\bco2\b/.test(s)) { const a = agente(nome); return { campo: '9', chave: a ? '9|' + a : '9', cap: capacidade(nome) }; }
+    // têm "CO2", "hidrante" ou "chuveiro" no nome, mas não são o que o memorial conta nesses campos
+    if (/\bfixo\b|chave de fluxo|hidrante (?:publico|urbano)|pressurizacao|exaustao/.test(s)) return null;
+    if (/extint|\bpqs\b|\bco2\b|^(?:ap|em)\s*\d+\s*l\b|^classe k\b|^po d\b|^halogenado\b/.test(s)) { const a = agente(nome); return { campo: '9', chave: a ? '9|' + a : '9', cap: capacidade(nome) }; }
     if (/recalque|bomba|\bcentral\b/.test(s)) return null;
     if (/ilumina|luminaria|bloco autonomo/.test(s)) return { campo: '10', chave: '10' };
     if (/acionador|botoeira/.test(s)) return { campo: '15.1', chave: '15.1' };
@@ -7771,8 +7979,8 @@ const Conferencia = (() => {
       const cods = new Set(); let txt = '';
       for (let i = loc.inicio + 1; i <= loc.fim; i++) if (!L[i].fora) txt += ' ' + celulas(L[i]).map(c => c.s).join(' ');
       txt = txt.toUpperCase().replace(/CODIGO\s*:?/, ' ');
-      for (const m of txt.matchAll(/\b([SEMPA])\s*-?\s*(\d{1,2})\b/g)) cods.add(m[1] + +m[2]);
-      const faixa = /\b[SEMPA]\s*-?\s*\d{1,2}\s*(?:A|ATE|-|–)\s*[SEMPA]?\s*-?\s*\d{1,2}\b/.test(txt);   // "S1 a S12": não adivinha quais
+      for (const m of txt.matchAll(/\b([SEMPA]\s*-?\s*|[CO]-?)(\d{1,2})\b/g)) cods.add(m[1][0] + +m[2]);
+      const faixa = /\b[SEMPACO]\s*-?\s*\d{1,2}\s*(?:A|ATE|-|–)\s*[SEMPACO]?\s*-?\s*\d{1,2}\b/.test(txt);   // "S1 a S12": não adivinha quais
       r.chaves['11'] = { campo: '11', loc, titulo: marca(L[loc.inicio]), estado: cods.size && !faixa ? 'ok' : txt.trim() ? 'naoli' : 'vazio', itens: [], cods };
     }
     return r;
