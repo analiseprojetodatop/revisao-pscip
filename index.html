@@ -2188,15 +2188,19 @@ function kHist(c, acao) { (c.hist ||= []).push({ em: agora(), quem: kQuem(), aca
 const kCartao = (q, id) => q.cartoes.find(c => c.id === id);
 const kPorProtocolo = (q, p) => q.cartoes.find(c => c.protocolo && c.protocolo === p);
 
-// Regras de movimento: voltar de "Analisados com pendência" = nova análise; entrar em "Em análise" = prazo novo.
+// Regras de movimento: voltar de "Analisados com pendência" = nova análise; entrar em "Em análise" = prazo novo;
+// sair de "Em análise" (à mão ou pelo SIAPI) = tira a etiqueta "Analisando".
+const kEhAnalisando = e => kSemAcento(e) === 'analisando';
 function kMover(c, destino) {
   if (c.coluna === destino) return;
   const de = c.coluna;
   if (de === 'pendencia' && (destino === 'analise' || destino === 'triagem')) c.analise_n = (c.analise_n || 1) + 1;
   if (destino === 'analise') c.prazo = kSomarUteis(kHojeIso(), (c.analise_n || 1) > 1 ? K_PRAZO.retorno : K_PRAZO.novo);
   if (de === 'fora') delete c.fora_manual;
+  const tirar = de === 'analise' && (c.etiquetas || []).some(kEhAnalisando);
+  if (tirar) c.etiquetas = c.etiquetas.filter(e => !kEhAnalisando(e));
   c.coluna = destino; c.movido = agora();
-  kHist(c, `${kNomeCol(de)} → ${kNomeCol(destino)}` + (destino === 'analise' ? ` (${c.analise_n || 1}ª análise, prazo ${kDataBR(c.prazo)})` : ''));
+  kHist(c, `${kNomeCol(de)} → ${kNomeCol(destino)}` + (destino === 'analise' ? ` (${c.analise_n || 1}ª análise, prazo ${kDataBR(c.prazo)})` : '') + (tirar ? ' (−Analisando)' : ''));
 }
 const kNomeCol = id => (K_COLUNAS.find(x => x.id === id) || {}).nome || id || '—';
 
@@ -2709,7 +2713,7 @@ function kCartaoEl(c, hj) {
           (c.analise_n || 1) === 1 && (c.coluna === 'triagem' || c.coluna === 'analise') ? h('span', { class: 'chip novo1', title: '1ª análise (etiqueta automática)' }, 'Novo') : null, // v39: amarela como "Analisar Novo" do Trello
           a ? h('span', { class: 'k-anl', style: `background:${K_COR[a.id] || '#475467'}` }, a.nome_guerra) : null,
           !a && c.siapi_analista ? h('span', { class: 'muted small', title: 'Analista que aparece no SIAPI (não é a etiqueta da fila)' }, 'SIAPI: ' + c.siapi_analista) : null,
-          ...(c.etiquetas || []).map(e => h('span', { class: 'chip ' + (/^(urgente|evento unico)$/.test(kSemAcento(e)) ? 'urg' : kSemAcento(e) === 'analisando' ? 'analisando' : '') }, e)),
+          ...(c.etiquetas || []).map(e => h('span', { class: 'chip ' + (/^(urgente|evento unico)$/.test(kSemAcento(e)) ? 'urg' : kEhAnalisando(e) ? 'analisando' : '') }, e)),
           fatsAbertos ? h('span', { class: 'chip warn' }, 'FAT: responder' + (fatsAbertos > 1 ? ' ×' + fatsAbertos : '')) : null,
           (c.fats || []).length && !fatsAbertos ? h('span', { class: 'chip ok' }, 'FAT respondido') : null),
         c.coluna === 'fora' ? h('div', { class: 'muted small' }, c.fora_manual ? 'Tirado da fila à mão' : 'No SIAPI: ' + (c.siapi_coluna || '?')) : null,
@@ -2832,6 +2836,7 @@ function kEditar(id, v0) {
         if (alvo) { (alvo.fats ||= []).push({ numero: v.titulo, status: v.status, criado: x.criado }); kHist(alvo, 'FAT ligado: ' + v.titulo); q.cartoes.splice(q.cartoes.indexOf(x), 1); return; }
         if (x.status !== v.status) kHist(x, 'FAT: ' + v.status); x.titulo = v.titulo; x.status = v.status; return;
       }
+      const saiu = x.coluna === 'analise' && v.coluna !== 'analise';
       if (v.coluna !== x.coluna) { x.analise_n = v.analise_n; kMover(x, v.coluna); if (v.prazo && v.prazo !== prazoOrig) x.prazo = v.prazo; if (v.coluna === 'fora') x.fora_manual = true; }
       else { if ((v.prazo || '') !== (x.prazo || '')) kHist(x, 'Prazo: ' + kDataBR(v.prazo)); x.prazo = v.prazo; x.analise_n = v.analise_n; }
       if ((v.analista_id || '') !== (x.analista_id || '')) kHist(x, 'Analista: ' + ((analistaPorId(v.analista_id) || {}).nome_guerra || 'ninguém'));
@@ -2839,7 +2844,7 @@ function kEditar(id, v0) {
       // etiquetas: aplica só o que a pessoa mudou (não apaga o que outro colega ou o SIAPI pôs nesse meio tempo)
       for (const n of v.novasEtq || []) if (!kTodasEtiquetas(q).some(e => kSemAcento(e) === kSemAcento(n))) q.etiquetas_extra.push(n);
       const novas = new Set(v.etiquetas || []);
-      const pos = etqOrig.filter(e => !novas.has(e)), por = [...novas].filter(e => !etqOrig.includes(e));
+      const pos = etqOrig.filter(e => !novas.has(e)), por = [...novas].filter(e => !etqOrig.includes(e) && !(saiu && kEhAnalisando(e)));
       x.etiquetas = [...new Set([...(x.etiquetas || []).filter(e => !pos.includes(e)), ...por])];
       x.etq_removidas = [...new Set([...(x.etq_removidas || []).filter(e => !por.includes(e)), ...pos])];
       if (pos.length || por.length) kHist(x, 'Etiquetas: ' + [...por.map(e => '+' + e), ...pos.map(e => '−' + e)].join(', '));
