@@ -3548,7 +3548,7 @@ const DWF = (() => {
         s += mPdf(p.transf) + '\n';
         for (const a of tx) for (const b of ty) { lad.push([vx + a * vw, vy + b * vh]); s += `q ${n2(vw)} 0 0 ${n2(-vh)} ${n2(vx + a * vw)} ${n2(vy + (b + 1) * vh)} cm /${p.img.nome} Do Q\n`; }
         s += 'Q\n';
-        des.push({ t: 'i', m: ctm, ops: g.ops, par: g.par, corte, img: p.img, mi: mul(p.transf, ctm), vw, vh, lad });
+        des.push({ t: 'i', m: ctm, ops: g.ops, par: g.par, corte, img: p.img, mi: mul(p.transf, ctm), vw, vh, lad, ord: geo.length });
       }
       async function fonte(uri) {
         if (cacheFonte.has(uri)) return cacheFonte.get(uri);
@@ -5664,6 +5664,58 @@ const Iguais = (() => {
     });
     return out;
   }
+  // v64: símbolo que o Revit gravou como imagem (planta sombreada). mapa: um byte por ponto, 0 = sem cor viva, 1 a 6 = família 'c0' a 'c5'.
+  // Cada mancha de uma cor vira uma peça com os contornos dela, e daí em diante vale a mesma busca dos traços.
+  // n = pontos por mm; a linha 0 do mapa é o alto da folha (altura alt, em mm); ordEm(x, y) = posição no desenho, para saber o que cobre o quê
+  const corViva = (r, g, b) => { const f = familia([r, g, b]); return f[0] === 'c' ? +f[1] + 1 : 0; };
+  function pecasImagem(mapa, w, h, n, alt, ordEm) {
+    const out = [], visto = new Uint8Array(w * h), pilha = [];
+    for (let i0 = 0; i0 < mapa.length; i0++) {
+      const cor = mapa[i0]; if (!cor || visto[i0]) continue;
+      let x0 = w, y0 = h, x1 = 0, y1 = 0; const pts = []; pilha.push(i0); visto[i0] = 1;
+      while (pilha.length) {
+        const i = pilha.pop(), x = i % w, y = (i - x) / w; pts.push(i);
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (let b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++) for (let a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++) { const j = b * w + a; if (mapa[j] === cor && !visto[j]) { visto[j] = 1; pilha.push(j); } }
+      }
+      const L = Math.max(x1 - x0, y1 - y0) + 1; if (L < 0.5 * n || L > MAX_MODELO * n || pts.length < 6) continue;
+      const lw = x1 - x0 + 3, lh = y1 - y0 + 3, m = new Uint8Array(lw * lh); for (const i of pts) m[(((i / w) | 0) - y0 + 1) * lw + i % w - x0 + 1] = 1;
+      const subs = contornos(m, lw, lh).map(q => { const s = simplificar(q, 0.7); for (let i = 0; i < s.length; i += 2) { s[i] = (s[i] + x0 - 1) / n; s[i + 1] = alt - (s[i + 1] + y0 - 1) / n; } return s; }).filter(s => s.length >= 8);
+      if (!subs.length) continue;
+      const p = { subs, cheio: true, fam: 'c' + (cor - 1), cor: 'imagem', esp: 0, cam: 0, ord: ordEm((x0 + x1) / 2 / n, alt - (y0 + y1) / 2 / n), par: true };
+      caixa(p); p.oco = pts.length < 0.35 * areaDe(subs.reduce((a, b) => areaDe(b) > areaDe(a) ? b : a)) * n * n; out.push(p);
+    }
+    return out;
+  }
+  const areaDe = s => { let a = 0; for (let i = 0, j = s.length - 2; i < s.length; j = i, i += 2) a += s[j] * s[i + 1] - s[i] * s[j + 1]; return Math.abs(a) / 2; };
+  // contornos (de fora e dos furos) de uma mancha: anda pela divisa entre os pontos cheios e os vazios
+  function contornos(m, w, h) {
+    const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1], usada = new Uint8Array((w + 1) * (h + 1)), out = [], em = (x, y) => x >= 0 && y >= 0 && x < w && y < h && m[y * w + x];
+    // de (x, y) na direção d, com o cheio à direita: 0 → leste, 1 → sul, 2 → oeste, 3 → norte
+    const borda = (x, y, d) => d === 0 ? em(x, y) && !em(x, y - 1) : d === 1 ? em(x - 1, y) && !em(x, y) : d === 2 ? em(x - 1, y - 1) && !em(x - 1, y) : em(x, y - 1) && !em(x - 1, y - 1);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (!borda(x, y, 0) || usada[y * (w + 1) + x] & 1) continue;
+      const s = []; let a = x, b = y, d = 0;
+      while (!(usada[b * (w + 1) + a] & (1 << d))) {
+        usada[b * (w + 1) + a] |= 1 << d; s.push(a, b); a += DX[d]; b += DY[d];
+        d = [(d + 3) % 4, d, (d + 1) % 4].find(k => borda(a, b, k)) ?? d;   // na dúvida, à esquerda: pontos que só se tocam no canto ficam juntos
+      }
+      out.push(s);
+    }
+    return out;
+  }
+  // tira os degraus do contorno (Douglas-Peucker); tol em pontos
+  function simplificar(s, tol) {
+    const n = s.length / 2; if (n < 4) return s;
+    let k = 0, md = -1; for (let i = 1; i < n; i++) { const d = Math.hypot(s[2 * i] - s[0], s[2 * i + 1] - s[1]); if (d > md) { md = d; k = i; } }
+    const fica = new Uint8Array(n + 1), X = i => s[2 * (i % n)], Y = i => s[2 * (i % n) + 1], l = [[0, k], [k, n]]; fica[0] = fica[k] = 1;
+    while (l.length) {
+      const [a, b] = l.pop(); let j = -1, m = tol;
+      for (let i = a + 1; i < b; i++) { const d = distSeg(X(i), Y(i), X(a), Y(a), X(b), Y(b)); if (d > m) { m = d; j = i; } }
+      if (j > 0) { fica[j] = 1; l.push([a, j], [j, b]); }
+    }
+    const out = []; for (let i = 0; i < n; i++) if (fica[i]) out.push(X(i), Y(i)); return out;
+  }
   // retângulo mínimo em volta da peça: centro, L ≥ W e o ângulo do lado maior
   function medir(p) {
     if (p.L !== undefined) return p;
@@ -5767,7 +5819,7 @@ const Iguais = (() => {
   }
   // miolo: contorno com desenho bem menor dentro (triângulo do extintor com o quadrado). Já é um símbolo completo: o que só encosta nele por fora é vizinho
   const area = p => (p.x1 - p.x0) * (p.y1 - p.y0);
-  const miolo = T => T.filter(a => !a.cheio && a.subs[0].length > 6 && T.some(b => b !== a && contida(b, a, 0) && area(b) < 0.5 * area(a) && b.L > 0.1 * a.L)).sort((a, b) => area(b) - area(a))[0];
+  const miolo = T => T.filter(a => (!a.cheio || a.oco) && a.subs[0].length > 6 && T.some(b => b !== a && contida(b, a, 0) && area(b) < 0.5 * area(a) && b.L > 0.1 * a.L)).sort((a, b) => area(b) - area(a))[0];
   // etiqueta de sinalização: contorno com um código dentro (E5, E05, S12)
   const etiqueta = (fo, p) => fo.letras.some(t => /^[A-Z]{1,2}\d{1,2}$/i.test(t.s) && t.x > p.x0 && t.x < p.x1 && t.y > p.y0 && t.y < p.y1);
   function doClique(fo, x, y, tol) {
@@ -5806,7 +5858,7 @@ const Iguais = (() => {
     }
     // o miolo sempre entra, mesmo se varia: é ele que separa o extintor ABC do de CO2
     const c = uniao(T), D = lado(c);
-    for (const p of ix.l) if (!T.includes(p) && contida(p, c, 0.02) && p.L >= 0.1 * D && (p.cheio || T.some(t => t.cheio === false && t.subs.some(s => s.length > 6 && dentro(s, p.cx, p.cy))))) T.push(p);
+    for (const p of ix.l) if (!T.includes(p) && contida(p, c, 0.02) && p.L >= 0.1 * D && (p.cheio || T.some(t => (!t.cheio || t.oco) && t.subs.some(s => s.length > 6 && dentro(s, p.cx, p.cy))))) T.push(p);
     // a marca vai no meio do que está debaixo do clique, e não no meio do conjunto (que pode ter puxado a etiqueta ao lado)
     const alvo = uniao([p0, ...T.filter(p => x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1)]);
     return { fam: p0.fam, T, c, m: meio(alvo), risco: soRisco(T), d: lado(alvo), letra: letraEm(fo, meio(alvo), lado(alvo)) };
@@ -5841,13 +5893,13 @@ const Iguais = (() => {
       if (p.cheio) { const q = Math.max(0.06, Math.min(passo, p.W / 5 || passo)); for (let x = p.x0 + q / 2; x < p.x1; x += q) for (let y = p.y0 + q / 2; y < p.y1; y += q) if (cobre(p, x, y, 0)) l.push([x, y]); }
       else for (const s of p.subs) for (let i = 2; i < s.length; i += 2) { const n = Math.max(1, Math.ceil(Math.hypot(s[i] - s[i - 2], s[i + 1] - s[i - 1]) / passo)); for (let k = 0; k < n; k++) l.push([s[i - 2] + (s[i] - s[i - 2]) * (k + 0.5) / n, s[i - 1] + (s[i + 1] - s[i - 1]) * (k + 0.5) / n]); }
       const v = l.filter(([x, y]) => fo.tinta(ix, x, y, 0.02)), n = Math.max(1, Math.ceil(v.length / 120)), a = v.filter((_, i) => i % n === 0);
-      tinta.push(...a); if (p.L > 0.12 * maior && a.length > 3) { porPeca.push(a); if (p.cheio) cheias.push(a); }
+      tinta.push(...a); if (p.L > 0.12 * maior && a.length > 3) { porPeca.push(a); if (p.cheio && !p.oco) cheias.push(a); }
     }
     for (let x = c.x0 + passo / 2; x < c.x1; x += passo) for (let y = c.y0 + passo / 2; y < c.y1; y += passo) if (!fo.tinta(ix, x, y, 0.22)) vazios.push([x, y]);
     // vazios na caixa de cada miolo cheio: um quadrado no lugar de um triângulo é reprovado aqui
-    const miolos = T.filter(p => p.cheio && p.L > 0.12 * maior).map(p => vazios.filter(([x, y]) => x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1)).filter(l => l.length > 7);
+    const miolos = T.filter(p => p.cheio && !p.oco && p.L > 0.12 * maior).map(p => vazios.filter(([x, y]) => x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1)).filter(l => l.length > 7);
     // beira de fora de cada cheio: onde no modelo é vazio, tem de ser vazio (um retângulo dentro de uma mancha maior não é o símbolo)
-    const beiras = T.filter(p => p.cheio && p.L > 0.12 * maior).map(p => {
+    const beiras = T.filter(p => p.cheio && !p.oco && p.L > 0.12 * maior).map(p => {
       const l = [], g = 0.3, q = Math.max(passo, 0.15);
       for (let x = p.x0 - g; x <= p.x1 + g; x += q) for (let y = p.y0 - g; y <= p.y1 + g; y += q) if (!cobre(p, x, y, 0.2) && cobre(p, x, y, 0.4) && !fo.tinta(ix, x, y, 0.1)) l.push([x, y]);
       return l;
@@ -5901,12 +5953,13 @@ const Iguais = (() => {
     const melhor = lado(mod.c) < 2 ? [] : todos.map(r => todos.filter(q => perto(q.e, r.e))).sort((a, b) => b.length - a.length)[0] || [];
     return melhor.length > 1 ? { itens: melhor, legenda: true } : { itens, legenda: false };
   }
+  // imagens: peças do pecasImagem (só DWFx).
   // folha pronta para a busca. pr: prancha do lerPranchas (ops) ou com geo (DWFx); ocultas: camadas desligadas
-  function folha(pr, escala, ocultas) {
+  function folha(pr, escala, ocultas, imagens = []) {
     const vis = l => ocultas?.size ? l.filter(p => !ocultas.has(p.cam)) : l;
-    return new Folha(vis(pr.geo ? pecasGeo(pr.geo) : pecasW2d(pr)), escala, vis(letras(pr)));
+    return new Folha(vis(pr.geo ? pecasGeo(pr.geo) : pecasW2d(pr)).concat(imagens), escala, vis(letras(pr)));
   }
-  return { folha, doClique, daCaixa, achar };
+  return { folha, doClique, daCaixa, achar, corViva, pecasImagem };
 })();
 if (typeof module !== 'undefined') module.exports = Iguais;
 
@@ -6523,7 +6576,7 @@ function vPrepararXps(p, c) {
       c.grupos.push({ t: 'x', o, m: m.map(v => v * k), h, corte: ct, cx: [x - w - 2 * h, y - w - 2 * h, x + w + 2 * h, y + w + 2 * h] });
     } else {
       const path = new Path2D(), cx = vCaminhoXps(o.ops, o.m, path), g = { t: o.t, cor: o.cor, regra: o.par ? 'evenodd' : 'nonzero', path, cx, corte: ct };
-      if (o.t === 'i') Object.assign(g, { img: o.img, mi: o.mi.map(v => v * 25.4 / 72), vw: o.vw, vh: o.vh, lad: o.lad, reta: vQuadroReto(o, cx) });
+      if (o.t === 'i') Object.assign(g, { img: o.img, mi: o.mi.map(v => v * 25.4 / 72), vw: o.vw, vh: o.vh, lad: o.lad, ord: o.ord, reta: vQuadroReto(o, cx) });
       c.grupos.push(g);
     }
   }
@@ -6555,30 +6608,33 @@ function vImagensXps(c) {
     createImageBitmap(new Blob([b], { type: img.fmt === 'jpg' ? 'image/jpeg' : 'image/png' })).then(bm => { if (x.fechado) bm.close(); else { x.bm = bm; vPedirDesenho(); } }).catch(() => { x.falhou = true; if (!x.fechado) vStatus(`⚠ ${[...new Set(c.bms.values())].filter(q => q.falhou).length} imagem(ns) desta folha não abriram e não aparecem no desenho. Confira no Design Review.`); });
   }
 }
+const vRecortar = (g, k) => { if (k.pai) vRecortar(g, k.pai); g.clip(k.path, k.regra); };
+// uma imagem da folha; B = matriz de mm do papel para pontos do canvas, já em vigor
+function vImagemXps(g, c, gr, B) {
+  const bm = c.bms?.get(gr.img)?.bm; if (!bm) return;
+  g.save();
+  if (gr.reta) {   // quadro inteiro e reto: bordas no pixel cheio, para não aparecer emenda entre quadros vizinhos
+    const X = v => Math.round(v * B[0] + B[4]), Y = v => Math.round(v * B[3] + B[5]), x0 = X(gr.cx[0]), x1 = X(gr.cx[2]), y0 = Y(gr.cx[3]), y1 = Y(gr.cx[1]);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bm, x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+  } else { g.clip(gr.path, gr.regra); g.transform(...gr.mi); for (const [ix, iy] of gr.lad) g.drawImage(bm, ix, iy, gr.vw, gr.vh); }
+  g.restore();
+}
 function vDesenharXps(g, c, d, papel) {
   if (!c.bms) vImagensXps(c);
   const { s, x, y } = V.vista, B = [d * s, 0, 0, -d * s, -x * s * d, y * s * d], vis = [x, y - V.H / s, x + V.W / s, y], fora = q => q[0] > vis[2] || q[2] < vis[0] || q[1] > vis[3] || q[3] < vis[1];
-  const min = 0.8 / s, recortar = k => { if (k.pai) recortar(k.pai); g.clip(k.path, k.regra); };
+  const min = 0.8 / s;
   const escondido = k => !!k && (fora(k.vis) || k.vis[0] >= k.vis[2] || k.vis[1] >= k.vis[3]);
   g.fillStyle = '#fff'; g.fillRect(...papel);   // papel e cores do arquivo também no fundo escuro: os quadros de imagem do Revit são brancos, e o preto clareado sumiria em cima deles
   let atual = null; g.save();
   for (const gr of c.grupos) {
     const folga = gr.t === 's' ? Math.max(gr.esp, min) * 2 : 0;
     if (fora([gr.cx[0] - folga, gr.cx[1] - folga, gr.cx[2] + folga, gr.cx[3] + folga]) || (gr.t === 'x' && gr.h * s < 1.5)) continue;
-    if (gr.corte !== atual) { g.restore(); g.save(); g.setTransform(...B); atual = gr.corte; if (atual && !escondido(atual)) recortar(atual); }
+    if (gr.corte !== atual) { g.restore(); g.save(); g.setTransform(...B); atual = gr.corte; if (atual && !escondido(atual)) vRecortar(g, atual); }
     if (escondido(atual)) continue;
     if (gr.t === 's') { g.strokeStyle = vCss(gr.cor); g.lineWidth = Math.max(gr.esp, min); g.lineCap = gr.cap; g.lineJoin = gr.jn; g.setLineDash(gr.dash); g.lineDashOffset = gr.fase; g.stroke(gr.path); }
     else if (gr.t === 'f') { g.fillStyle = vCss(gr.cor); g.fill(gr.path, gr.regra); }
     else if (gr.t === 'x') vTextoXps(g, gr);
-    else {
-      const bm = c.bms.get(gr.img)?.bm; if (!bm) continue;
-      g.save(); g.imageSmoothingQuality = 'medium';   // reduzida, a imagem é suavizada: sem isso as linhas finas dela somem
-      if (gr.reta) {   // quadro inteiro e reto: bordas no pixel cheio, para não aparecer emenda entre quadros vizinhos
-        const x0 = Math.round((gr.cx[0] - x) * s * d), x1 = Math.round((gr.cx[2] - x) * s * d), y0 = Math.round((y - gr.cx[3]) * s * d), y1 = Math.round((y - gr.cx[1]) * s * d);
-        g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bm, x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
-      } else { g.clip(gr.path, gr.regra); g.transform(...gr.mi); for (const [ix, iy] of gr.lad) g.drawImage(bm, ix, iy, gr.vw, gr.vh); }
-      g.restore();
-    }
+    else { g.imageSmoothingQuality = 'medium'; vImagemXps(g, c, gr, B); }   // reduzida, a imagem é suavizada: sem isso as linhas finas dela somem
   }
   g.restore(); g.setLineDash([]);
 }
@@ -6932,7 +6988,11 @@ async function vMarcarIguais(a, b) {
   try {
     if (V.arq !== arq || V.pi !== pi || V.legAtiva !== leg || V.ferr !== 'iguais') return;
     const c = vPreparar(pi), ch = [...V.camOff].join();
-    if (c.iguais?.ch !== ch) c.iguais = { ch, folha: Iguais.folha(arq.pranchas[pi], (x, y) => vEscalaEm([x, y])?.mmPorM, V.camOff) };
+    if (c.iguais?.ch !== ch) {
+      const imagens = await vPecasImagem(c, arq.pranchas[pi]);
+      if (V.arq !== arq || V.pi !== pi || V.legAtiva !== leg || V.ferr !== 'iguais') return;
+      c.iguais = { ch, folha: Iguais.folha(arq.pranchas[pi], (x, y) => vEscalaEm([x, y])?.mmPorM, V.camOff, imagens) };
+    }
     const fo = c.iguais.folha, mod = b ? Iguais.daCaixa(fo, a[0], a[1], b[0], b[1]) : Iguais.doClique(fo, a[0], a[1], 6 / V.vista.s);
     if (!mod) { aviso(b ? 'Não há símbolo inteiro dentro da caixa. Cerque o símbolo todo.' : 'Não achei um símbolo aqui. Clique em cima do traço ou cerque o símbolo com uma caixa. Se ele for uma imagem, marque à mão com "Contar".', 'info', 7000); return; }
     V.modelo = mod.c; clearTimeout(V.modeloT); V.modeloT = setTimeout(() => { V.modelo = null; vPedirDesenho(); }, 4000);
@@ -6952,6 +7012,24 @@ async function vMarcarIguais(a, b) {
       + (legenda ? 'O símbolo da legenda tem outro tamanho: confira com atenção. ' : '') + 'Confira: botão direito apaga uma marca errada, clique marca o que faltou.', 'ok', 9000);
   } catch (e) { aviso('Não consegui procurar os iguais: ' + e.message, 'erro', 8000); }
   finally { V.procurando = false; V.mudoAte = performance.now() + 400; vStatus(''); $('#v-canvas').style.cursor = V.ferr === 'mao' ? 'grab' : 'crosshair'; vPedirDesenho(); }
+}
+// v64: o Revit grava a planta sombreada como imagem, com os símbolos dentro. Monta as imagens da folha em pedaços e tira delas as manchas de cor viva.
+async function vPecasImagem(c, pr) {
+  const gs = c.grupos.filter(g => g.t === 'i'); if (!gs.length) return [];
+  if (!c.bms) vImagensXps(c);
+  for (const fim = performance.now() + 20000; performance.now() < fim && c.bms && [...c.bms.values()].some(x => !x.bm && !x.falhou);) await new Promise(ok => setTimeout(ok, 30));
+  if (!c.bms) return [];
+  const n = Math.min(8, Math.sqrt(8e7 / (pr.w * pr.h))), w = Math.ceil(pr.w * n), h = Math.ceil(pr.h * n), mapa = new Uint8Array(w * h), lado = 1024;
+  const cv = document.createElement('canvas'); cv.width = cv.height = lado; const g = cv.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high';
+  for (let y0 = 0; y0 < h; y0 += lado) for (let x0 = 0; x0 < w; x0 += lado) {
+    const cx = [x0 / n, pr.h - (y0 + lado) / n, (x0 + lado) / n, pr.h - y0 / n], aqui = gs.filter(q => q.cx[0] < cx[2] && q.cx[2] > cx[0] && q.cx[1] < cx[3] && q.cx[3] > cx[1]); if (!aqui.length) continue;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, lado, lado);
+    for (const q of aqui) { const B = [n, 0, 0, -n, -x0, pr.h * n - y0]; g.save(); g.setTransform(...B); if (q.corte) vRecortar(g, q.corte); vImagemXps(g, c, q, B); g.restore(); }
+    const d = g.getImageData(0, 0, lado, lado).data;
+    for (let y = 0; y < Math.min(lado, h - y0); y++) for (let x = 0, i = y * lado * 4, j = (y0 + y) * w + x0; x < Math.min(lado, w - x0); x++, i += 4, j++) if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 79) mapa[j] = Iguais.corViva(d[i], d[i + 1], d[i + 2]);
+    await new Promise(ok => setTimeout(ok));   // não prende a tela
+  }
+  return Iguais.pecasImagem(mapa, w, h, n, pr.h, (x, y) => { let o = -1; for (const q of gs) if (x >= q.cx[0] && x <= q.cx[2] && y >= q.cx[1] && y <= q.cx[3]) o = q.ord; return o - 0.5; });
 }
 // v34: MOVER e COPIAR (como no AutoCAD): ponto base → destino
 function vTransladar(it, dx, dy) {
