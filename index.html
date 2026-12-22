@@ -3524,6 +3524,7 @@ const DWF = (() => {
         }
         return '';
       }
+      const textoDe = el => (el.at.UnicodeString || '').replace(/^\{\}/, '');
       function transfDe(no) { const t = matriz(no.at.RenderTransform); if (t) return t; const f = filho(no, no.nome + '.RenderTransform'); return matriz(f?.filhos[0]?.at.Matrix); }
       let corte = null; // v59: recorte em vigor (corrente: cada um dentro do pai), para a lista de desenho
       // devolve a caixa do recorte na página (pontos), já dentro do recorte de fora: vai com cada caminho do geo
@@ -3558,12 +3559,32 @@ const DWF = (() => {
           f = ttf(u); if (f) f.bytes = u; }
         cacheFonte.set(uri, f); return f;
       }
+      // v63: texto "de lado" (IsSideways) do driver do Revit. A letra sai em pé, mas o driver mediu a linha pelo avanço vertical
+      // (1,125 em por letra) para centralizar, e o X gravado fica à esquerda do certo. Aqui se acha o alinhamento de cada um:
+      // linhas com o mesmo início = à esquerda (0); mesmo fim = à direita (1); o resto é centralizado (0,5).
+      const AVANCO_LADO = 1.125, deLado = new Map();
+      function acharDeLado(el, ctm) {
+        if (el.nome !== 'Canvas' && el.nome !== 'Glyphs') return;
+        const t = transfDe(el), m = t ? mul(t, ctm) : ctm;
+        if (el.nome === 'Canvas') { for (const f of el.filhos) acharDeLado(f, m); return; }
+        if (el.at.IsSideways !== 'true') return;
+        const esc = Math.hypot(m[0], m[1]) || 1, em = (+el.at.FontRenderingEmSize || 12) * esc, [x, y] = ap(m, +el.at.OriginX || 0, +el.at.OriginY || 0);
+        const n = [...textoDe(el)].length, ini = (x * m[0] + y * m[1]) / esc;
+        deLado.set(el, { n, em, ini, fim: ini + n * AVANCO_LADO * em });
+      }
+      function alinhamento(el) {
+        const a = deLado.get(el), outros = [...deLado.values()].filter(b => b.n !== a.n && Math.abs(b.em - a.em) < a.em * 0.01), junto = k => outros.some(b => Math.abs(b[k] - a[k]) < a.em * 0.01);
+        return junto('ini') ? 0 : junto('fim') ? 1 : 0.5;
+      }
+      // v63: o driver do Revit põe texto sublinhado num Canvas com RenderTransform e grava o Clip na coordenada de fora dele;
+      // lido ao pé da letra, o recorte esconde o título e só sobram as pontas de baixo das letras.
+      const recorteDeFora = el => el.nome === 'Canvas' && el.at.RenderTransform && el.at.Clip && el.filhos[0]?.nome === 'Glyphs' && !+el.filhos[0].at.OriginX && !+el.filhos[0].at.OriginY && !el.filhos[0].at.RenderTransform;
       async function no(el, base, ctm, fora) {
         if (el.nome === 'Canvas' || el.nome === 'Path' || el.nome === 'Glyphs') {
-          const t = transfDe(el), m = t ? mul(t, ctm) : ctm;
-          s += 'q\n'; if (t) s += mPdf(t) + '\n';
-          const corteFora = corte;
-          const rec = await aplicarRecorte(el, m, fora);
+          const t = transfDe(el), m = t ? mul(t, ctm) : ctm, corteFora = corte, antes = recorteDeFora(el);
+          s += 'q\n'; let rec = antes ? await aplicarRecorte(el, ctm, fora) : null;
+          if (t) s += mPdf(t) + '\n';
+          if (!antes) rec = await aplicarRecorte(el, m, fora);
           if (el.nome === 'Canvas') {
             const rs = filho(el, 'Canvas.Resources'); pilhaRec.push(rs ? await dicionario(rs, base) : {});
             for (const f of el.filhos) await no(f, base, m, rec);
@@ -3588,15 +3609,16 @@ const DWF = (() => {
               }
             }
           } else { // Glyphs
-            const txt = (el.at.UnicodeString || '').replace(/^\{\}/, '');
+            const txt = textoDe(el);
             const pf = await pincel(el, 'Fill', base);
             if (txt.trim() && pf?.cor) {
-              const em = +el.at.FontRenderingEmSize || 12, ox = +el.at.OriginX || 0, oy = +el.at.OriginY || 0;
+              const em = +el.at.FontRenderingEmSize || 12; let ox = +el.at.OriginX || 0; const oy = +el.at.OriginY || 0;
               const fu = resolver(base, el.at.FontUri), f = await fonte(fu);
               const neg = /Bold/.test(el.at.StyleSimulations || '') || f?.negrito;
               // largura: Indices com avanço (1/100 em) quando há; senão a da fonte TTF
               let alvo = f ? f.largura(txt) : larguraHelv(txt);
               if (el.at.Indices) { const it = el.at.Indices.split(';'); let w = 0, ok = it.length >= [...txt].length; for (const x of it) { const a = x.split(',')[1]; if (a === undefined || a === '') { ok = false; break; } w += +a / 100; } if (ok) alvo = w; }
+              if (deLado.has(el)) ox += (deLado.get(el).n * AVANCO_LADO - alvo) * em * alinhamento(el);
               const hel = larguraHelv(txt) * (neg ? 1.08 : 1), hs = hel > 0 ? Math.min(3, Math.max(0.3, alvo / hel)) : 1;
               geo.push({ m, txt, x: ox + alvo * em / 2, y: oy - em * 0.35, rec });
               des.push({ t: 'x', m, s: txt, x: ox, y: oy, em, larg: alvo * em, cor: pf.cor, corte, fonte: f?.bytes ? fu : '', nome: f?.nome || '', negrito: !!neg, simNegrito: /Bold/.test(el.at.StyleSimulations || ''), simItalico: /Italic/.test(el.at.StyleSimulations || '') });
@@ -3608,6 +3630,7 @@ const DWF = (() => {
         }
       }
       const rs = filho(fp, 'FixedPage.Resources'); pilhaRec.push(rs ? await dicionario(rs, pu) : {});
+      for (const f of fp.filhos) acharDeLado(f, [0.75, 0, 0, -0.75, 0, H * 0.75]);
       for (const f of fp.filhos) await no(f, pu, [0.75, 0, 0, -0.75, 0, H * 0.75]);
       paginas.push({ w: W * 0.75, h: H * 0.75, conteudo: s, n: s.length, imagens, geo, des });
     }
