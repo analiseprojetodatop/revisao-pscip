@@ -246,7 +246,7 @@ body.v-aberto{overflow:hidden}
 .v-grp{display:flex;flex-direction:column;border-right:1px solid var(--bd);padding:0 3px;flex:none}
 .v-grp-b{display:flex;gap:2px;align-items:stretch;flex:1}
 .v-grp-t{font-size:11px;text-align:center;color:var(--mu,#777);padding:1px 0 2px}
-#v-ferr .v-grp-b>button,#v-ferr .v-big{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:52px;height:52px;padding:2px 3px;border:1px solid transparent;background:none;border-radius:5px;font-size:12px;line-height:1.1;cursor:pointer}
+#v-ferr .v-grp-b>button,#v-ferr .v-big{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:44px;height:52px;padding:2px 2px;border:1px solid transparent;background:none;border-radius:5px;font-size:12px;line-height:1.1;cursor:pointer}
 #v-ferr .v-grp-b>button:hover,#v-ferr .v-big:hover{border-color:var(--bd);background:var(--card)}
 .v-ic{font-size:20px;line-height:24px}
 .v-pilha{display:flex;flex-direction:column;gap:2px;justify-content:center}.v-pilha button{height:24px;padding:0 8px;font-size:12px;min-width:44px}
@@ -479,10 +479,11 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
     <span id="v-salvo" class="small muted"></span>
     <button id="v-fechar" class="prim">✕ Fechar</button>
   </div>
-  <div id="v-ferr"><div class="v-grp"><div class="v-grp-b"><button id="v-procurar" title="Procura os DWF deste protocolo no Drive (pasta entrada)"><span class="v-ic">☁</span><span>Drive</span></button><label class="filelbl v-big" title="Abre um .dwf ou .dwfx do computador ou da pasta da rede"><span class="v-ic">📂</span><span>Abrir</span><input type="file" id="v-arq" accept=".dwf,.dwfx"></label></div><div class="v-grp-t">Arquivo</div></div><div class="v-grp"><div class="v-grp-b"><button id="v-memorial" title="Abre ao lado o memorial (Anexo B), a Declaração, a ART e o relatório anterior deste processo, que estão no Drive. Compara o memorial com a contagem."><span class="v-ic">📄</span><span>Memorial</span></button><button id="v-pendencias" title="Abre ao lado as pendências da revisão deste processo. O que você marca ou escreve aqui vale na revisão, e o que muda lá aparece aqui."><span class="v-ic">📋</span><span>Pendências</span></button></div><div class="v-grp-t">Processo</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mao" title="Mover a vista e selecionar (Esc)"><span class="v-ic">✋</span><span>Mão</span></button><button id="v-ajustar" title="Mostrar a folha inteira (Home)"><span class="v-ic">⤢</span><span>Ajustar</span></button><div class="v-pilha"><button id="v-mais" title="Aumentar">＋</button><button id="v-menos" title="Diminuir">－</button></div><button id="v-escuro" title="Fundo escuro, como no AutoCAD"><span class="v-ic">◐</span><span>Fundo</span></button></div><div class="v-grp-t">Ver</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="linha" title="Linha que funciona como cota, com ortogonal (L)"><span class="v-ic">📏</span><span>Linha-cota</span></button><button data-f="dist" title="Distância por um caminho de vários trechos (DI)"><span class="v-ic">〰</span><span>Distância</span></button><button data-f="area" title="Área e perímetro (AA)"><span class="v-ic">⬠</span><span>Área</span></button><button data-f="cal" title="Calibrar a escala por uma cota conhecida (CAL)"><span class="v-ic">⚖</span><span>Calibrar</span></button></div><div class="v-grp-t">Medir</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="circ" title="Círculo com raio (C)"><span class="v-ic">◯</span><span>Círculo</span></button><button data-f="ret" title="Retângulo por dois cantos ou por largura × altura (REC)"><span class="v-ic">▭</span><span>Retângulo</span></button><button data-f="texto" title="Texto (T)"><span class="v-ic">T</span><span>Texto</span></button></div><div class="v-grp-t">Desenhar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mover" title="Mover uma marcação: ponto base e destino (M ou MOVER)"><span class="v-ic">✥</span><span>Mover</span></button><button data-f="copiar" title="Copiar uma marcação (CP ou COPIAR)"><span class="v-ic">⎘</span><span>Copiar</span></button><button data-f="girar" title="Girar uma marcação: ponto base e ângulo (RO ou ROTATE), como no AutoCAD"><span class="v-ic">⟳</span><span>Girar</span></button><button id="v-desfazer" title="Desfazer (Ctrl+Z)"><span class="v-ic">↶</span><span>Desfazer</span></button></div><div class="v-grp-t">Editar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="contar" title="Contar preventivos com a legenda escolhida no painel da direita (CO)"><span class="v-ic">▣</span><span>Contar</span></button><button data-f="iguais" title="Marcar iguais: clique em um símbolo e o LEO marca todos os iguais desta folha na legenda escolhida (MI)"><span class="v-ic">⧉</span><span>Iguais</span></button><button data-f="pav" title="Marcar a área de um pavimento para contar por pavimento"><span class="v-ic">▤</span><span>Pavimento</span></button></div><div class="v-grp-t">Contar</div></div><div class="v-grp"><div class="v-grp-b"><div class="v-pilha"><button id="v-orto" title="Ortogonal: linhas só na horizontal e vertical (F8)">Orto F8</button><button id="v-agarrar" title="Agarrar nos pontos: fim, meio, centro e ponto mais próximo da linha (F3)">Agarrar F3</button></div></div><div class="v-grp-t">Modos</div></div></div>
+  <div id="v-ferr"><div class="v-grp"><div class="v-grp-b"><button id="v-procurar" title="Procura os DWF deste protocolo no Drive (pasta entrada)"><span class="v-ic">☁</span><span>Drive</span></button><label class="filelbl v-big" title="Abre um .dwf ou .dwfx do computador ou da pasta da rede"><span class="v-ic">📂</span><span>Abrir</span><input type="file" id="v-arq" accept=".dwf,.dwfx"></label></div><div class="v-grp-t">Arquivo</div></div><div class="v-grp"><div class="v-grp-b"><button id="v-memorial" title="Abre ao lado o memorial (Anexo B), a Declaração, a ART e o relatório anterior deste processo, que estão no Drive. Compara o memorial com a contagem."><span class="v-ic">📄</span><span>Memorial</span></button><button id="v-pendencias" title="Abre ao lado as pendências da revisão deste processo. O que você marca ou escreve aqui vale na revisão, e o que muda lá aparece aqui."><span class="v-ic">📋</span><span>Pendências</span></button></div><div class="v-grp-t">Processo</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mao" title="Mover a vista e selecionar (Esc)"><span class="v-ic">✋</span><span>Mão</span></button><button id="v-ajustar" title="Mostrar a folha inteira (Home)"><span class="v-ic">⤢</span><span>Ajustar</span></button><div class="v-pilha"><button id="v-mais" title="Aumentar">＋</button><button id="v-menos" title="Diminuir">－</button></div><button id="v-escuro" title="Fundo escuro, como no AutoCAD"><span class="v-ic">◐</span><span>Fundo</span></button></div><div class="v-grp-t">Ver</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="linha" title="Linha que funciona como cota, com ortogonal (L)"><span class="v-ic">📏</span><span>Linha-cota</span></button><button data-f="dist" title="Distância por um caminho de vários trechos (DI)"><span class="v-ic">〰</span><span>Distância</span></button><button data-f="area" title="Área e perímetro (AA)"><span class="v-ic">⬠</span><span>Área</span></button><button data-f="cal" title="Calibrar a escala por uma cota conhecida (CAL)"><span class="v-ic">⚖</span><span>Calibrar</span></button></div><div class="v-grp-t">Medir</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="circ" title="Círculo com raio (C)"><span class="v-ic">◯</span><span>Círculo</span></button><button data-f="ret" title="Retângulo por dois cantos ou por largura × altura (REC)"><span class="v-ic">▭</span><span>Retângulo</span></button><button data-f="lum" title="Alcance da luminária de emergência pela Tabela 1 da NT-18: escolha o fluxo e a altura e clique na luminária (LU)"><span class="v-ic">💡</span><span>Luminária</span></button><button data-f="texto" title="Texto (T)"><span class="v-ic">T</span><span>Texto</span></button></div><div class="v-grp-t">Desenhar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="mover" title="Mover uma marcação: ponto base e destino (M ou MOVER)"><span class="v-ic">✥</span><span>Mover</span></button><button data-f="copiar" title="Copiar uma marcação (CP ou COPIAR)"><span class="v-ic">⎘</span><span>Copiar</span></button><button data-f="girar" title="Girar uma marcação: ponto base e ângulo (RO ou ROTATE), como no AutoCAD"><span class="v-ic">⟳</span><span>Girar</span></button><button id="v-desfazer" title="Desfazer (Ctrl+Z)"><span class="v-ic">↶</span><span>Desfazer</span></button></div><div class="v-grp-t">Editar</div></div><div class="v-grp"><div class="v-grp-b"><button data-f="contar" title="Contar preventivos com a legenda escolhida no painel da direita (CO)"><span class="v-ic">▣</span><span>Contar</span></button><button data-f="iguais" title="Marcar iguais: clique em um símbolo e o LEO marca todos os iguais desta folha na legenda escolhida (MI)"><span class="v-ic">⧉</span><span>Iguais</span></button><button data-f="pav" title="Marcar a área de um pavimento para contar por pavimento"><span class="v-ic">▤</span><span>Pavimento</span></button></div><div class="v-grp-t">Contar</div></div><div class="v-grp"><div class="v-grp-b"><div class="v-pilha"><button id="v-orto" title="Ortogonal: linhas só na horizontal e vertical (F8)">Orto F8</button><button id="v-agarrar" title="Agarrar nos pontos: fim, meio, centro e ponto mais próximo da linha (F3)">Agarrar F3</button></div></div><div class="v-grp-t">Modos</div></div></div>
   <div id="v-opcoes">
     <span id="v-opc-circ" class="v-opc" hidden>Raio <input id="v-raio" style="width:60px" placeholder="m"> m <button id="v-raio-salvar" class="link" title="Guardar este raio nos seus raios salvos">★ salvar</button> <span id="v-raios"></span></span>
     <span id="v-opc-ret" class="v-opc" hidden>Largura <input id="v-ret-l" style="width:55px" placeholder="m"> × altura <input id="v-ret-a" style="width:55px" placeholder="m"> m (vazio = dois cantos)</span>
+    <span id="v-opc-lum" class="v-opc" hidden>Luminária <select id="v-lum-lm" aria-label="Fluxo da luminária"></select> altura máxima <select id="v-lum-alt" aria-label="Altura máxima da luminária"></select> instalada em <select id="v-lum-inst" aria-label="Onde a luminária fica"><option value="parede">parede</option><option value="teto">teto</option></select> <span id="v-lum-info" class="muted"></span></span>
     <span class="grow"></span>
     <span id="v-cal-info" class="small"></span> <button id="v-cal-tirar" class="link small" hidden>voltar à escala automática</button>
   </div>
@@ -512,7 +513,7 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
     <button id="v-dir-tg" class="v-tg" title="Ocultar o painel da contagem">›</button><aside id="v-dir" class="v-lado"></aside>
   </div>
   <div id="v-rodape">
-    <span class="small">Comando:</span> <input id="v-cmd" autocomplete="off" placeholder="L, DI, AA, C, REC, M, RO, CP, CO, CAL…" style="width:230px">
+    <span class="small">Comando:</span> <input id="v-cmd" autocomplete="off" placeholder="L, DI, AA, C, REC, LU, M, RO, CP, CO, CAL…" style="width:230px">
     <span id="v-dica" class="small muted"></span><span class="grow"></span>
     <span id="v-escala" class="small"></span> <span id="v-status" class="small muted"></span>
   </div>
@@ -6504,8 +6505,9 @@ function vAreaPts(q) { let a = 0; for (let j = 0; j < q.length; j++) { const [x1
 
 // ---------- agarrar (OSNAP) e ortogonal ----------
 function vAgarrar(pt) {
-  V.snap = null; if (!V.agarrar || V.arq?.tipo !== 'w2d') return pt;
-  const c = vPreparar(V.pi), tol = 9 / V.vista.s, [x, y] = pt; let best = null, bd = tol * tol;
+  V.snap = null; if (!V.agarrar || !V.arq) return pt;
+  // DWFx não tem os pontos do desenho: agarra só nas marcações
+  const c = V.arq.tipo === 'w2d' ? vPreparar(V.pi) : { pts: [], segs: [] }, tol = 9 / V.vista.s, [x, y] = pt; let best = null, bd = tol * tol;
   const P = c.pts;
   for (let j = 0; j < P.length; j += 4) {
     const dx = P[j] - x; if (dx > tol || dx < -tol) continue; const dy = P[j + 1] - y; if (dy > tol || dy < -tol) continue;
@@ -6513,7 +6515,7 @@ function vAgarrar(pt) {
     const dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; best = { p: [P[j], P[j + 1]], tipo: ['fim', 'meio', 'centro'][P[j + 2]] }; }
   }
   // pontos das marcações (para emendar medidas)
-  for (const it of vDadosPrancha().itens) for (const q of (it.pts || (it.c ? [it.c] : []))) { const dx = q[0] - x, dy = q[1] - y, dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; best = { p: q.slice(), tipo: 'fim' }; } }
+  for (const it of vDadosPrancha().itens) for (const [q, tipo] of vPontosItem(it)) { const dx = q[0] - x, dy = q[1] - y, dd = dx * dx + dy * dy; if (dd < bd) { bd = dd; best = { p: q.slice(), tipo }; } }
   if (!best) { // ponto mais próximo sobre uma linha
     const S = c.segs; let bs = (tol * 0.7) ** 2;
     for (let j = 0; j < S.length; j += 5) {
@@ -6528,13 +6530,20 @@ function vAgarrar(pt) {
   if (best) { V.snap = best; return best.p; }
   return pt;
 }
+// pontos de encaixe de uma marcação; retângulo: 4 cantos, meio de cada lado e centro
+function vPontosItem(it) {
+  if (it.tipo !== 'ret' && it.tipo !== 'pav') return (it.pts || (it.c ? [it.c] : [])).map(q => [q, 'fim']);
+  const q = vRetCantos(it);
+  return [...q.map(p => [p, 'fim']), ...q.map((p, j) => [vMeio(p, q[(j + 1) % 4]), 'meio']), [vMeio(q[0], q[2]), 'centro']];
+}
 function vOrto(pt, base) {
   if (!V.ortho || !base || V.snap) return pt;
   return Math.abs(pt[0] - base[0]) >= Math.abs(pt[1] - base[1]) ? [pt[0], base[1]] : [base[0], pt[1]];
 }
 function vPontoMouse(e) {
   const r = $('#v-canvas').getBoundingClientRect(); let pt = vPapel(e.clientX - r.left, e.clientY - r.top);
-  if (!['mao', 'contar', 'iguais'].includes(V.ferr)) { pt = vAgarrar(pt); if (['linha', 'dist', 'area', 'cal', 'mover', 'copiar', 'girar'].includes(V.ferr)) pt = vOrto(pt, V.pts[V.pts.length - 1]); }
+  if (V.ferr === 'lum' && V.pts.length) { V.snap = null; pt = vOrto(pt, V.pts[0]); }   // lado da frente: só a direção importa
+  else if (!['mao', 'contar', 'iguais'].includes(V.ferr)) { pt = vAgarrar(pt); if (['linha', 'dist', 'area', 'cal', 'mover', 'copiar', 'girar'].includes(V.ferr)) pt = vOrto(pt, V.pts[V.pts.length - 1]); }
   else V.snap = null;
   return pt;
 }
@@ -6547,6 +6556,7 @@ const V_FERR = {
   area: { nome: 'Área (AA)', dica: 'Clique os cantos; Enter, duplo clique ou botão direito fecha e mostra área e perímetro.' },
   circ: { nome: 'Círculo com raio (C)', dica: 'Com raio preenchido: clique o centro. Sem raio: clique o centro e um ponto do círculo, ou digite o raio e Enter.' },
   ret: { nome: 'Retângulo (REC)', dica: 'Clique dois cantos. Ou preencha largura × altura (m) e clique o canto.' },
+  lum: { nome: 'Alcance da luminária (LU)', dica: 'Clique na luminária; na parede, clique depois para o lado da frente.' },
   texto: { nome: 'Texto (T)', dica: 'Clique onde vai o texto, digite e Enter.' },
   contar: { nome: 'Contar (CO)', dica: 'Escolha a legenda no painel e clique sobre cada preventivo. Botão direito sobre uma marca apaga.' },
   iguais: { nome: 'Marcar iguais (MI)', dica: 'Clique em um símbolo, ou cerque-o com uma caixa: o LEO marca todos os iguais desta folha na legenda escolhida.' },
@@ -6565,7 +6575,7 @@ function vFerramenta(f) {
   if (f === 'contar' || f === 'iguais') Docs.seguirLegenda();
   V.movIt = (f === 'mover' || f === 'copiar' || f === 'girar') ? V.sel : null;
   document.querySelectorAll('#v-ferr button[data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === f));
-  $('#v-opc-circ').hidden = f !== 'circ'; $('#v-opc-ret').hidden = f !== 'ret'; vOpcoesVis();
+  $('#v-opc-circ').hidden = f !== 'circ'; $('#v-opc-ret').hidden = f !== 'ret'; $('#v-opc-lum').hidden = f !== 'lum'; vOpcoesVis();
   $('#v-dica').textContent = V_FERR[f].dica; $('#v-canvas').style.cursor = f === 'mao' ? 'grab' : 'crosshair';
   vDesenharPainel(); vPedirDesenho();
 }
@@ -6589,6 +6599,14 @@ function vClique(pt, e) {
     const a = V.pts[0]; V.pts = [];
     if (f === 'pav') { vTextoAbrir(pt, nome => { if (nome) vAdd({ tipo: 'pav', pts: [a, pt], texto: nome }); }, 'Nome do pavimento'); return; }
     const e1 = vEscalaEm(a); vAdd({ tipo: 'ret', pts: [a, pt], mmPorM: e1?.mmPorM || null }); return;
+  }
+  if (f === 'lum') {
+    const c = V.pts[0] || pt, e1 = vEscalaEm(c); if (!e1) { aviso('Sem escala neste ponto: use Calibrar.', 'erro'); V.pts = []; return; }
+    if (vLumEscolha().inst === 'parede') {
+      if (!V.pts.length) { V.pts = [pt]; vPedirDesenho(); return; }
+      if (Math.hypot(pt[0] - c[0], pt[1] - c[1]) * V.vista.s < 5) return;   // clique duplo: ainda sem direção
+    }
+    V.pts = []; vAdd(vLumRet(c, pt, e1.mmPorM)); return;
   }
   if (f === 'mover' || f === 'copiar') {
     if (!V.movIt) { V.movIt = vAcharItem(pt); V.sel = V.movIt; vStatusSel(); if (!V.movIt) aviso('Clique em cima de uma marcação.', 'info', 2500); vPedirDesenho(); return; }
@@ -6656,6 +6674,42 @@ function vTransladar(it, dx, dy) {
 const vRot = (p, c, a) => { const dx = p[0] - c[0], dy = p[1] - c[1], co = Math.cos(a), si = Math.sin(a); return [c[0] + dx * co - dy * si, c[1] + dx * si + dy * co]; };
 // retângulo e pavimento: pts = [canto de referência, canto oposto antes de girar] + ang (radianos) em volta do 1º canto
 function vRetCantos(it) { const [a, b] = it.pts, w = b[0] - a[0], h = b[1] - a[1], an = it.ang || 0; return [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => an ? vRot([a[0] + x, a[1] + y], a, an) : [a[0] + x, a[1] + y]); }
+const vMeio = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+// v55: ALCANCE DA LUMINÁRIA pela Tabela 1 da NT-18: fluxo (lm) → [altura máxima, distância máxima até a parede], em metros.
+// A linha vale na parede e no teto mesmo onde a tabela traz "-" numa das colunas (leitura definida pela DAT, INC-053).
+const V_LUM = {
+  300: [[1.8, 3.6], [2.2, 4.4]], 400: [[1.8, 3.6], [2.2, 4.4], [2.5, 5]],
+  500: [[1.8, 3.6], [2.2, 4.4], [2.5, 5], [2.8, 5.6], [3, 6]], 750: [[3.5, 7], [3.75, 7.5], [5, 7.5]],
+  1000: [[3.75, 7.5], [5, 7.5], [7, 7.5]], 1500: [[8, 7.5], [9, 7.5], [10, 7.5]], 2000: [[11, 7.5], [12, 7.5]],
+};
+function vLumEscolha() {
+  const lm = +$('#v-lum-lm').value, alt = +$('#v-lum-alt').value, inst = $('#v-lum-inst').value;
+  return { lm, alt, inst, dist: V_LUM[lm].find(l => l[0] === alt)[1] };
+}
+// Retângulo comum + o campo "lum". Parede: a luminária é o meio do 1º lado e "frente" dá a direção. Teto: é o centro.
+function vLumRet(c, frente, mmPorM) {
+  const lum = vLumEscolha(), d = lum.dist * mmPorM, parede = lum.inst === 'parede';
+  const ang = parede ? Math.atan2(c[0] - frente[0], frente[1] - c[1]) : 0, a = vRot([c[0] - d, parede ? c[1] : c[1] - d], c, ang);
+  return { tipo: 'ret', pts: [a, [a[0] + 2 * d, a[1] + (parede ? d : 2 * d)]], ang, mmPorM, lum };
+}
+const vLumPonto = it => { const q = vRetCantos(it); return vMeio(q[0], it.lum.inst === 'parede' ? q[1] : q[2]); };
+const vLumTexto = l => `${l.lm} lm · até ${vFmtM(l.alt)} m · ${l.inst}`;
+function vLumOpcoes() {   // refaz as alturas do fluxo escolhido e mostra as distâncias
+  const lm = $('#v-lum-lm').value, sel = $('#v-lum-alt'), antes = sel.value;
+  sel.innerHTML = ''; V_LUM[lm].forEach(([a]) => sel.append(h('option', { value: a }, vFmtM(a) + ' m')));
+  if (V_LUM[lm].some(l => l[0] === +antes)) sel.value = antes;
+  const l = vLumEscolha(); $('#v-lum-info').textContent = `${vFmtM(l.dist)} m para cada lado${l.inst === 'parede' ? ' e para a frente' : ''} · ${vFmtM(2 * l.dist)} m entre pontos (Tabela 1 da NT-18)`;
+  localStorage.setItem('rev.v.lum', JSON.stringify([l.lm, l.alt, l.inst])); vPedirDesenho();
+}
+function vLumIniciar() {
+  const lm = $('#v-lum-lm'), alt = $('#v-lum-alt'), inst = $('#v-lum-inst'); let g = null;
+  try { g = JSON.parse(localStorage.getItem('rev.v.lum')); } catch (e) { /* escolha guardada ilegível: começa no padrão */ }
+  Object.keys(V_LUM).forEach(k => lm.append(h('option', { value: k }, k + ' lm')));
+  const ok = Array.isArray(g) && V_LUM[g[0]]; lm.value = ok ? g[0] : 750; inst.value = ok && g[2] === 'teto' ? 'teto' : 'parede';
+  if (ok) { alt.append(h('option', { value: g[1] }, '')); alt.value = g[1]; }
+  vLumOpcoes();
+  for (const el of [lm, alt, inst]) { el.onchange = () => { V.pts = []; vLumOpcoes(); el.blur(); }; el.onkeydown = e => e.stopPropagation(); }
+}
 function vGirar(it, c, ang) {
   if (it.tipo === 'ret' || it.tipo === 'pav') { const [a, b] = it.pts, a2 = vRot(a, c, ang); it.pts = [a2, [a2[0] + b[0] - a[0], a2[1] + b[1] - a[1]]]; it.ang = (it.ang || 0) + ang; }
   else if (it.pts) it.pts = it.pts.map(q => vRot(q, c, ang));
@@ -6704,11 +6758,11 @@ function vComando(txt) {
   if (m) { vFerramenta('ret'); $('#v-ret-l').value = m[1]; $('#v-ret-a').value = m[2]; aviso(`Clique o canto do retângulo ${m[1]} × ${m[2]} m.`, 'info', 4000); return; }
   if (V.ferr === 'girar' && V.movIt && V.pts.length && /^-?\d+(?:[.,]\d+)?$/.test(t)) { vGirarFim(parseFloat(t.replace(',', '.')) * Math.PI / 180); return; }
   const n = vNum(t); if (n != null && /^[\d.,]+$/.test(t)) { if (!vNumeroDigitado(n)) aviso('Escolha uma ferramenta antes do número.', 'info'); return; }
-  const mapa = { L: 'linha', LINE: 'linha', LINHA: 'linha', DI: 'dist', DIST: 'dist', AA: 'area', AREA: 'area', ÁREA: 'area', C: 'circ', CIRCLE: 'circ', CIRCULO: 'circ', REC: 'ret', RECTANG: 'ret', RET: 'ret', T: 'texto', TEXTO: 'texto', DT: 'texto', MT: 'texto', CO: 'contar', CONTAR: 'contar', MI: 'iguais', IGUAIS: 'iguais', PAV: 'pav', CAL: 'cal', CALIBRAR: 'cal', S: 'mao', MAO: 'mao', M: 'mover', MOVE: 'mover', MOVER: 'mover', RO: 'girar', ROTATE: 'girar', ROTACIONAR: 'girar', ROTACAO: 'girar', ROTAÇÃO: 'girar', GIRAR: 'girar', MV: 'mover', CP: 'copiar', COPY: 'copiar', COPIAR: 'copiar' };
+  const mapa = { L: 'linha', LINE: 'linha', LINHA: 'linha', DI: 'dist', DIST: 'dist', AA: 'area', AREA: 'area', ÁREA: 'area', C: 'circ', CIRCLE: 'circ', CIRCULO: 'circ', REC: 'ret', RECTANG: 'ret', RET: 'ret', T: 'texto', TEXTO: 'texto', DT: 'texto', MT: 'texto', CO: 'contar', CONTAR: 'contar', MI: 'iguais', IGUAIS: 'iguais', PAV: 'pav', LU: 'lum', LUM: 'lum', LUMINARIA: 'lum', LUMINÁRIA: 'lum', CAL: 'cal', CALIBRAR: 'cal', S: 'mao', MAO: 'mao', M: 'mover', MOVE: 'mover', MOVER: 'mover', RO: 'girar', ROTATE: 'girar', ROTACIONAR: 'girar', ROTACAO: 'girar', ROTAÇÃO: 'girar', GIRAR: 'girar', MV: 'mover', CP: 'copiar', COPY: 'copiar', COPIAR: 'copiar' };
   if (mapa[t]) { vFerramenta(mapa[t]); return; }
   if (t === 'Z' || t === 'ZE' || t === 'ZOOM') { vAjustar(); return; }
   if (t === 'U' || t === 'UNDO') { vDesfazer(); return; }
-  aviso(`Comando "${txt}" não existe aqui. Use L, DI, AA, C, REC, T, CO, MI, M, CP, RO, CAL, Z.`, 'info', 5000);
+  aviso(`Comando "${txt}" não existe aqui. Use L, DI, AA, C, REC, LU, T, CO, MI, M, CP, RO, CAL, Z.`, 'info', 5000);
 }
 // caixinha de texto flutuante (sem prompt do navegador)
 function vTextoAbrir(pt, fim, ph) {
@@ -6727,6 +6781,7 @@ function vDesenharMarcas(g, d) {
   const rotulo = (txt, sx, sy, cor) => { g.font = 'bold 12px Arial, sans-serif'; g.lineWidth = 3.5; g.strokeStyle = V.escuro ? '#000' : '#fff'; g.lineJoin = 'round'; g.strokeText(txt, sx, sy); g.fillStyle = cor || V_COR_MED; g.fillText(txt, sx, sy); };
   const T = q => vTela(q[0], q[1]);
   const traco = (q, fechar, cor, w) => { g.beginPath(); q.forEach((p, j) => { const [x, y] = T(p); j ? g.lineTo(x, y) : g.moveTo(x, y); }); if (fechar) g.closePath(); g.strokeStyle = cor || V_COR_MED; g.lineWidth = w || 1.6; g.stroke(); };
+  const sombra = () => { g.fillStyle = V.escuro ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.10)'; g.fill(); };   // interior do alcance da luminária; no fundo preto, clareia
   const medidaSeg = (a, b, e, cor) => { const L = vComprimento(a, b, e); if (L == null) return; const [x1, y1] = T(a), [x2, y2] = T(b); rotulo(vFmtM(L) + ' m', (x1 + x2) / 2 + 4, (y1 + y2) / 2 - 4, cor); };
   // prévia do mover/copiar: a marcação acompanha o mouse a partir do ponto base
   let fant = null;
@@ -6741,9 +6796,13 @@ function vDesenharMarcas(g, d) {
     else if (it.tipo === 'circ') { const [x, y] = T(it.c), r = it.raio_m * it.mmPorM * V.vista.s; g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.strokeStyle = cor; g.lineWidth = w; g.stroke(); g.fillStyle = 'rgba(214,0,122,0.05)'; g.fill(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + r, y); g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]); rotulo('R ' + vFmtM(it.raio_m) + ' m', x + Math.min(r, 120) / 2, y - 5, cor); g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fillStyle = cor; g.fill(); }
     else if (it.tipo === 'ret' || it.tipo === 'pav') {
       const q = vRetCantos(it), c2 = it.tipo === 'pav' ? (sel ? '#ff9800' : '#0a7d32') : cor;
-      if (it.tipo === 'pav') g.setLineDash([8, 5]); traco(q, true, c2, w); g.setLineDash([]);
+      if (it.tipo === 'pav') g.setLineDash([8, 5]); traco(q, true, c2, w); g.setLineDash([]); if (it.lum) sombra();
       if (it.tipo === 'pav') { const t0 = q.reduce((m, p) => p[1] > m[1] || (p[1] === m[1] && p[0] < m[0]) ? p : m); const [x, y] = T(t0); rotulo('▭ ' + it.texto, x + 4, y + 15, c2); }
-      else if (it.mmPorM) { medidaSeg(q[0], q[1], it.mmPorM, cor); medidaSeg(q[1], q[2], it.mmPorM, cor); }
+      else {
+        if (it.mmPorM) { const j = it.lum ? 2 : 0; medidaSeg(q[j], q[j + 1], it.mmPorM, cor); medidaSeg(q[1], q[2], it.mmPorM, cor); }
+        const [x, y] = T(vMeio(q[0], q[2])); g.beginPath(); g.moveTo(x - 5, y); g.lineTo(x + 5, y); g.moveTo(x, y - 5); g.lineTo(x, y + 5); g.strokeStyle = cor; g.lineWidth = 1.4; g.stroke();   // centro
+        if (it.lum) { const [lx, ly] = T(vLumPonto(it)); g.beginPath(); g.arc(lx, ly, 4, 0, 7); g.fillStyle = cor; g.fill(); const t = vLumTexto(it.lum); g.font = 'bold 12px Arial, sans-serif'; rotulo(t, x - g.measureText(t).width / 2, y + 20, cor); }
+      }
     }
     else if (it.tipo === 'texto') { const [x, y] = T(it.c); g.save(); g.translate(x, y); if (it.ang) g.rotate(-it.ang); rotulo(it.texto, 0, 0, cor); g.restore(); }
     else if (it.tipo === 'marca') {
@@ -6770,6 +6829,11 @@ function vDesenharMarcas(g, d) {
     const c0 = V.pts[0], r = vNum($('#v-raio').value), e1 = vEscalaEm(c0 || m);
     if (e1 && (c0 || r)) { const cc = c0 || m, rr = c0 ? Math.hypot(m[0] - c0[0], m[1] - c0[1]) : r * e1.mmPorM; const [x, y] = T(cc); g.beginPath(); g.arc(x, y, rr * V.vista.s, 0, 7); g.strokeStyle = '#ff9800'; g.lineWidth = 1.4; g.stroke(); rotulo('R ' + vFmtM(rr / e1.mmPorM) + ' m', x + 8, y - 8, '#ff9800'); }
   }
+  if (f === 'lum') {
+    const c0 = V.pts[0], e1 = vEscalaEm(c0 || m), parede = vLumEscolha().inst === 'parede';
+    if (e1 && (parede ? c0 && (m[0] !== c0[0] || m[1] !== c0[1]) : true)) { const q = vRetCantos(vLumRet(c0 || m, m, e1.mmPorM)); traco(q, true, '#ff9800', 1.4); sombra(); medidaSeg(q[0], q[1], e1.mmPorM, '#ff9800'); medidaSeg(q[1], q[2], e1.mmPorM, '#ff9800'); }
+    if (c0) { const [x, y] = T(c0); g.beginPath(); g.arc(x, y, 4, 0, 7); g.fillStyle = '#ff9800'; g.fill(); }
+  }
   if (V.snap) { // marcador do agarrar
     const [x, y] = T(V.snap.p); g.strokeStyle = '#00a2ff'; g.lineWidth = 2; g.beginPath();
     if (V.snap.tipo === 'fim') g.rect(x - 6, y - 6, 12, 12); else if (V.snap.tipo === 'meio') { g.moveTo(x, y - 7); g.lineTo(x + 7, y + 6); g.lineTo(x - 7, y + 6); g.closePath(); }
@@ -6787,7 +6851,8 @@ function vAcharItem(pt, soMarca) {
     if (it.tipo === 'marca') { const meio = Math.max(vTamMarca() / 2, 3 / V.vista.s); dd = Math.max(0, Math.max(Math.abs(it.c[0] - pt[0]), Math.abs(it.c[1] - pt[1])) - meio) * 0.7 + (Math.hypot(it.c[0] - pt[0], it.c[1] - pt[1]) < meio ? 0 : 1e-6); }
     else if (it.tipo === 'texto') dd = Math.hypot(it.c[0] - pt[0], it.c[1] - pt[1]);
     else if (it.tipo === 'circ') dd = Math.min(Math.abs(Math.hypot(it.c[0] - pt[0], it.c[1] - pt[1]) - it.raio_m * it.mmPorM), Math.hypot(it.c[0] - pt[0], it.c[1] - pt[1]));
-    else { let q = it.pts; if (it.tipo === 'ret' || it.tipo === 'pav') { q = vRetCantos(it); q = [...q, q[0]]; } else if (it.tipo === 'area') q = [...q, q[0]]; for (let j = 1; j < q.length; j++) dd = Math.min(dd, dSeg(pt, q[j - 1], q[j])); }
+    else { let q = it.pts; if (it.tipo === 'ret' || it.tipo === 'pav') { q = vRetCantos(it); q = [...q, q[0]]; } else if (it.tipo === 'area') q = [...q, q[0]]; for (let j = 1; j < q.length; j++) dd = Math.min(dd, dSeg(pt, q[j - 1], q[j]));
+      if (it.tipo === 'ret') { const m = vMeio(q[0], q[2]); dd = Math.min(dd, Math.hypot(m[0] - pt[0], m[1] - pt[1])); } }   // também pelo centro
     if (dd < bd) { bd = dd; best = it; }
   }
   return best;
@@ -6795,7 +6860,7 @@ function vAcharItem(pt, soMarca) {
 function vStatusSel() {
   const it = V.sel; if (!it) { $('#v-sel').hidden = true; return; }
   const nomes = { linha: 'Linha-cota', dist: 'Distância', area: 'Área', circ: 'Círculo', ret: 'Retângulo', pav: 'Pavimento', texto: 'Texto', marca: 'Marca de contagem' };
-  $('#v-sel').hidden = false; $('#v-sel-txt').textContent = `${nomes[it.tipo] || it.tipo} selecionado` + (it.analista ? ` (${(analistaPorId(it.analista) || {}).nome_guerra || it.analista})` : '');
+  $('#v-sel').hidden = false; $('#v-sel-txt').textContent = `${it.lum ? 'Alcance da luminária' : nomes[it.tipo] || it.tipo} selecionado` + (it.analista ? ` (${(analistaPorId(it.analista) || {}).nome_guerra || it.analista})` : '');
 }
 
 // ---------- contagem ----------
@@ -6924,7 +6989,7 @@ function vRodapeCal() {
   $('#v-cal-info').textContent = pr?.cal ? vTextoEscala({ mmPorM: pr.cal, cal: true }) : ''; $('#v-cal-tirar').hidden = !pr?.cal; vOpcoesVis();
   const b = V.busca, bi = $('#v-busca-n'); if (bi) bi.textContent = b.termo ? (b.achados.length ? `${b.i + 1}/${b.achados.length}` : '0') : '';
 }
-const vOpcoesVis = () => { const o = $('#v-opcoes'); if (o) o.hidden = $('#v-opc-circ').hidden && $('#v-opc-ret').hidden && $('#v-cal-tirar').hidden; };
+const vOpcoesVis = () => { const o = $('#v-opcoes'); if (o) o.hidden = $('#v-opc-circ').hidden && $('#v-opc-ret').hidden && $('#v-opc-lum').hidden && $('#v-cal-tirar').hidden; };
 const vTamMarca = () => V.dados?.tam_marca || 6;
 function vDescrever(it) {
   const m = v => vFmtM(v) + ' m', e = it.mmPorM;
@@ -6932,13 +6997,14 @@ function vDescrever(it) {
   if (it.tipo === 'dist') { let t = 0; for (let j = 1; j < it.pts.length; j++) t += vComprimento(it.pts[j - 1], it.pts[j], e) || 0; return '〰 ' + (e ? m(t) : 'distância'); }
   if (it.tipo === 'area') return '⬠ ' + (e ? vFmtM(vAreaPts(it.pts) / e ** 2) + ' m²' : 'área');
   if (it.tipo === 'circ') return '◯ R ' + m(it.raio_m);
+  if (it.lum) return `💡 ${vLumTexto(it.lum)} · ${vFmtM(2 * it.lum.dist)} × ${vFmtM((it.lum.inst === 'parede' ? 1 : 2) * it.lum.dist)} m`;
   if (it.tipo === 'ret') return '▭ ' + (e ? `${vFmtM(Math.abs(it.pts[1][0] - it.pts[0][0]) / e)} × ${vFmtM(Math.abs(it.pts[1][1] - it.pts[0][1]) / e)} m` : 'retângulo');
   if (it.tipo === 'pav') return '▭ Pavimento: ' + it.texto;
   if (it.tipo === 'texto') return 'T ' + it.texto;
   return it.tipo;
 }
 function vCentrarItem(it) {
-  const q = it.pts || [it.c], x = q.reduce((s, p) => s + p[0], 0) / q.length, y = q.reduce((s, p) => s + p[1], 0) / q.length;
+  const q = it.tipo === 'ret' || it.tipo === 'pav' ? vRetCantos(it) : it.pts || [it.c], x = q.reduce((s, p) => s + p[0], 0) / q.length, y = q.reduce((s, p) => s + p[1], 0) / q.length;
   V.mexeu = true; V.vista = { s: V.vista.s, x: x - V.W / 2 / V.vista.s, y: y + V.H / 2 / V.vista.s }; vPedirDesenho();
 }
 function vStatus(t) { const el = $('#v-status'); if (el) el.textContent = t; }
@@ -7021,6 +7087,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('#v-ferr button[data-f]').forEach(b => b.onclick = () => vFerramenta(b.dataset.f));
   $('#v-raio-salvar').onclick = () => { const r = vNum($('#v-raio').value); if (!r) { aviso('Digite o raio em metros.', 'erro'); return; } if (!V.prefs.raios.includes(r)) V.prefs.raios = [...V.prefs.raios, r].sort((a, b) => a - b); vSalvarPrefs(); aviso(`Raio de ${String(r).replace('.', ',')} m salvo.`, 'ok', 2500); };
   for (const id of ['#v-raio', '#v-ret-l', '#v-ret-a']) { $(id).onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); }; $(id).oninput = vPedirDesenho; }
+  vLumIniciar();
   $('#v-cal-tirar').onclick = () => { const pr = vDadosPrancha(); V.desf.push({ op: 'cal', pi: V.pi, antes: pr.cal, it: {} }); pr.cal = null; vMudou(); };
   $('#nav-pranchas').onclick = () => vAbrir({});
   // setas para ocultar os painéis laterais (lembra no navegador)
