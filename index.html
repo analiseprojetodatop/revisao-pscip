@@ -4420,8 +4420,15 @@ async function aConferir() {
   }
 }
 setInterval(aConferir, 60000);
+// v60: o resultado ("LEO encontrou N pendências") é de uma análise anterior quando o processo já está numa Nª Análise maior,
+// ou quando voltou para a Triagem depois que ele saiu. Só deixa de aparecer: os dados do cartão e do Drive ficam.
+function aResultadoAnterior(c) {
+  const a = c.analise_auto; if (a?.estado !== 'pronta') return false;
+  if (a.analise_n == null && (c.hist || []).some(x => x.em > a.em && / → Triagem/.test(x.acao))) return true; // resultado de antes da v19: não guardava o número
+  return (a.analise_n || Infinity) < (c.analise_n || 1) || (c.coluna === 'triagem' && !!a.em && a.em < (c.movido || ''));
+}
 function aChip(c) {
-  const a = c.analise_auto; if (!a) return null;
+  const a = c.analise_auto; if (!a || aResultadoAnterior(c)) return null;
   const cls = a.estado === 'pronta' ? 'ok' : a.estado === 'erro' ? 'warn' : 'novo';
   const txt = A_ROTULO[a.estado] || 'Análise: ' + a.estado;
   return h('div', { class: 'small', onclick: e => e.stopPropagation() },
@@ -5188,7 +5195,7 @@ async function anSoEnviar(id) {
       + `Arquivos (${m.envio.length}):\n` + m.envio.map(x => `• ${x.nome}` + (x.de !== m.atual.nome ? `  (de ${x.de})` : '')).join('\n')
       + (m.avisos.length ? '\n\nAtenção:\n' + m.avisos.map(a => '• ' + a).join('\n') : '')
       + (AN_RODANDO.includes(c.analise_auto?.estado) ? '\n\n⚠ Já há uma análise em andamento para este processo.' : '')
-      + (c.analise_auto?.estado === 'pronta' ? '\n\n⚠ Já existe uma análise pronta: se o Claude analisar de novo, o pendencias.json desta análise será substituído.' : '')
+      + (c.analise_auto?.estado === 'pronta' && !aResultadoAnterior(c) ? '\n\n⚠ Já existe uma análise pronta: se o Claude analisar de novo, o pendencias.json desta análise será substituído.' : '')
       + `\n\nOs arquivos vão para Análises PSCIP › ${c.protocolo} › ${m.atual.nome} › entrada.` + (aMostrarPedido() ? ' Depois, no cartão, "copiar pedido ao Claude" copia o texto para pedir a análise (ex.: ao Duet).' : '');
     if (!confirm(msg)) return;
     t.passo('Enviando ao Drive…');
@@ -5255,13 +5262,13 @@ function anAvisarSemDrive(texto, analisada) {
 }
 function anBotao(c) {
   if (c.coluna !== 'analise' || c.tipo === 'fat') return null;
-  const a = c.analise_auto;
+  const a = aResultadoAnterior(c) ? null : c.analise_auto;
   return h('div', { class: 'k-campo' }, h('span', {}, 'Análise automática'),
     h('div', {}, h('button', { id: 'kc-analisar', class: 'prim', title: 'Inicia a análise do LEO com os documentos que já estão na pasta do processo no Drive', onclick: () => anAnalisar(c.id) }, 'Analisar'), ' ',
       h('button', { id: 'kc-so-drive', title: 'Manda os arquivos da pasta do processo (rede ou PC) ao Drive, sem iniciar a análise', onclick: () => anSoEnviar(c.id) }, 'Só enviar ao Drive'),
       ' ', h('button', { id: 'kc-do-siapi', title: 'Baixa do SIAPI a versão mais recente de cada documento (sem usar a pasta da rede), gera os PDFs dos DWF e manda ao Drive. Serve para mandar de casa.', onclick: () => anDoSiapi(c.id) }, 'Mandar ao Drive a partir do SIAPI'),
       a?.estado === 'no_drive' && aMostrarPedido() ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null,
-      h('span', { class: 'muted small' }, ' ' + (a ? `${A_ROTULO[a.estado] || a.estado}` + (a.em ? ` (${hora(a.em)})` : '') + (a.estado === 'pronta' && a.pendencias != null ? ` · LEO encontrou ${a.pendencias} ${a.pendencias === 1 ? 'pendência' : 'pendências'}` : '') : 'ainda não analisado pelo app'))));
+      h('span', { class: 'muted small' }, ' ' + (a ? `${A_ROTULO[a.estado] || a.estado}` + (a.em ? ` (${hora(a.em)})` : '') + (a.estado === 'pronta' && a.pendencias != null ? ` · LEO encontrou ${a.pendencias} ${a.pendencias === 1 ? 'pendência' : 'pendências'}` : '') : c.analise_auto ? 'esta análise ainda não foi feita pelo app' : 'ainda não analisado pelo app'))));
 }
 
 // ===== "Enviar todos ao Drive" (v20) =====
