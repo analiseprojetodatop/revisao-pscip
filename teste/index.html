@@ -1377,6 +1377,7 @@ function marcarDesconectado(msg) {
 async function aposConectar() {
   G.modoTeste = false; marcarConectado();
   if (S && !S.soLeitura) await conferirComDrive();
+  if (V.aberto && V.semConexao) vListarDrive(V.ctx.doc);   // o LEO Review estava esperando o login
   if (vGuia()) return;   // guia só do LEO Review: não carrega a Fila nem a lista
   if (typeof K !== 'undefined' && K.ativo) await kCarregar(); else await carregarLista();
 }
@@ -4108,9 +4109,21 @@ function tRegrasAnexoB(txt, dados, txtLinhas) {
   // v37: os campos são procurados primeiro na ordem do arquivo e, se não acha, no texto remontado pela posição
   const campo = (re, sub) => { for (const t of [txt, txtLinhas || '']) { const v = sub(tCampo(t, re) || ''); if (v[0]) return v; } return sub(''); };
   if (c.length < 100) return [{ documento: doc, verificacao: 'leitura', ok: null, detalhe: 'sem texto (digitalizado?): conferir modelo, endereço e RT à mão' }];
-  const novo = c.includes('normatecnica012025') && c.includes('arearegularizada') && c.includes('ademolir') && c.includes('aregularizar');
-  itens.push({ documento: doc, verificacao: 'modelo da NT-01/2025', ok: novo, detalhe: novo ? '' : 'não tem "NORMA TÉCNICA 01/2025" e os campos Área regularizada / A demolir / A regularizar',
-    motivo_devolucao: 'Anexo B fora do modelo vigente (NT-01/2025). Utilize o modelo atual do Anexo B.' });
+  // v57: procura também no texto remontado pela posição; "Nº 01/2025" e "NT-01/2025" valem; só manda devolver
+  // quando o texto é legível (tem palavras do memorial) e não tem o cabeçalho. Cabeçalho certo sem os campos de área = "?".
+  const cl = tColado(txtLinhas || ''), tem = k => k instanceof RegExp ? k.test(c) || k.test(cl) : c.includes(k) || cl.includes(k);
+  const cab = tem(/normatecnica(?:n|no|numero)?0?12025|nt0?12025/);
+  const faltaCampo = [['arearegularizada', 'Área regularizada'], ['ademolir', 'A demolir'], ['aregularizar', 'A regularizar']].filter(([k]) => !tem(k)).map(([, r]) => r);
+  const legivel = ['memorialdescritivo', 'autordoprojeto', 'proprietario', 'bombeiros', 'endereco'].filter(k => tem(k)).length >= 2;
+  const novo = cab && !faltaCampo.length;
+  const okModelo = novo ? true : !legivel ? null : false; // Datop 22/12: Anexo B reduzido (sem os campos de área) não é aceito
+  const detModelo = novo ? '' : !legivel ? 'não consegui ler o texto do PDF (letras trocadas ou sem texto): abra o PDF e confira o modelo, o endereço e o RT à mão'
+    : cab ? 'tem o cabeçalho da NT-01/2025, mas não achei o(s) campo(s) ' + faltaCampo.join(' / ')
+      + (!tem('caracteristicasdaedificacao') ? ' nem o item "Características da Edificação"' + (tem('centraldeglp') ? ' (parece um Anexo B só da central de GLP)' : '') : '') + ': modelo incompleto'
+    : 'não tem "NORMA TÉCNICA 01/2025"' + (faltaCampo.length ? ' nem o(s) campo(s) ' + faltaCampo.join(' / ') : '');
+  itens.push({ documento: doc, verificacao: 'modelo da NT-01/2025', ok: okModelo, detalhe: detModelo,
+    motivo_devolucao: cab ? 'Anexo B incompleto: faltam ' + (!tem('caracteristicasdaedificacao') ? 'o item "Características da Edificação" e ' : '') + 'o(s) campo(s) ' + faltaCampo.join(' / ') + '. Utilize o modelo completo do Anexo B da NT-01/2025, com todos os itens preenchidos.'
+      : 'Anexo B fora do modelo vigente (NT-01/2025). Utilize o modelo atual do Anexo B.' });
   // 1) Obra
   const [end, bai, mun] = campo(/1\)\s*Obra([\s\S]*?)2\)\s*Propriet/i, obra => [tCampo(obra, /Endere[çc]o\s*:\s*([^\n]*?)\s*(?:Bairro\s*:|\n|$)/i), tCampo(obra, /Bairro\s*:\s*([^\n]*?)\s*(?:Munic[ií]pio\s*:|\n|$)/i), tCampo(obra, /Munic[ií]pio\s*:\s*([^\n]*)/i)]);
   const g = k => { const v = dados['ENDEREÇO DO ESTABELECIMENTO / ' + k] || ''; return v === '-' ? '' : v; };
@@ -4125,7 +4138,7 @@ function tRegrasAnexoB(txt, dados, txtLinhas) {
     const b = tPalavrasEm(sBai, bai || end); if (b && b.falta.length) dif.push('bairro');
     if (sCid && !(mun ? tColado(mun).includes(tColado(sCid)) || tColado(sCid).includes(tColado(mun)) : tColado(anexo).includes(tColado(sCid)))) dif.push('município');
     itens.push({ documento: doc, verificacao: 'endereço × SIAPI', ok: !dif.length, detalhe: (dif.length ? 'diferente: ' + dif.join(', ') + '. ' : '') + `Anexo B: ${anexo} | SIAPI: ${siapi}`,
-      motivo_devolucao: `Endereço da obra no Anexo B (${anexo}) diferente do cadastrado no SIAPI (${siapi}).` });
+      motivo_devolucao: `Endereço da obra no Anexo B (${anexo}) diferente do cadastrado no SIAPI (${siapi}). Se o endereço errado for o cadastrado no SIAPI, será necessário abrir um novo protocolo com o endereço correto.` });
   }
   // 3) Autor do Projeto = RT (solicitante)
   const [nome, crea] = campo(/3\)\s*Autor do Projeto([\s\S]*?)4\)/i, aut => [tCampo(aut, /Nome\s*:\s*([^\n]*?)\s*(?:CREA|CAU|\n|$)/i), tCampo(aut, /CREA\s*\/?\s*(?:CAU)?\s*:\s*([^\n]*?)\s*(?:Contato|\n|$)/i)]);
@@ -5212,7 +5225,7 @@ async function anSoEnviar(id) {
       + `Arquivos (${m.envio.length}):\n` + m.envio.map(x => `• ${x.nome}` + (x.de !== m.atual.nome ? `  (de ${x.de})` : '')).join('\n')
       + (m.avisos.length ? '\n\nAtenção:\n' + m.avisos.map(a => '• ' + a).join('\n') : '')
       + (AN_RODANDO.includes(c.analise_auto?.estado) ? '\n\n⚠ Já há uma análise em andamento para este processo.' : '')
-      + (c.analise_auto?.estado === 'pronta' && !aResultadoAnterior(c) ? '\n\n⚠ Já existe uma análise pronta: se o Claude analisar de novo, o pendencias.json desta análise será substituído.' : '')
+      + (c.analise_auto?.estado === 'pronta' && (!aResultadoAnterior(c) || c.analise_auto.analise_n === m.atual.n) ? '\n\n⚠ Já existe uma análise pronta: se o Claude analisar de novo, o pendencias.json desta análise será substituído.' : '')
       + `\n\nOs arquivos vão para Análises PSCIP › ${c.protocolo} › ${m.atual.nome} › entrada.` + (aMostrarPedido() ? ' Depois, no cartão, "copiar pedido ao Claude" copia o texto para pedir a análise (ex.: ao Duet).' : '');
     if (!confirm(msg)) return;
     t.passo('Enviando ao Drive…');
@@ -6129,10 +6142,12 @@ function vBotaoOutro() {
 }
 // Fechar numa guia só do LEO Review fecha a guia, depois de gravar tudo
 async function vFecharGuia() {
+  const est = S;   // pendências mexidas no painel
   vStatus('Gravando antes de fechar…'); vSalvarAgora(); Docs.fechar(); Pend.fechar();
   for (let i = 0; salvando && i < 100; i++) await new Promise(r => setTimeout(r, 100));
   await V.gravacao;
   if (V.sujo && V.ctx?.protocolo && !confirm('Não consegui gravar as últimas marcações no Drive. Fechar mesmo assim e perder essas marcações?')) { vStatus('Marcações não gravadas.'); return; }
+  if (est && (salvando || est._pendenteDrive) && !confirm('As últimas mudanças nas pendências ainda não foram para o Drive. Elas estão guardadas neste computador e vão ao Drive quando você abrir a análise de novo aqui. Fechar mesmo assim?')) { vStatus('Pendências guardadas só neste computador.'); return; }
   V.aberto = false; clearTimeout(vSessaoT); try { sessionStorage.removeItem('rev.v.sessao'); sessionStorage.removeItem('rev.tela'); } catch (e) {}
   window.close();
   // o navegador só deixa fechar a guia que o app abriu; nas outras (link colado, por exemplo) mostra a Fila
@@ -6179,6 +6194,7 @@ function vInicio(msg, lista) {
 // procura os DWF/DWFx do protocolo no Drive: Análises PSCIP/<protocolo>/<Nª Análise>/entrada
 // doc: 'PSCIP' ou 'ARQ' = abre direto esse arquivo, sem mostrar a lista
 async function vListarDrive(doc) {
+  V.semConexao = false;
   const prot = ($('#v-prot').value || '').trim().toUpperCase();
   if (!prot) { vPedirProtocolo(); return; }
   if (prot !== V.ctx.protocolo) {
@@ -6188,7 +6204,7 @@ async function vListarDrive(doc) {
     Object.assign(V.ctx, { analise_n: 0, pasta: null, protPasta: null });
   }
   V.ctx.protocolo = prot; vDesenharPainel(); vPedirDesenho();   // outro protocolo: fecha já os documentos e as pendências do anterior
-  if (G.modoTeste || (!G.token && !localStorage.getItem('rev.ponte.senha'))) { vInicio('Sem conexão com o Google: entre no app para abrir do Drive, ou use "Abrir arquivo".'); return; }
+  if (G.modoTeste || (!G.token && !localStorage.getItem('rev.ponte.senha'))) { V.semConexao = true; vInicio('Sem conexão com o Google. Entre para abrir do Drive, ou use "Abrir" para um arquivo do computador.', h('button', { class: 'prim', onclick: () => $('#b-entrar').click() }, 'Entrar')); return; }
   vInicio('Procurando as pranchas de ' + prot + ' no Drive…');
   try {
     const raiz = cfg().pastaRaiz, esc = s => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -6344,7 +6360,7 @@ function vPedirDesenho() { if (!vRaf) vRaf = requestAnimationFrame(() => { vRaf 
 let vSessaoT = 0;
 function vGuardarSessao() {
   clearTimeout(vSessaoT); vSessaoT = setTimeout(() => {
-    try { if (V.aberto && V.arq) sessionStorage.setItem('rev.v.sessao', JSON.stringify({ nome: V.arq.nome, id: V.arq.id, prot: V.ctx.protocolo, n: V.ctx.analise_n, pasta: V.ctx.pasta, pi: V.pi, vista: V.vista, mexeu: V.mexeu, escuro: V.escuro, abaEsq: V.abaEsq, doc: Docs.abaAberta(), pend: Pend.aberto() })); } catch (e) {}
+    try { if (V.aberto && V.arq) sessionStorage.setItem('rev.v.sessao', JSON.stringify({ hash: location.hash, nome: V.arq.nome, id: V.arq.id, prot: V.ctx.protocolo, n: V.ctx.analise_n, pasta: V.ctx.pasta, pi: V.pi, vista: V.vista, mexeu: V.mexeu, escuro: V.escuro, abaEsq: V.abaEsq, doc: Docs.abaAberta(), pend: Pend.aberto() })); } catch (e) {}
   }, 400);
 }
 async function vGuardarArquivo(nome, buf) { try { await tIdb('readwrite', s => s.put({ nome, buf, ctx: JSON.parse(JSON.stringify(V.ctx || {})) }, 'v_ultimo')); } catch (e) {} }
@@ -6353,9 +6369,10 @@ async function vEsperarLogin() { for (let k = 0; k < 40 && !G.token && !G.modoTe
 async function vRestaurarSessao() {
   let ss = null; try { ss = JSON.parse(sessionStorage.getItem('rev.v.sessao') || 'null'); } catch (e) {}
   if (!ss || typeof tIdb !== 'function') return false;
+  if (vGuia() && ss.hash !== location.hash) return false;   // link de outro processo colado nesta guia
   let u = null; try { u = await tIdb('readonly', s => s.get('v_ultimo')); } catch (e) {}
   // o navegador guarda só o último arquivo aberto; se outra guia abriu outro depois, baixa de novo do Drive
-  if (u && (u.nome !== ss.nome || ss.prot != null && ((u.ctx?.protocolo || '') !== ss.prot || (u.ctx?.analise_n || 0) !== (ss.n || 0)))) u = null;
+  if (u && (u.nome !== ss.nome || ss.prot != null && ((u.ctx?.protocolo || '') !== ss.prot || u.ctx?.analise_n && u.ctx.analise_n !== ss.n))) u = null;
   if (!u && !ss.id) return false;
   await vEsperarLogin();
   await vAbrir({ protocolo: '' });
@@ -6607,33 +6624,48 @@ function vJuntarLista(base, meus, deles) {
   for (const r of deles) if (!M.has(r.id) && !B.has(r.id)) out.push(r);   // criado lá (se está na base e não aqui, foi apagado aqui)
   return out;
 }
+const V_PADRAO = { cal: null, unid: 'm' };   // criados ao abrir a folha: não contam como mexidos aqui
 function vJuntar(base, meu, deles) {
   const obj = x => x && typeof x === 'object' && !Array.isArray(x);
   for (const k of Object.keys(deles)) {
     if (k === 'itens' || k === 'legendas') meu[k] = vJuntarLista(base?.[k] || [], meu[k] || [], deles[k] || []);
     else if (obj(meu[k]) && obj(deles[k])) vJuntar(base?.[k], meu[k], deles[k]);
-    else if (vIgual(meu[k], base?.[k])) meu[k] = deles[k];
+    else if (vIgual(meu[k], base?.[k] ?? V_PADRAO[k])) meu[k] = deles[k];
   }
 }
+// devolve true se entrou alguma mudança do outro
 function vJuntarDados(dados, deles) {
-  const antes = dados.legendas || []; vJuntar(V_BASE.get(dados), dados, vClone(deles));
+  const eram = JSON.stringify([dados.legendas, dados.arquivos, dados.tam_marca]), antes = dados.legendas || []; vJuntar(V_BASE.get(dados), dados, vClone(deles));
   // legenda tirada numa guia, mas usada em marca feita na outra: continua
   const usadas = new Set(); for (const a of Object.values(dados.arquivos || {})) for (const p of Object.values(a.pranchas || {})) for (const it of p.itens || []) if (it.leg) usadas.add(it.leg);
-  for (const l of [...antes, ...(deles.legendas || [])]) if (usadas.has(l.id) && !dados.legendas.some(x => x.id === l.id)) dados.legendas.push(l);
+  for (const l of [...antes, ...(deles.legendas || [])]) if (usadas.has(l.id) && !dados.legendas.some(x => x.id === l.id)) dados.legendas.push(vClone(l));
+  return eram !== JSON.stringify([dados.legendas, dados.arquivos, dados.tam_marca]);
 }
 function vMostrarJuntado() {
   if (V.sel && !vDadosPrancha().itens.includes(V.sel)) { V.sel = null; vStatusSel(); }
-  vDesenharPainel(); vPedirDesenho();
+  if (V.legAtiva && !V.dados.legendas.some(l => l.id === V.legAtiva)) {
+    V.legAtiva = null; if (V.ferr === 'contar' || V.ferr === 'iguais') { vFerramenta('mao'); aviso('A legenda que você estava contando foi tirada em outra guia ou por outro analista. Escolha outra.', 'info', 8000); }
+  }
+  vPainelSemAtrapalhar(); vPedirDesenho();
+}
+// redesenhar o painel apaga o que está sendo digitado nele: espera sair do campo
+let vPainelT = 0;
+function vPainelSemAtrapalhar() {
+  clearTimeout(vPainelT); if (!V.aberto) return;
+  const a = document.activeElement;
+  if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.closest('#v-dir, #v-esq')) vPainelT = setTimeout(vPainelSemAtrapalhar, 500); else vDesenharPainel();
 }
 if (vCanal) vCanal.onmessage = ({ data: m }) => {   // outra guia deste navegador gravou o mesmo processo
   if (!V.aberto || !V.dados || !V.arq || V.ctx.protocolo !== m.protocolo || (V.ctx.analise_n || 1) !== m.analise_n) return;
   const b = V_BASE.get(V.dados); if (b && !((m.dados.atualizado_em || '') > (b.atualizado_em || ''))) return;   // aviso atrasado: já juntei
-  vJuntarDados(V.dados, m.dados); V_BASE.set(V.dados, m.dados); V.salvoEm = m.dados.atualizado_em; vMarcarSalvo(); vMostrarJuntado();
+  const mudou = vJuntarDados(V.dados, m.dados); V_BASE.set(V.dados, vClone(m.dados)); V.salvoEm = m.dados.atualizado_em; vMarcarSalvo(); if (mudou) vMostrarJuntado();
 };
 window.addEventListener('storage', e => {   // raios e legendas salvos em outra guia
-  if (e.newValue && e.key === 'rev.v.prefs.' + vQuem()) { try { V.prefs = Object.assign({ raios: [], legendas: [] }, JSON.parse(e.newValue)); } catch (x) { return; } if (V.aberto) vDesenharPainel(); }
+  if (e.newValue && e.key === 'rev.v.prefs.' + vQuem()) { try { V.prefs = Object.assign({ raios: [], legendas: [] }, JSON.parse(e.newValue)); } catch (x) { return; } vPainelSemAtrapalhar(); }
 });
 window.addEventListener('beforeunload', e => { if (V.aberto && vPodeGravar() && (V.sujo || V.salvando)) { vSalvarAgora(); e.preventDefault(); e.returnValue = ''; } });
+// link de outro processo colado numa guia já aberta
+window.addEventListener('hashchange', async () => { if (!vGuia()) return; vSalvarAgora(); await V.gravacao; location.reload(); });
 async function vCarregarDados() {
   await V.gravacao;   // ex.: voltou logo ao mesmo processo: lê depois de gravar
   V.dados = null; V.sujo = false; V.salvoEm = null;
@@ -6659,7 +6691,7 @@ function vSalvarAgora() {
       const gravar = async () => {
         pasta = await vPastaAnalise(true, ctx);
         const f = (await G.listar(`'${pasta}' in parents and name='${V_ARQ}' and trashed=false`, 'id'))[0];
-        if (f) { vJuntarDados(dados, JSON.parse(await G.texto(f.id))); if (V.dados === dados && V.arq) vMostrarJuntado(); }
+        if (f && vJuntarDados(dados, JSON.parse(await G.texto(f.id))) && V.dados === dados && V.arq) vMostrarJuntado();
         Object.assign(dados, { protocolo: ctx.protocolo, analise_n: ctx.analise_n || 1, atualizado_em: agora() });
         const foto = vClone(dados);   // o que for marcado durante o envio fica para a próxima gravação
         await G.gravarDoApp(V_ARQ, pasta, foto, { tipo: 'anotacoes_pranchas' });
@@ -7203,7 +7235,7 @@ function vDesenharPainel() {
         h('button', { class: 'link', title: 'Piscar as marcas desta legenda', onclick: () => vPiscar(at.id) }, 'piscar'), ' · ',
         h('button', { class: 'link', title: 'Guardar nas minhas legendas', onclick: () => { V.prefs.legendas = [...(V.prefs.legendas || []).filter(x => x.nome.toLowerCase() !== at.nome.toLowerCase()), { nome: at.nome, cor: at.cor }]; vSalvarPrefs(); aviso('Legenda guardada nas suas legendas.', 'ok', 3000); } }, '★ guardar'), ' · ',
         h('label', { class: 'link', title: 'Trocar a cor' }, 'cor ', h('input', { type: 'color', value: at.cor, style: 'width:22px;height:16px;padding:0;border:0', onchange: e => { at.cor = e.target.value; vMudou(); } })), ' · ',
-        h('button', { class: 'link', style: 'color:var(--er)', title: 'Tirar a legenda (só sem marcas)', onclick: () => { if (oa.total) { aviso('Apague as marcas desta legenda antes.', 'erro'); return; } V.dados.legendas = legs.filter(x => x !== at); V.legAtiva = null; vMudou(); } }, 'tirar'))) : null,
+        h('button', { class: 'link', style: 'color:var(--er)', title: 'Tirar a legenda (só sem marcas)', onclick: () => { if (vContar().out.get(at.id)?.total) { aviso('Apague as marcas desta legenda antes.', 'erro'); return; } V.dados.legendas = V.dados.legendas.filter(x => x !== at); V.legAtiva = null; vMudou(); } }, 'tirar'))) : null,
     legs.length > 1 ? h('table', { class: 'v-tab small' }, h('tr', {}, h('th', {}, 'Legenda'), h('th', { title: 'nesta folha' }, 'Folha'), h('th', {}, 'Total'), h('th', { title: 'Anexo B' }, 'An. B')),
       legs.map(l => { const o = out.get(l.id) || { prancha: 0, total: 0 }, a = Docs.daLegenda(l.id);
         return h('tr', { class: l.id === V.legAtiva ? 'on' : '', onclick: () => { V.legAtiva = l.id; vFerramenta('contar'); } }, h('td', {}, h('span', { class: 'v-q', style: `background:${l.cor}` }), ' ', l.nome), h('td', {}, o.prancha), h('td', {}, o.total), h('td', { class: a ? Docs.CLASSE[a.estado] || 'muted' : '', title: a ? a.frase : '' }, l.anexo_b || (a && a.decl != null ? a.decl + (a.legs.length > 1 ? '*' : '') : ''))); })) : null,
