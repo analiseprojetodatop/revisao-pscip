@@ -228,7 +228,7 @@ html[data-tema=escuro] .k-siapi .k-fechar{background:none}
 .k-siapi>button:not(.k-fechar)+.k-fechar{margin-left:0}
 .k-siapi>button.link{margin-right:auto}
 
-/* v23: Urgente/Evento único (listra preta) e 1 dia para vencer (listra amarela) */
+/* v23: Urgente/Evento único/Somente taxa (listra preta) e 1 dia para vencer (listra amarela) */
 .k-card.urg{border-left:4px solid #101828}.k-card.quase{border-left:4px solid #f5b700}
 .chip.urg{background:#101828;color:#fff}
 .k-prazo.quase{color:#7a4b00;background:#fef0c7;display:inline-block;border-radius:6px;padding:1px 6px}
@@ -2135,7 +2135,11 @@ const K_COLUNAS = [
   { id: 'fora', nome: 'Fora da fila', oculta: true }, // processo que saiu da fila no SIAPI (pagamento, autorização, cancelado, aprovado antigo): guarda tudo
 ];
 const K_TAXA = 'Gerar taxa';
-const K_ETIQUETAS = ['Urgente', 'Evento único', 'Comissão Técnica', 'Substituição', K_TAXA, 'Cancelado', 'Ver situação', 'Analisando'];
+const K_SO_TAXA = 'Somente taxa';
+// Prioridade: vão para o início da coluna, com listra e etiqueta pretas
+const K_PRIORIDADE = ['Urgente', 'Evento único', K_SO_TAXA];
+const kEhPrioridade = e => K_PRIORIDADE.some(p => kSemAcento(p) === kSemAcento(e));
+const K_ETIQUETAS = [...K_PRIORIDADE, 'Comissão Técnica', 'Substituição', K_TAXA, 'Cancelado', 'Ver situação', 'Analisando'];
 const kTodasEtiquetas = (q, extra = []) => [...new Set([...K_ETIQUETAS, ...((q && q.etiquetas_extra) || []), ...extra])];
 // Acerta quadros gravados por versões anteriores.
 function kMigrar(q) {
@@ -2146,6 +2150,10 @@ function kMigrar(q) {
   const semPri = l => [...new Set((l || []).map(e => kSemAcento(e) === 'prioridade' ? 'Urgente' : e))];
   for (const c of q.cartoes || []) { if (c.etiquetas?.length) c.etiquetas = semPri(c.etiquetas); if (c.etq_removidas?.length) c.etq_removidas = semPri(c.etq_removidas); }
   q.etiquetas_extra = q.etiquetas_extra.filter(e => kSemAcento(e) !== 'prioridade');
+  // v52: "Somente taxa" virou etiqueta fixa; a que alguém tenha criado à mão com outra escrita passa a ser a mesma
+  const soTaxa = l => [...new Set(l.map(e => kSemAcento(e) === 'somente taxa' ? K_SO_TAXA : e))];
+  for (const c of q.cartoes || []) { if (c.etiquetas?.length) c.etiquetas = soTaxa(c.etiquetas); if (c.etq_removidas?.length) c.etq_removidas = soTaxa(c.etq_removidas); }
+  q.etiquetas_extra = q.etiquetas_extra.filter(e => kSemAcento(e) !== 'somente taxa');
   for (const c of q.cartoes || []) if (c.etiquetas?.includes('Gerar taxa (substituição)')) c.etiquetas = [...new Set(c.etiquetas.map(e => e === 'Gerar taxa (substituição)' ? K_TAXA : e))];
   return q;
 }
@@ -2652,8 +2660,8 @@ function kFiltrados() {
     return true;
   });
 }
-// v23: Urgente e Evento único vão para o início da coluna, qualquer que seja o prazo
-const kUrgente = c => (c.etiquetas || []).some(e => /^(urgente|evento unico)$/.test(kSemAcento(e)));
+// Etiquetas de prioridade vão para o início da coluna; entre elas (e entre as demais) vale a data
+const kUrgente = c => (c.etiquetas || []).some(kEhPrioridade);
 function kOrdenar(col, cs) { const r = kOrdenarBase(col, cs); return [...r.filter(kUrgente), ...r.filter(c => !kUrgente(c))]; }
 function kOrdenarBase(col, cs) {
   if (col === 'analise') return cs.sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999') || (a.movido || '').localeCompare(b.movido || ''));
@@ -2713,7 +2721,7 @@ function kCartaoEl(c, hj) {
           (c.analise_n || 1) === 1 && (c.coluna === 'triagem' || c.coluna === 'analise') ? h('span', { class: 'chip novo1', title: '1ª análise (etiqueta automática)' }, 'Novo') : null, // v39: amarela como "Analisar Novo" do Trello
           a ? h('span', { class: 'k-anl', style: `background:${K_COR[a.id] || '#475467'}` }, a.nome_guerra) : null,
           !a && c.siapi_analista ? h('span', { class: 'muted small', title: 'Analista que aparece no SIAPI (não é a etiqueta da fila)' }, 'SIAPI: ' + c.siapi_analista) : null,
-          ...(c.etiquetas || []).map(e => h('span', { class: 'chip ' + (/^(urgente|evento unico)$/.test(kSemAcento(e)) ? 'urg' : kEhAnalisando(e) ? 'analisando' : '') }, e)),
+          ...(c.etiquetas || []).map(e => h('span', { class: 'chip ' + (kEhPrioridade(e) ? 'urg' : kEhAnalisando(e) ? 'analisando' : '') }, e)),
           fatsAbertos ? h('span', { class: 'chip warn' }, 'FAT: responder' + (fatsAbertos > 1 ? ' ×' + fatsAbertos : '')) : null,
           (c.fats || []).length && !fatsAbertos ? h('span', { class: 'chip ok' }, 'FAT respondido') : null),
         c.coluna === 'fora' ? h('div', { class: 'muted small' }, c.fora_manual ? 'Tirado da fila à mão' : 'No SIAPI: ' + (c.siapi_coluna || '?')) : null,
