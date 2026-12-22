@@ -5689,16 +5689,21 @@ const Iguais = (() => {
     const t = (a, b) => a.subs.some(s => { for (let i = 0; i < s.length; i += 2) { if (cobre(b, s[i], s[i + 1], f)) return true; if (i && cobre(b, (s[i] + s[i - 2]) / 2, (s[i + 1] + s[i - 1]) / 2, f)) return true; } return false; });
     return encosta(p, q, f) && (t(p, q) || t(q, p));
   }
+  // miolo: contorno com desenho bem menor dentro (triângulo do extintor com o quadrado). Já é um símbolo completo: o que só encosta nele por fora é vizinho
+  const area = p => (p.x1 - p.x0) * (p.y1 - p.y0);
+  const miolo = T => T.filter(a => !a.cheio && a.subs[0].length > 6 && T.some(b => b !== a && contida(b, a, 0) && area(b) < 0.5 * area(a) && b.L > 0.1 * a.L)).sort((a, b) => area(b) - area(a))[0];
+  // etiqueta de sinalização: contorno com um código dentro (E5, E05, S12)
+  const etiqueta = (fo, p) => fo.letras.some(t => /^[A-Z]{1,2}\d{1,2}$/i.test(t.s) && t.x > p.x0 && t.x < p.x1 && t.y > p.y0 && t.y < p.y1);
   function doClique(fo, x, y, tol) {
     const p0 = pecaNoClique(fo, x, y, tol); if (!p0) return null;
-    const ix = fo.fam(p0.fam), T = [medir(p0)];
+    const ix = fo.fam(p0.fam), T = [medir(p0)], naEtiqueta = etiqueta(fo, p0);
     // outros lugares com a mesma peça (amostra), cada um com os jeitos ainda possíveis
     let outros = parecidas(ix, p0, e => e > 0.95 && e < 1.05).filter(([p]) => p !== p0);
     if (outros.length > 120) { const n = outros.length / 120; outros = Array.from({ length: 120 }, (_, i) => outros[Math.floor(i * n)]); }
     let inst = outros.map(([p, e]) => jeitos(p0, p, e));
-    for (let volta = 0; volta < 12; volta++) {
-      const c = uniao(T), D = lado(c); let entrou = false;
-      const viz = ix.l.filter(p => !T.includes(p) && encosta(p, c, PERTO) && lado(p) <= MAX_MODELO && (contida(p, c, 0.05) || contida(c, p, 0.05) || T.some(t => toca(p, t))));
+    // põe no modelo as vizinhas que se repetem nos outros símbolos; diz se entrou alguma
+    const crescer = viz => {
+      let entrou = false; const D = lado(uniao(T));
       const novas = [], fraco = soRisco(T);   // então vale a vizinha que mais se repete
       const exige = fraco ? 2 : 0.6 * inst.length;
       for (const p of viz) {
@@ -5714,6 +5719,13 @@ const Iguais = (() => {
         if (inst.length >= 2 && ficam.length < exige) continue;
         T.push(p); if (inst.length >= 2) inst = ficam; entrou = true;
       }
+      return entrou;
+    };
+    for (let volta = 0; volta < 12; volta++) {
+      const c = uniao(T);
+      const viz = ix.l.filter(p => !T.includes(p) && encosta(p, c, PERTO) && lado(p) <= MAX_MODELO), dentroFora = p => contida(p, c, 0.05) || contida(c, p, 0.05);
+      // primeiro o que está dentro ou em volta; o que só encosta vem depois, e só se o símbolo ainda não tem miolo
+      const entrou = crescer(viz.filter(dentroFora)) || (!miolo(T) && crescer(viz.filter(p => !dentroFora(p) && (naEtiqueta || !etiqueta(fo, p)) && T.some(t => toca(p, t)))));
       if (!entrou || T.length > 400) break;
     }
     // o miolo sempre entra, mesmo se varia: é ele que separa o extintor ABC do de CO2
@@ -5728,8 +5740,21 @@ const Iguais = (() => {
     const c = { x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) }, por = new Map();
     for (const p of fo.pecas) if (p.fam !== 'b' && contida(p, c, 0)) { const l = por.get(p.fam); if (l) l.push(p); else por.set(p.fam, [p]); }
     const peso = l => l.reduce((s, p) => s + medir(p).L, 0) * (l[0].fam === 'n' ? 0.05 : 1);
-    const T = [...por.values()].sort((a, b) => peso(b) - peso(a))[0];
-    if (!T) return null; const u = uniao(T); return { fam: T[0].fam, T, c: u, m: meio(u), risco: T.length < 2 && soRisco(T), d: lado(u), letra: letraEm(fo, meio(u), lado(u)) };
+    let T = [...por.values()].sort((a, b) => peso(b) - peso(a))[0];
+    if (!T) return null;
+    // a caixa pode ter pegado a etiqueta ao lado, inteira ou um pedaço (que continua fora da caixa): não é do símbolo
+    const m = miolo(T);
+    if (m) {
+      const fora = fo.fam(T[0].fam).l.filter(p => !contida(p, c, 0) && encosta(p, c, PERTO)), resto = new Set(T.filter(p => !contida(p, m, 0.05)));
+      T = T.filter(p => !resto.has(p));
+      // o que está em volta do miolo, em grupos de peças que se encostam: a etiqueta pode vir em vários arcos
+      for (const p of resto) {
+        const g = [p]; resto.delete(p);
+        for (const a of g) for (const b of resto) if (toca(a, b) || contida(b, uniao(g), 0)) { g.push(b); resto.delete(b); }
+        if (!etiqueta(fo, uniao(g)) && !g.some(a => fora.some(b => toca(a, b)))) T.push(...g);
+      }
+    }
+    const u = uniao(T); return { fam: T[0].fam, T, c: u, m: meio(u), risco: T.length < 2 && soRisco(T), d: lado(u), letra: letraEm(fo, meio(u), lado(u)) };
   }
 
   // ---------- procurar ----------
