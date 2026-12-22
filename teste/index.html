@@ -6781,6 +6781,7 @@ function vDesenharMarcas(g, d) {
   const rotulo = (txt, sx, sy, cor) => { g.font = 'bold 12px Arial, sans-serif'; g.lineWidth = 3.5; g.strokeStyle = V.escuro ? '#000' : '#fff'; g.lineJoin = 'round'; g.strokeText(txt, sx, sy); g.fillStyle = cor || V_COR_MED; g.fillText(txt, sx, sy); };
   const T = q => vTela(q[0], q[1]);
   const traco = (q, fechar, cor, w) => { g.beginPath(); q.forEach((p, j) => { const [x, y] = T(p); j ? g.lineTo(x, y) : g.moveTo(x, y); }); if (fechar) g.closePath(); g.strokeStyle = cor || V_COR_MED; g.lineWidth = w || 1.6; g.stroke(); };
+  const sombra = () => { g.fillStyle = V.escuro ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.10)'; g.fill(); };   // interior do alcance da luminária; no fundo preto, clareia
   const medidaSeg = (a, b, e, cor) => { const L = vComprimento(a, b, e); if (L == null) return; const [x1, y1] = T(a), [x2, y2] = T(b); rotulo(vFmtM(L) + ' m', (x1 + x2) / 2 + 4, (y1 + y2) / 2 - 4, cor); };
   // prévia do mover/copiar: a marcação acompanha o mouse a partir do ponto base
   let fant = null;
@@ -6795,7 +6796,7 @@ function vDesenharMarcas(g, d) {
     else if (it.tipo === 'circ') { const [x, y] = T(it.c), r = it.raio_m * it.mmPorM * V.vista.s; g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.strokeStyle = cor; g.lineWidth = w; g.stroke(); g.fillStyle = 'rgba(214,0,122,0.05)'; g.fill(); g.beginPath(); g.moveTo(x, y); g.lineTo(x + r, y); g.setLineDash([5, 4]); g.stroke(); g.setLineDash([]); rotulo('R ' + vFmtM(it.raio_m) + ' m', x + Math.min(r, 120) / 2, y - 5, cor); g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fillStyle = cor; g.fill(); }
     else if (it.tipo === 'ret' || it.tipo === 'pav') {
       const q = vRetCantos(it), c2 = it.tipo === 'pav' ? (sel ? '#ff9800' : '#0a7d32') : cor;
-      if (it.tipo === 'pav') g.setLineDash([8, 5]); traco(q, true, c2, w); g.setLineDash([]);
+      if (it.tipo === 'pav') g.setLineDash([8, 5]); traco(q, true, c2, w); g.setLineDash([]); if (it.lum) sombra();
       if (it.tipo === 'pav') { const t0 = q.reduce((m, p) => p[1] > m[1] || (p[1] === m[1] && p[0] < m[0]) ? p : m); const [x, y] = T(t0); rotulo('▭ ' + it.texto, x + 4, y + 15, c2); }
       else {
         if (it.mmPorM) { const j = it.lum ? 2 : 0; medidaSeg(q[j], q[j + 1], it.mmPorM, cor); medidaSeg(q[1], q[2], it.mmPorM, cor); }
@@ -6830,7 +6831,7 @@ function vDesenharMarcas(g, d) {
   }
   if (f === 'lum') {
     const c0 = V.pts[0], e1 = vEscalaEm(c0 || m), parede = vLumEscolha().inst === 'parede';
-    if (e1 && (parede ? c0 && (m[0] !== c0[0] || m[1] !== c0[1]) : true)) { const q = vRetCantos(vLumRet(c0 || m, m, e1.mmPorM)); traco(q, true, '#ff9800', 1.4); medidaSeg(q[0], q[1], e1.mmPorM, '#ff9800'); medidaSeg(q[1], q[2], e1.mmPorM, '#ff9800'); }
+    if (e1 && (parede ? c0 && (m[0] !== c0[0] || m[1] !== c0[1]) : true)) { const q = vRetCantos(vLumRet(c0 || m, m, e1.mmPorM)); traco(q, true, '#ff9800', 1.4); sombra(); medidaSeg(q[0], q[1], e1.mmPorM, '#ff9800'); medidaSeg(q[1], q[2], e1.mmPorM, '#ff9800'); }
     if (c0) { const [x, y] = T(c0); g.beginPath(); g.arc(x, y, 4, 0, 7); g.fillStyle = '#ff9800'; g.fill(); }
   }
   if (V.snap) { // marcador do agarrar
