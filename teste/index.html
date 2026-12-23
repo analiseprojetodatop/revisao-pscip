@@ -5008,6 +5008,60 @@ function apAcharChancelas(linhas) {
   }
   return achadas;
 }
+// v71: chancela que veio como imagem (ex.: figura colada no Revit → DWFx) não tem texto. Aí procura o desenho na página:
+// moldura vermelha com as duas linhas vermelhas de dentro, nas proporções do quadro oficial (alt./larg. 0,645; linhas em 49% e 68% da altura).
+// d = pixels RGBA. Devolve [{ x0, x1, y1, y2 }]: as duas linhas (y1 a de cima), em pixels.
+function apQuadrosNaImagem(d, w, h, minLarg) {
+  const verm = (x, y) => { const i = (y * w + x) * 4; return d[i] - Math.max(d[i + 1], d[i + 2]) > 70; };
+  const riscos = []; let abertos = []; // riscos horizontais vermelhos: linhas de pixels seguidas com quase as mesmas pontas
+  for (let y = 0; y < h; y++) {
+    const linha = [];
+    for (let x = 0; x < w; x++) {
+      if (!verm(x, y)) continue;
+      const ini = x; let fim = x;
+      for (x++; x < w && x - fim <= 3; x++) if (verm(x, y)) fim = x; // emenda das imagens deixa falha de 1 ou 2 pixels
+      if (fim - ini >= minLarg) linha.push({ x0: ini, x1: fim });
+    }
+    abertos = linha.map(l => {
+      const t = abertos.find(t => Math.abs(t.x0 - l.x0) <= 4 && Math.abs(t.x1 - l.x1) <= 4);
+      if (t) { t.y1 = y; t.x0 = Math.min(t.x0, l.x0); t.x1 = Math.max(t.x1, l.x1); return t; }
+      const n = { ...l, y0: y, y1: y }; riscos.push(n); return n;
+    });
+  }
+  for (const t of riscos) t.y = (t.y0 + t.y1) / 2;
+  const achados = [], finos = riscos.filter(t => t.y1 - t.y0 < (t.x1 - t.x0) * .04);
+  for (const cima of finos) for (const baixo of finos) {
+    const larg = cima.x1 - cima.x0, alt = baixo.y - cima.y, tol = larg * .025, perto = (a, b, t = .04) => Math.abs(a - b) < t;
+    if (!perto(alt / larg, .645, .06) || Math.abs(cima.x0 - baixo.x0) > tol || Math.abs(cima.x1 - baixo.x1) > tol) continue;
+    const dentro = f => finos.find(t => perto((t.y - cima.y) / alt, f) && perto((t.x1 - t.x0) / larg, .905, .05) && Math.abs(t.x0 + t.x1 - cima.x0 - cima.x1) < tol * 2);
+    const l1 = dentro(.49), l2 = dentro(.68);
+    if (l1 && l2 && !achados.some(a => perto(a.y1, l1.y, larg * .1) && perto(a.x0, l1.x0, larg * .1))) achados.push({ x0: l1.x0, x1: l1.x1, y1: l1.y, y2: l2.y });
+  }
+  return achados;
+}
+// desenha as páginas pedidas (100 pontos por polegada) e procura o quadro. Devolve { nº da página: chancelas } no formato de apAcharChancelas
+async function apChancelasDesenhadas(bytes, numeros) {
+  const pdfjs = await tPdfjs(), doc = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false }).promise, por = {};
+  try {
+    for (const n of numeros) {
+      try {
+        const p = await doc.getPage(n), v1 = p.getViewport({ scale: 1 });
+        const vp = p.getViewport({ scale: Math.min(100 / 72, Math.sqrt(20e6 / (v1.width * v1.height))) }); // folha enorme: até 20 milhões de pixels
+        const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+        const g = c.getContext('2d', { willReadFrequently: true });
+        await p.render({ canvasContext: g, viewport: vp }).promise;
+        por[n] = apQuadrosNaImagem(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height, 90 * vp.scale).map(q => {
+          // pontas do meio da faixa, em pontos da página (que pode estar girada): dão a direção e o lugar do texto
+          const y = (q.y1 + q.y2) / 2, [xa, ya] = vp.convertToPdfPoint(q.x0, y), [xb, yb] = vp.convertToPdfPoint(q.x1, y), larg = Math.hypot(xb - xa, yb - ya);
+          const ux = (xb - xa) / larg, uy = (yb - ya) / larg, xm = (xa + xb) / 2, ym = (ya + yb) / 2;
+          return { linha: { ux, uy }, s: xm * ux + ym * uy, n: ym * ux - xm * uy, tamQuadro: (q.y2 - q.y1) / vp.scale * .45, largQuadro: larg };
+        });
+        c.width = c.height = 0; // solta a memória da folha
+      } catch (e) { console.warn('chancela, página ' + n, e); por[n] = []; } // não desenhou: a página cai no aviso "escreva à mão"
+    }
+  } finally { await doc.destroy(); }
+  return por;
+}
 async function apChancelarPrancha(PDFLib, bytes, texto) {
   const paginas = await apTextoPaginas(bytes);
   const doc = await apAbrirPdf(PDFLib, bytes);
@@ -5015,8 +5069,10 @@ async function apChancelarPrancha(PDFLib, bytes, texto) {
   const fonte = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
   const pags = doc.getPages(), semChancela = [];
   let feitas = 0;
-  paginas.forEach((linhas, k) => {
-    const ch = apAcharChancelas(linhas);
+  const achadas = paginas.map(apAcharChancelas), semTexto = achadas.flatMap((ch, k) => ch.length ? [] : [k + 1]);
+  const desenhadas = semTexto.length ? await apChancelasDesenhadas(bytes, semTexto) : {};
+  achadas.forEach((porTexto, k) => {
+    const ch = porTexto.length ? porTexto : desenhadas[k + 1];
     if (!ch.length) { semChancela.push(k + 1); return; }
     for (const c of ch) {
       let tam = c.tamQuadro * 1.45; const w = fonte.widthOfTextAtSize(texto, tam);
