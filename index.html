@@ -294,6 +294,14 @@ body.v-aberto{overflow:hidden}
 .k-card .k-prazo{font-size:14px}
 .k-card .k-pegar{font-size:13.5px}
 .chip.analisando,html[data-tema=escuro] .chip.analisando{background:#0055cc;color:#fff}
+/* v72: etiquetas com cor escolhida e janela de etiquetas */
+.chip.cor{box-shadow:0 0 0 1px #8080804d}
+.k-etq{display:inline-flex;align-items:center;gap:2px}.k-etq-lapis{padding:0 4px;height:auto}
+#dlg-etiquetas{width:min(560px,94vw)}#ke-lista{max-height:56vh;overflow:auto;border:1px solid var(--bd);border-radius:8px}
+.ke-linha{display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid var(--bd)}.ke-linha:last-child{border-bottom:0}
+.ke-edita{display:block;background:var(--bg);padding:10px}.ke-topo,.ke-cores{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ke-cores .ke-cor{width:30px;height:30px;padding:0;border-radius:8px;border:1px solid var(--bd)}.ke-cores .ke-cor.padrao{width:auto;padding:0 10px;font-size:13px}
+.ke-cores .on{outline:3px solid var(--ac);outline-offset:1px}.k-campo .ke-cores input[type=color]{width:38px;height:30px;padding:2px;vertical-align:middle}
 /* v46: documentos do processo ao lado da prancha */
 #v-area{min-width:220px}#v-doc{position:relative;flex:0 1 auto;width:min(520px,75%);min-width:280px;display:flex;flex-direction:column;border-left:1px solid var(--bd);background:var(--card)}#v-doc[hidden]{display:none}
 #v-doc-puxar{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:4;touch-action:none}#v-doc-puxar:hover{background:var(--ac);opacity:.4}
@@ -433,6 +441,7 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
           <button id="k-dwf-antigos" title="Copia da pasta da rede para o Drive o DWF dos processos que estão no Drive sem ele (analisados antes da triagem mandar a pasta entrada), para abrir no visualizador de pranchas">DWF antigos ao Drive</button>
           <button id="k-pastas-antigas" title="Copia os processos antigos da pasta da rede para o destino, com nomes e pastas normalizados">Pastas antigas</button>
           <div class="k-menu-tit">Fila</div>
+          <button id="k-etiquetas" title="Trocar o nome e a cor das etiquetas dos cartões">Etiquetas</button>
           <button id="k-trello" title="Traz para a fila os cartões do quadro antigo do Trello (arquivo JSON exportado), por padrão só os processos que não são do SIAPI">Importar do Trello</button>
           <button id="k-copias" title="Cópias de segurança da fila">Cópias de segurança</button>
         </div>
@@ -710,6 +719,12 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
   <p class="small" id="ini-texto"></p>
   <p><button id="ini-sim" class="prim">Sim</button> <span class="muted small">Inicia a análise do Claude na nuvem (usa o limite da assinatura).</span></p>
   <p><button id="ini-nao">Não</button> <span class="muted small">Os arquivos ficam no Drive, e a análise pode ser pedida depois.</span></p>
+</dialog>
+<dialog id="dlg-etiquetas">
+  <h2 style="margin-top:0">Etiquetas da fila</h2>
+  <p class="small">O nome e a cor valem para toda a equipe, em todos os cartões.</p>
+  <div id="ke-lista"></div>
+  <p><input id="ke-nova" placeholder="Nova etiqueta" maxlength="40" style="width:200px"> <button id="ke-criar">Criar</button> <span class="grow"></span> <button id="ke-fechar">Fechar</button></p>
 </dialog>
 <dialog id="dlg-cartao">
   <div id="kc-corpo"></div>
@@ -2152,6 +2167,44 @@ const K_PRIORIDADE = ['Urgente', 'Evento único', K_SO_TAXA];
 const kEhPrioridade = e => K_PRIORIDADE.some(p => kSemAcento(p) === kSemAcento(e));
 const K_ETIQUETAS = [...K_PRIORIDADE, 'Comissão Técnica', 'Substituição', K_TAXA, 'Cancelado', 'Ver situação', 'Analisando'];
 const kTodasEtiquetas = (q, extra = []) => [...new Set([...K_ETIQUETAS, ...((q && q.etiquetas_extra) || []), ...extra])];
+// v72: as etiquetas fixas têm regra no app pelo nome (prioridade, taxa, Analisando): só a cor muda. As outras podem trocar de nome ou ser apagadas.
+const kEtqFixa = e => K_ETIQUETAS.some(x => kSemAcento(x) === kSemAcento(e));
+const kEtqUso = (q, e) => q.cartoes.filter(c => (c.etiquetas || []).includes(e)).length;
+const kEtqTodasDoQuadro = q => kTodasEtiquetas(q, q.cartoes.flatMap(c => c.etiquetas || []));
+// cor escolhida pela equipe: q.etq_cores = { nome sem acento: '#rrggbb' }; sem cor escolhida, vale a cor padrão do app
+const K_ETQ_CORES = [['Verde', '#1f845a'], ['Verde-limão', '#94c748'], ['Amarelo', '#f5cd47'], ['Laranja', '#fea362'], ['Vermelho', '#c9372c'], ['Rosa', '#e774bb'],
+  ['Roxo', '#6e5dc6'], ['Azul', '#0055cc'], ['Azul-claro', '#6cc3e0'], ['Cinza', '#626f86']];
+const kEtqCor = (q, e) => { const c = q?.etq_cores?.[kSemAcento(e)]; return /^#[0-9a-f]{6}$/i.test(c || '') ? c.toLowerCase() : ''; };
+// letra escura ou branca, a que tiver mais contraste com o fundo
+function kLetraSobre(cor) {
+  const [r, g, b] = [1, 3, 5].map(i => { const x = parseInt(cor.slice(i, i + 2), 16) / 255; return x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; });
+  return .2126 * r + .7152 * g + .0722 * b > .19 ? '#101828' : '#ffffff';
+}
+function kEtqChip(e, cor = kEtqCor(K.q, e)) {
+  return h('span', { class: 'chip ' + (cor ? 'cor' : kEhPrioridade(e) ? 'urg' : kEhAnalisando(e) ? 'analisando' : ''), style: cor ? `background:${cor};color:${kLetraSobre(cor)}` : null }, e);
+}
+function kEtqPintar(q, e, cor) { q.etq_cores ||= {}; if (cor) q.etq_cores[kSemAcento(e)] = cor; else delete q.etq_cores[kSemAcento(e)]; }
+// Troca o nome (para = novo nome) ou apaga (para = '') em todos os cartões. O nome antigo fica em etq_removidas para a leitura do SIAPI não o trazer de volta.
+function kEtqTrocar(q, de, para) {
+  if (!kEtqTodasDoQuadro(q).includes(de)) return; // um colega já trocou ou apagou
+  const lista = l => [...new Set((l || []).flatMap(e => e === de ? (para ? [para] : []) : [e]))];
+  q.etiquetas_extra = lista(q.etiquetas_extra);
+  if (para && !kEtqTodasDoQuadro(q).includes(para)) q.etiquetas_extra.push(para);
+  for (const c of q.cartoes) {
+    if (!c.etiquetas?.includes(de)) continue;
+    c.etiquetas = lista(c.etiquetas);
+    c.etq_removidas = [...new Set([...(c.etq_removidas || []).filter(e => e !== para), de])];
+    kHist(c, para ? `Etiqueta "${de}" agora se chama "${para}"` : `Etiqueta "${de}" apagada da fila`);
+  }
+  const cor = kEtqCor(q, de); kEtqPintar(q, de, ''); if (para && cor) kEtqPintar(q, para, cor);
+}
+// Cria a etiqueta na hora (não espera salvar o cartão), para já poder ganhar cor. Devolve o nome que vale.
+function kEtqCriar(txt) {
+  const n = txt.trim().replace(/\s+/g, ' '); if (!n) return '';
+  const igual = kEtqTodasDoQuadro(K.q).find(e => kSemAcento(e) === kSemAcento(n)); if (igual) return igual;
+  kAplicar(q => { if (!kTodasEtiquetas(q).some(e => kSemAcento(e) === kSemAcento(n))) q.etiquetas_extra.push(n); });
+  return n;
+}
 // Acerta quadros gravados por versões anteriores.
 function kMigrar(q) {
   q.etiquetas_extra ||= [];
@@ -2285,7 +2338,7 @@ async function kGravar() {
 const kEstado = t => { const e = $('#k-estado'); if (e) e.textContent = t; };
 // Atualiza sozinho a cada 30 segundos enquanto a fila está aberta (para ver o que os colegas mudaram).
 setInterval(async () => {
-  if (!K.ativo || !kModoDrive() || K.pendentes.length || K.gravando || !K.arqId || document.hidden || $('#dlg-cartao')?.open) return;
+  if (!K.ativo || !kModoDrive() || K.pendentes.length || K.gravando || !K.arqId || document.hidden || $('#dlg-cartao')?.open || $('#dlg-etiquetas')?.open) return;
   try {
     const meta = await (await G.api(`https://www.googleapis.com/drive/v3/files/${K.arqId}?fields=properties&supportsAllDrives=true`)).json();
     if (+(meta.properties?.versao || 0) !== K.versao) await kCarregar();
@@ -2329,7 +2382,7 @@ function kRestaurar(copia, deOnde) {
   if (!confirm(`Restaurar a fila de ${deOnde}? (${copia.cartoes.length} cartões, gravada em ${hora(copia.atualizado)})\n\nO quadro atual é trocado por ela para todos. Antes, uma cópia do quadro atual vai para a pasta backup do Drive.`)) return;
   const antes = JSON.stringify(K.q, null, 2);
   if (kModoDrive() && K.pastaId) kPastaBackup().then(id => G.criar(`antes_de_restaurar_${agora().replace(/[:.]/g, '-')}.json`, id, antes, { tipo: 'backup-kanban' })).catch(() => {});
-  kAplicar(q => { q.cartoes = JSON.parse(JSON.stringify(copia.cartoes)); q.etiquetas_extra = [...(copia.etiquetas_extra || [])];
+  kAplicar(q => { q.cartoes = JSON.parse(JSON.stringify(copia.cartoes)); q.etiquetas_extra = [...(copia.etiquetas_extra || [])]; q.etq_cores = { ...copia.etq_cores };
     q.importacoes.push({ em: agora(), quem: kQuem(), origem: 'Restaurado de ' + deOnde }); }, 'Fila restaurada.');
   $('#dlg-copias').close();
 }
@@ -2732,7 +2785,7 @@ function kCartaoEl(c, hj) {
           (c.analise_n || 1) === 1 && (c.coluna === 'triagem' || c.coluna === 'analise') ? h('span', { class: 'chip novo1', title: '1ª análise (etiqueta automática)' }, 'Novo') : null, // v39: amarela como "Analisar Novo" do Trello
           a ? h('span', { class: 'k-anl', style: `background:${K_COR[a.id] || '#475467'}` }, a.nome_guerra) : null,
           !a && c.siapi_analista ? h('span', { class: 'muted small', title: 'Analista que aparece no SIAPI (não é a etiqueta da fila)' }, 'SIAPI: ' + c.siapi_analista) : null,
-          ...(c.etiquetas || []).map(e => h('span', { class: 'chip ' + (kEhPrioridade(e) ? 'urg' : kEhAnalisando(e) ? 'analisando' : '') }, e)),
+          ...(c.etiquetas || []).map(e => kEtqChip(e)),
           fatsAbertos ? h('span', { class: 'chip warn' }, 'FAT: responder' + (fatsAbertos > 1 ? ' ×' + fatsAbertos : '')) : null,
           (c.fats || []).length && !fatsAbertos ? h('span', { class: 'chip ok' }, 'FAT respondido') : null),
         c.coluna === 'fora' ? h('div', { class: 'muted small' }, c.fora_manual ? 'Tirado da fila à mão' : 'No SIAPI: ' + (c.siapi_coluna || '?')) : null,
@@ -2817,15 +2870,14 @@ function kEditar(id, v0) {
       campo('Ligar a um protocolo (opcional)', h('input', { placeholder: 'AP0000.0000.2026-00', oninput: e => v.ligar = e.target.value.trim() })));
   } else {
     const etq = new Set(v.etiquetas || []);
-    v.novasEtq ||= [];
-    const lista = kTodasEtiquetas(K.q, [...(c.etiquetas || []), ...v.novasEtq]);
+    const lista = kTodasEtiquetas(K.q, c.etiquetas || []);
     const novaEtq = h('input', { placeholder: 'Nova etiqueta', style: 'width:180px', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); criarEtq(); } } });
     function criarEtq() {
-      const n = novaEtq.value.trim().replace(/\s+/g, ' '); if (!n) return;
-      const igual = lista.find(x => kSemAcento(x) === kSemAcento(n));
-      if (!igual) v.novasEtq.push(n);
-      etq.add(igual || n); v.etiquetas = [...etq]; ev0();
+      const n = kEtqCriar(novaEtq.value); if (!n) return;
+      etq.add(n); v.etiquetas = [...etq]; ev0();
     }
+    // nome trocado ou etiqueta apagada na janela de etiquetas: o que está marcado aqui e ainda não foi salvo acompanha
+    const editarEtq = e => kEtqAbrir(e, (de, para) => { v.etiquetas = [...new Set((v.etiquetas || []).flatMap(x => x === de ? (para ? [para] : []) : [x]))]; }, ev0);
     corpo.append(h('h2', { style: 'margin-top:0' }, c.protocolo),
       campo('Interessado', h('input', { value: v.interessado || '', oninput: e => v.interessado = e.target.value })),
       h('div', { class: 'k-linha' },
@@ -2834,7 +2886,8 @@ function kEditar(id, v0) {
         campo('Analista', kSelect([['', '— ninguém —'], ...ANALISTAS.map(a => [a.id, a.posto + ' ' + a.nome_guerra])], v.analista_id || '', x => v.analista_id = x)),
         campo('Prazo interno', h('input', { type: 'date', value: v.prazo || '', oninput: e => v.prazo = e.target.value }))),
       h('div', { class: 'k-campo' }, h('span', {}, 'Etiquetas'), h('div', { class: 'k-etqs' },
-        ...lista.map(e => h('label', {}, h('input', { type: 'checkbox', checked: etq.has(e), onchange: ev => { ev.target.checked ? etq.add(e) : etq.delete(e); v.etiquetas = [...etq]; } }), ' ' + e)),
+        ...lista.map(e => h('span', { class: 'k-etq' }, h('label', {}, h('input', { type: 'checkbox', checked: etq.has(e), onchange: ev => { ev.target.checked ? etq.add(e) : etq.delete(e); v.etiquetas = [...etq]; } }), ' ', kEtqChip(e)),
+          h('button', { class: 'link k-etq-lapis', title: `Editar a etiqueta "${e}"`, 'aria-label': `Editar a etiqueta ${e}`, onclick: () => editarEtq(e) }, '✎'))),
         h('span', { class: 'k-nova-etq' }, novaEtq, h('button', { class: 'link', onclick: criarEtq }, '+ acrescentar')))),
       h('div', { class: 'k-campo' }, h('span', {}, 'FAT deste processo'),
         h('div', {}, ...(v.fats || []).map((f, i) => h('div', { class: 'k-fat' }, h('span', {}, f.numero),
@@ -2864,7 +2917,6 @@ function kEditar(id, v0) {
       if ((v.analista_id || '') !== (x.analista_id || '')) kHist(x, 'Analista: ' + ((analistaPorId(v.analista_id) || {}).nome_guerra || 'ninguém'));
       x.analista_id = v.analista_id; x.interessado = v.interessado;
       // etiquetas: aplica só o que a pessoa mudou (não apaga o que outro colega ou o SIAPI pôs nesse meio tempo)
-      for (const n of v.novasEtq || []) if (!kTodasEtiquetas(q).some(e => kSemAcento(e) === kSemAcento(n))) q.etiquetas_extra.push(n);
       const novas = new Set(v.etiquetas || []);
       const pos = etqOrig.filter(e => !novas.has(e)), por = [...novas].filter(e => !etqOrig.includes(e) && !(saiu && kEhAnalisando(e)));
       x.etiquetas = [...new Set([...(x.etiquetas || []).filter(e => !pos.includes(e)), ...por])];
@@ -2882,6 +2934,62 @@ function kEditar(id, v0) {
     d.close(); kAplicar(q => { const x = kCartao(q, id); if (x) { kMover(x, 'fora'); x.fora_manual = true; } }, 'Guardado em "Fora da fila" (marque "Mostrar fora da fila" para ver).');
   };
   if (!d.open) d.showModal();
+}
+// ---------- etiquetas: nome e cor (v72) ----------
+// aberta: etiqueta que já abre em edição. aoTrocar(de, para) avisa o cartão que está aberto por baixo; aoFechar redesenha esse cartão.
+function kEtqAbrir(aberta, aoTrocar, aoFechar) {
+  const d = $('#dlg-etiquetas'), lista = $('#ke-lista'), nova = $('#ke-nova');
+  let mudou = false;
+  function linha(e) {
+    const n = kEtqUso(K.q, e), uso = n ? `em ${n} ${n > 1 ? 'cartões' : 'cartão'}` : 'sem uso';
+    if (e !== aberta) return h('div', { class: 'ke-linha' }, kEtqChip(e), h('span', { class: 'muted small' }, uso), h('span', { class: 'grow' }),
+      h('button', { class: 'link', 'aria-label': `Editar a etiqueta ${e}`, onclick: () => { aberta = e; desenhar(); } }, '✎ editar'));
+    const fixa = kEtqFixa(e); let cor = kEtqCor(K.q, e);
+    const nome = h('input', { id: 'ke-nome', value: e, maxlength: 40, disabled: fixa, oninput: () => ver(), onkeydown: ev => { if (ev.key === 'Enter') { ev.preventDefault(); salvar(); } } });
+    const erro = h('p', { class: 'erro small', role: 'alert' }), previa = h('span', {}), outra = h('input', { type: 'color', title: 'Outra cor', 'aria-label': 'Outra cor', oninput: ev => { cor = ev.target.value; ver(); } });
+    const bolas = [['Cor padrão', ''], ...K_ETQ_CORES].map(([t, x]) => h('button', { class: 'ke-cor' + (x ? '' : ' padrao'), 'data-cor': x, title: t, 'aria-label': t, style: x ? 'background:' + x : null, onclick: () => { cor = x; ver(); } }, x ? '' : 'Padrão'));
+    const texto = () => nome.value.trim().replace(/\s+/g, ' ');
+    function ver() {
+      erro.textContent = '';
+      previa.replaceChildren(kEtqChip(texto() || e, cor));
+      bolas.forEach(b => { b.classList.toggle('on', b.dataset.cor === cor); b.setAttribute('aria-pressed', b.dataset.cor === cor); });
+      outra.value = cor || '#626f86'; outra.classList.toggle('on', !!cor && !K_ETQ_CORES.some(x => x[1] === cor));
+    }
+    function salvar() {
+      const para = fixa ? e : texto(), pinta = cor;
+      if (!para) return void (erro.textContent = 'Escreva o nome da etiqueta.');
+      if (kEtqTodasDoQuadro(K.q).some(x => x !== e && kSemAcento(x) === kSemAcento(para))) return void (erro.textContent = `Já existe a etiqueta "${para}". Escolha outro nome.`);
+      if (para !== e || pinta !== kEtqCor(K.q, e)) {
+        kAplicar(q => { if (para !== e) kEtqTrocar(q, e, para); kEtqPintar(q, para, pinta); }, 'Etiqueta salva.');
+        mudou = true; if (para !== e) aoTrocar?.(e, para);
+      }
+      aberta = null; desenhar();
+    }
+    function apagar() {
+      if (!confirm(`Apagar a etiqueta "${e}"?` + (n ? `\n\nEla sai de ${n} ${n > 1 ? 'cartões' : 'cartão'}, para toda a equipe.` : ''))) return;
+      kAplicar(q => kEtqTrocar(q, e, ''), 'Etiqueta apagada.');
+      mudou = true; aoTrocar?.(e, ''); aberta = null; desenhar();
+    }
+    ver();
+    return h('div', { class: 'ke-linha ke-edita' },
+      h('div', { class: 'ke-topo' }, previa, h('span', { class: 'muted small' }, uso)),
+      h('label', { class: 'k-campo' }, h('span', {}, 'Nome'), nome), erro,
+      fixa ? h('p', { class: 'muted small' }, 'Etiqueta do próprio LEO: o nome não muda, só a cor.' + (kEhPrioridade(e) ? ' A listra preta e o lugar no topo da coluna continuam.' : ''))
+        : n ? h('p', { class: 'muted small' }, `O nome novo vale para ${n > 1 ? `os ${n} cartões que usam` : 'o cartão que usa'} esta etiqueta.`) : null,
+      h('div', { class: 'k-campo' }, h('span', {}, 'Cor'), h('div', { class: 'ke-cores' }, ...bolas, h('label', { class: 'small' }, outra, ' outra'))),
+      h('div', { class: 'ke-topo' }, h('button', { class: 'prim', id: 'ke-salvar', onclick: salvar }, 'Salvar etiqueta'), h('button', { onclick: () => { aberta = null; desenhar(); } }, 'Cancelar'), h('span', { class: 'grow' }),
+        fixa ? null : h('button', { class: 'link', id: 'ke-apagar', style: 'color:var(--er)', onclick: apagar }, 'Apagar etiqueta')));
+  }
+  function desenhar() {
+    lista.replaceChildren(...kEtqTodasDoQuadro(K.q).map(linha));
+    lista.querySelector('.ke-edita')?.scrollIntoView({ block: 'nearest' });
+  }
+  const criar = () => { const n = kEtqCriar(nova.value); if (!n) return; nova.value = ''; mudou = true; aberta = n; desenhar(); };
+  $('#ke-criar').onclick = criar; nova.value = '';
+  nova.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); criar(); } };
+  $('#ke-fechar').onclick = () => d.close();
+  d.onclose = () => { if (mudou) aoFechar?.(); };
+  d.showModal(); desenhar();
 }
 function kSelect(opcoes, val, ao) {
   const s = h('select', { onchange: e => ao(e.target.value) }, ...opcoes.map(([v, t]) => h('option', { value: v }, t))); s.value = val ?? ''; return s;
@@ -2924,6 +3032,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#k-so-fat').onchange = e => { K.filtro.fat = e.target.checked; kDesenhar(); };
   $('#k-fora').onchange = e => { K.filtro.fora = e.target.checked; kDesenhar(); };
   $('#k-copias').onclick = kMostrarCopias;
+  $('#k-etiquetas').onclick = () => { if (K.q) kEtqAbrir(); };
   $('#k-trello').onclick = e => { e.target.closest('details')?.removeAttribute('open'); kTrelloAbrir(); };
   $('#tr-arq').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) kArquivoTrello(f); };
   $('#tr-so-antigos').onchange = kTrelloDesenhar; $('#tr-fat').onchange = kTrelloDesenhar;
