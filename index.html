@@ -4953,7 +4953,8 @@ function aChip(c) {
 //     e pede confirmação. As pastas "Nª Análise" não mudam.
 // O texto entra como caixa de texto (FreeText, "máquina de escrever" do Acrobat): dá para ajustar no Acrobat antes de assinar.
 // Assinaturas (analista e CMT da OBM) continuam fora do app. O app não aprova nada no SIAPI.
-// O Anexo B vem certificado pelo RT (não deixa anotar): como no iLovePDF, a assinatura já feita sai da cópia preenchida.
+// Anexo B assinado (v73): o carimbo é acrescentado no fim do arquivo (apSalvarAcrescimo), sem reescrever o que foi assinado, como o Foxit faz.
+// Nas pranchas, se houver assinatura, ela ainda sai da cópia (apTirarAssinaturas).
 
 const AP_COR = [1, 0, 0];
 const AP_ANEXO = 'Anexo B';
@@ -5038,7 +5039,9 @@ function apCaixa(PDFLib, doc, pagina, fonte, texto, { s, n, l, tam, alinhar = 'c
     NM: PDFString.of('pscip-' + Math.random().toString(36).slice(2)), AP: { N: apRef },
   });
   if (rot) annot.set(PDFName.of('Rotate'), PDFNumber.of((rot + 360) % 360));
-  pagina.node.addAnnot(doc.context.register(annot));
+  // direto na lista de anotações: o addAnnot da pdf-lib também mexe no conteúdo da página, o que invalidaria assinaturas
+  const lista = pagina.node.lookup(PDFName.of('Annots')), ref = doc.context.register(annot);
+  if (lista) lista.push(ref); else pagina.node.set(PDFName.of('Annots'), doc.context.obj([ref]));
   return rect;
 }
 
@@ -5074,6 +5077,59 @@ function apTirarAssinaturas(PDFLib, doc) {
   }
   if (tiradas) af.delete(PDFName.of('SigFlags'));
   return tiradas;
+}
+// assinaturas digitais já feitas: { total, travada }. travada = quem assinou proibiu mudanças (certificou, ou marcou "bloquear documento")
+function apAssinaturas(PDFLib, doc) {
+  const { PDFName, PDFDict, PDFArray } = PDFLib, N = t => PDFName.of(t), res = { total: 0, travada: false };
+  const nivel = d => d instanceof PDFDict ? d.lookup(N('P'))?.asNumber?.() : undefined; // 1 = nenhuma mudança
+  const ver = campo => {
+    if (!(campo instanceof PDFDict)) return;
+    const kids = campo.lookup(N('Kids')); if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) ver(kids.lookup(i));
+    const v = campo.lookup(N('V')); if (!(v instanceof PDFDict) || !v.has(N('ByteRange'))) return;
+    res.total++;
+    const refs = v.lookup(N('Reference')), niveis = [nivel(campo.lookup(N('Lock')))];
+    if (refs instanceof PDFArray) for (let i = 0; i < refs.size(); i++) niveis.push(nivel(refs.lookup(i)?.lookup?.(N('TransformParams'))));
+    if (niveis.includes(1)) res.travada = true;
+  };
+  const af = doc.catalog.lookup(N('AcroForm')), campos = af instanceof PDFDict ? af.lookup(N('Fields')) : null;
+  if (campos instanceof PDFArray) for (let i = 0; i < campos.size(); i++) ver(campos.lookup(i));
+  const perms = doc.catalog.lookup(N('Perms')); if (perms instanceof PDFDict && perms.has(N('DocMDP'))) res.travada = true; // certificado: no máximo preencher campos
+  return res;
+}
+// Grava só o que é novo, no fim do arquivo original (atualização incremental do PDF): os bytes assinados não mudam.
+// primeiro = nº do 1º objeto novo; pagina = a página que ganhou anotações.
+async function apSalvarAcrescimo(PDFLib, doc, original, primeiro, pagina) {
+  const { PDFName, PDFRef, PDFHexString } = PDFLib, ctx = doc.context, bytes = new Uint8Array(original);
+  await doc.flush(); // grava a fonte nova no documento
+  const txt = (a, b) => { let t = ''; for (let i = a; i < b; i++) t += String.fromCharCode(bytes[i]); return t; };
+  const fim = [...txt(Math.max(0, bytes.length - 2048), bytes.length).matchAll(/startxref\s+(\d+)\s+%%EOF/g)].pop(), anterior = fim ? +fim[1] : -1;
+  const indice = anterior >= 0 ? txt(anterior, Math.min(bytes.length, anterior + 40)) : '', tabela = /^\s*xref/.test(indice);
+  if (!tabela && !/^\s*\d+\s+\d+\s+obj/.test(indice)) throw new Error('não reconheci a estrutura deste PDF assinado');
+  // o que gravar: os objetos novos e o que segura a lista de anotações (a própria lista, se for um objeto à parte, ou a página)
+  const lista = pagina.node.get(PDFName.of('Annots')), alterado = lista instanceof PDFRef ? lista : pagina.ref;
+  const objs = ctx.enumerateIndirectObjects().filter(([ref]) => ref.objectNumber >= primeiro || ref === alterado);
+  const partes = [bytes], entradas = []; let pos = bytes.length;
+  const por = t => { const b = Uint8Array.from(t, c => c.charCodeAt(0)); partes.push(b); pos += b.length; };
+  const gravar = (ref, obj) => {
+    entradas.push({ n: ref.objectNumber, g: ref.generationNumber, pos });
+    por(`${ref.objectNumber} ${ref.generationNumber} obj\n`); const b = new Uint8Array(obj.sizeInBytes()); obj.copyBytesInto(b, 0); partes.push(b); pos += b.length; por('\nendobj\n');
+  };
+  por('\n'); for (const [ref, obj] of objs) gravar(ref, obj);
+  const { Root, Info, ID } = ctx.trailerInfo, aleat = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
+  const novoId = PDFHexString.of(aleat), id = ID && ctx.lookup(ID), dados = { Root, Prev: anterior, ID: [id?.get?.(0) || novoId, novoId] }; if (Info) dados.Info = Info;
+  const refIndice = tabela ? null : ctx.nextRef(), inicio = pos;
+  if (refIndice) entradas.push({ n: refIndice.objectNumber, g: 0, pos });
+  dados.Size = ctx.largestObjectNumber + 1;
+  entradas.sort((a, b) => a.n - b.n);
+  const faixas = []; for (const e of entradas) { const f = faixas[faixas.length - 1]; if (f && f[0].n + f.length === e.n) f.push(e); else faixas.push([e]); }
+  if (tabela) por('xref\n' + faixas.map(f => `${f[0].n} ${f.length}\n` + f.map(e => `${String(e.pos).padStart(10, '0')} ${String(e.g).padStart(5, '0')} n \n`).join('')).join('') + `trailer\n${ctx.obj(dados)}\n`);
+  else { // o arquivo usa índice em stream: o acréscimo tem que usar o mesmo tipo
+    const b = new Uint8Array(entradas.length * 7), dv = new DataView(b.buffer);
+    entradas.forEach((e, i) => { b[i * 7] = 1; dv.setUint32(i * 7 + 1, e.pos); dv.setUint16(i * 7 + 5, e.g); });
+    entradas.length = 0; gravar(refIndice, ctx.stream(b, { Type: 'XRef', W: [1, 4, 2], Index: faixas.flatMap(f => [f[0].n, f.length]), ...dados }));
+  }
+  por(`startxref\n${inicio}\n%%EOF\n`);
+  return new Uint8Array(await new Blob(partes).arrayBuffer());
 }
 async function apAbrirPdf(PDFLib, bytes) {
   const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
@@ -5211,8 +5267,7 @@ function apFinalidade(linhas) {
 }
 async function apPreencherAnexoB(PDFLib, bytes, d) { // d: { protocolo, data:'dd/mm/aaaa', tipo, numero, nt41, dataComprovacao, parecer, numParecer }
   const [linhas] = await apTextoPaginas(bytes, 1);
-  const doc = await apAbrirPdf(PDFLib, bytes);
-  const tiradas = apTirarAssinaturas(PDFLib, doc);
+  const doc = await apAbrirPdf(PDFLib, bytes), assinaturas = apAssinaturas(PDFLib, doc), primeiro = doc.context.largestObjectNumber + 1;
   const fonte = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
   const pag = doc.getPages()[0], feitos = [], faltou = [];
   const topo = linhas.find(l => /de\s+aprova[çc][ãa]o\s+do\s+projeto/i.test(l.texto));
@@ -5269,7 +5324,7 @@ async function apPreencherAnexoB(PDFLib, bytes, d) { // d: { protocolo, data:'dd
   const dt = d.data.split('/');
   if (le) { tres(le, /(_+)\s*\/\s*(_+)\s*\/\s*(_+)/.exec(le.texto), dt, 14); feitos.push('aprovado em ' + d.data); }
   else faltou.push('linha "Em: __/__/____" da data');
-  return { bytes: await doc.save({ useObjectStreams: false }), feitos, faltou, assinaturasTiradas: tiradas };
+  return { bytes: assinaturas.total ? await apSalvarAcrescimo(PDFLib, doc, bytes, primeiro, pag) : await doc.save({ useObjectStreams: false }), feitos, faltou, assinaturas };
 }
 
 // ---------- documentos do SIAPI ----------
@@ -5407,7 +5462,9 @@ async function apPreencher(PDFLib, { d, anexo }, blob, c, v, linhas) {
       const r = await apPreencherAnexoB(PDFLib, bytes, { protocolo: c.protocolo, data: dataBR, tipo: v.tipo, numero: v.numero.trim(), nt41: v.nt41, dataComprovacao: apDataBR(v.dataComprovacao), parecer: v.parecer, numParecer: v.numParecer.trim() });
       linhas.push({ texto: `${saida}: ${r.feitos.join(', ')}.` });
       if (r.faltou.length) linhas.push({ erro: true, texto: `Anexo B: não achei ${r.faltou.join(', ')}. Complete à mão.` });
-      if (r.assinaturasTiradas) linhas.push({ texto: `Anexo B: a assinatura do RT foi tirada da cópia preenchida (o arquivo certificado não deixa escrever, como no iLovePDF). O original continua em Anexo B.${anexo.ext}.` });
+      const { total, travada } = r.assinaturas, plural = total > 1;
+      if (total) linhas.push({ texto: `Anexo B: ${total} assinatura${plural ? 's digitais mantidas' : ' digital mantida'} no arquivo.` });
+      if (travada) linhas.push({ erro: true, texto: 'Anexo B: quem assinou bloqueou o documento contra mudanças. A assinatura continua no arquivo, mas o leitor de PDF pode mostrá-la como inválida depois do carimbo. Confira no Foxit.' });
       return [{ nome: saida, dados: pdf(r.bytes) }];
     }
     if (/^dwfx?$/.test(anexo.ext)) {
