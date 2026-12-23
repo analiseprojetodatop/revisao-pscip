@@ -3410,6 +3410,10 @@ const DWF = (() => {
     return { ops: o.join(' '), par, caixa: cx0 };
   }
   // fonte TTF: largura do texto (cmap 4/12 + hmtx), nome da família, se é negrito
+  // v66: larguras da Helvetica (= Arial) comum e negrito, do espaço ao til, para o DWFx; o larguraHelv aproximado continua no DWF
+  const AFM = '278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584'.split(' ').map(Number);
+  const AFM_NEG = '278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 333 333 584 584 584 611 975 722 722 722 722 667 611 778 722 278 556 722 611 833 722 778 667 778 722 667 611 722 667 944 667 667 611 333 278 333 584 556 333 556 611 556 611 556 333 611 611 278 278 556 278 889 611 611 611 611 389 556 333 611 556 778 556 556 500 389 280 389 584'.split(' ').map(Number);
+  const larguraAfm = (t, neg) => [...t].reduce((a, ch) => a + ((neg ? AFM_NEG : AFM)[ch.normalize('NFD').codePointAt(0) - 32] / 1000 || larguraHelv(ch)), 0);
   function ttf(b) {
     try {
       const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), nt = dv.getUint16(4), tab = {};
@@ -3432,7 +3436,7 @@ const DWF = (() => {
       const larg = g => (adv[Math.min(g, adv.length - 1)] ?? media) / upm;
       return {
         nome, negrito,
-        largura(s) { let w = 0; for (const ch of s) { const c = ch.codePointAt(0); let g = mapa.get(c); if (g == null) { const base = ch.normalize('NFD')[0]; g = mapa.get(base.codePointAt(0)); } w += g != null ? larg(g) : larguraHelv(ch); } return w; },
+        largura(s) { let w = 0; for (const ch of s) { const c = ch.codePointAt(0); let g = mapa.get(c); if (g == null) { const base = ch.normalize('NFD')[0]; g = mapa.get(base.codePointAt(0)); } w += g != null ? larg(g) : larguraAfm(ch); } return w; },
       };
     } catch (e) { return null; }
   }
@@ -3457,12 +3461,25 @@ const DWF = (() => {
     if (!paginasUri.length) paginasUri = z.nomes.filter(n => /\.fpage$/i.test(n));
     if (!paginasUri.length) throw new Error('DWFx sem páginas (FixedPage)');
     const paginas = [], avisos = new Set(), cacheFonte = new Map();
+    // W2X da folha: nome do texto → { x, y, alinha } (0 = esquerda, 0,5 = centro, 1 = direita). O alinhamento vale até o próximo.
+    async function lerAncoras(pu) {
+      const r = new Map(), pasta = pu.replace(/[^/]*$/, '');
+      const rb = await ler(pasta + '_rels/descriptor.xml.rels'), rel = rb && [...dec(rb).matchAll(/<Relationship\b[^>]*>/g)].find(m => /graphics2dextensionresource"/.test(m[0]));
+      const b = rel && await ler(resolver(pu, /Target="([^"]+)"/.exec(rel[0])?.[1])); if (!b) return r;
+      let alinha = 0;
+      for (const m of dec(b).matchAll(/<Text_HAlign\s[^>]*Value="(\w+)"|<Text\s[^>]*>/g)) {
+        if (m[1]) { alinha = { Center: 0.5, Right: 1 }[m[1]] || 0; continue; }
+        const nome = /refName="([^"]+)"/.exec(m[0]), pt = /StartPoint="([-\d.eE+]+)[,\s]+([-\d.eE+]+)"/.exec(m[0]);
+        if (nome && pt) r.set(nome[1], { x: +pt[1], y: +pt[2], alinha });
+      }
+      return r;
+    }
     for (const pu of paginasUri) {
       const pb = await ler(pu); if (!pb) continue;
       const fp = xml(dec(pb)).filhos.find(f => f.nome === 'FixedPage');
       if (!fp) continue;
       const W = +fp.at.Width || 816, H = +fp.at.Height || 1056;
-      const imagens = [], imgPorUri = new Map();
+      const imagens = [], imgPorUri = new Map(), ancoras = await lerAncoras(pu);
       const des = []; const geo = []; // v49: traços e preenchimentos coloridos, para o "Marcar iguais" (iguais.js): { m, ops, par, cor, cheio, esp }
       let s = `0.75 0 0 -0.75 0 ${n2(H * 0.75)} cm 1 J 1 j\n`;
       // dicionários de recursos (pilha)
@@ -3559,35 +3576,27 @@ const DWF = (() => {
           f = ttf(u); if (f) f.bytes = u; }
         cacheFonte.set(uri, f); return f;
       }
-      // v63: texto "de lado" (IsSideways) do driver do Revit. A letra sai em pé, mas o driver mediu a linha pelo avanço vertical
-      // (1,125 em por letra) para centralizar, e o X gravado fica à esquerda do certo. Aqui se acha o alinhamento de cada um:
-      // linhas com o mesmo início = à esquerda (0); mesmo fim = à direita (1); o resto é centralizado (0,5).
-      const AVANCO_LADO = 1.125, deLado = new Map();
-      function acharDeLado(el, ctm) {
-        if (el.nome !== 'Canvas' && el.nome !== 'Glyphs') return;
-        const t = transfDe(el), m = t ? mul(t, ctm) : ctm;
-        if (el.nome === 'Canvas') { for (const f of el.filhos) acharDeLado(f, m); return; }
-        if (el.at.IsSideways !== 'true') return;
-        const esc = Math.hypot(m[0], m[1]) || 1, em = (+el.at.FontRenderingEmSize || 12) * esc, [x, y] = ap(m, +el.at.OriginX || 0, +el.at.OriginY || 0);
-        const n = [...textoDe(el)].length, ini = (x * m[0] + y * m[1]) / esc;
-        deLado.set(el, { n, em, ini, fim: ini + n * AVANCO_LADO * em });
-      }
-      function alinhamento(el) {
-        const a = deLado.get(el), outros = [...deLado.values()].filter(b => b.n !== a.n && Math.abs(b.em - a.em) < a.em * 0.01), junto = k => outros.some(b => Math.abs(b[k] - a[k]) < a.em * 0.01);
-        return junto('ini') ? 0 : junto('fim') ? 1 : 0.5;
+      // v66: o Design Review não usa o X gravado no Glyphs. O DWFx traz um segundo arquivo (W2X) com o ponto de ancoragem e o alinhamento
+      // de cada texto (esquerda, centro ou direita), ligado pelo nome. O X do Glyphs vem de uma medida errada do driver do Revit.
+      // Aqui se devolve o início certo do texto, já na coordenada do Glyphs.
+      function inicioDoTexto(nome, raiz, m, oy, larg, em) {
+        const a = ancoras.get(nome); if (!a || !a.alinha) return null;
+        const [x, y] = ap(inv(m), raiz[0] * a.x + raiz[4], -raiz[3] * a.y);   // o Y do W2X cresce para cima, a partir da base da folha
+        return Math.abs(y - oy) < em ? x - larg * a.alinha : null;            // âncora fora da linha do texto: fica como está no arquivo
       }
       // v63: o driver do Revit põe texto sublinhado num Canvas com RenderTransform e grava o Clip na coordenada de fora dele;
       // lido ao pé da letra, o recorte esconde o título e só sobram as pontas de baixo das letras.
       const recorteDeFora = el => el.nome === 'Canvas' && el.at.RenderTransform && el.at.Clip && el.filhos[0]?.nome === 'Glyphs' && !+el.filhos[0].at.OriginX && !+el.filhos[0].at.OriginY && !el.filhos[0].at.RenderTransform;
-      async function no(el, base, ctm, fora) {
+      async function no(el, base, ctm, fora, dono) { // dono: { nome, raiz } do elemento com nome mais próximo, para achar a âncora no W2X
         if (el.nome === 'Canvas' || el.nome === 'Path' || el.nome === 'Glyphs') {
           const t = transfDe(el), m = t ? mul(t, ctm) : ctm, corteFora = corte, antes = recorteDeFora(el);
+          if (el.at.Name) dono = { nome: el.at.Name, raiz: ctm, sublinhado: recorteDeFora(el) && el.filhos[1]?.nome === 'Path' && !el.filhos[1].at.Fill && !el.filhos[1].at.Stroke };
           s += 'q\n'; let rec = antes ? await aplicarRecorte(el, ctm, fora) : null;
           if (t) s += mPdf(t) + '\n';
           if (!antes) rec = await aplicarRecorte(el, m, fora);
           if (el.nome === 'Canvas') {
             const rs = filho(el, 'Canvas.Resources'); pilhaRec.push(rs ? await dicionario(rs, base) : {});
-            for (const f of el.filhos) await no(f, base, m, rec);
+            for (const f of el.filhos) await no(f, base, m, rec, dono);
             pilhaRec.pop();
           } else if (el.nome === 'Path') {
             const d = dadosGeom(el, 'Data'), g = geometria(d);
@@ -3616,21 +3625,25 @@ const DWF = (() => {
               const fu = resolver(base, el.at.FontUri), f = await fonte(fu);
               const neg = /Bold/.test(el.at.StyleSimulations || '') || f?.negrito;
               // largura: Indices com avanço (1/100 em) quando há; senão a da fonte TTF
-              let alvo = f ? f.largura(txt) : larguraHelv(txt);
+              let alvo = f ? f.largura(txt) : larguraAfm(txt);
               if (el.at.Indices) { const it = el.at.Indices.split(';'); let w = 0, ok = it.length >= [...txt].length; for (const x of it) { const a = x.split(',')[1]; if (a === undefined || a === '') { ok = false; break; } w += +a / 100; } if (ok) alvo = w; }
-              if (deLado.has(el)) ox += (deLado.get(el).n * AVANCO_LADO - alvo) * em * alinhamento(el);
-              const hel = larguraHelv(txt) * (neg ? 1.08 : 1), hs = hel > 0 ? Math.min(3, Math.max(0.3, alvo / hel)) : 1;
+              if (neg && f && !f.negrito && /^Arial$/i.test(f.nome)) alvo = larguraAfm(txt, true); // o Design Review usa a Arial negrito de verdade, mais larga que a comum embutida
+              if (dono) ox = inicioDoTexto(dono.nome, dono.raiz, m, oy, alvo * em, em) ?? ox;
+              const hel = larguraAfm(txt, neg), hs = hel > 0 ? Math.min(3, Math.max(0.3, alvo / hel)) : 1;
               geo.push({ m, txt, x: ox + alvo * em / 2, y: oy - em * 0.35, rec });
               des.push({ t: 'x', m, s: txt, x: ox, y: oy, em, larg: alvo * em, cor: pf.cor, corte, fonte: f?.bytes ? fu : '', nome: f?.nome || '', negrito: !!neg, simNegrito: /Bold/.test(el.at.StyleSimulations || ''), simItalico: /Italic/.test(el.at.StyleSimulations || '') });
               const fn = fonteDe(f?.nome, neg);
               s += `${pf.cor.map(v => n2(v / 255)).join(' ')} rg BT /${fn} 1 Tf ${n2(em * hs)} 0 0 ${n2(-em)} ${n2(ox)} ${n2(oy)} Tm (${winAnsi(txt)}) Tj ET\n`;
+              if (dono?.sublinhado) { // v66: o driver grava a linha do sublinhado sem cor; o Design Review desenha com a posição e a espessura da fonte (as da Arial)
+                const ops = `${n2(ox)} ${n2(oy + em * 0.07)} m ${n2(ox + alvo * em)} ${n2(oy + em * 0.07)} l ${n2(ox + alvo * em)} ${n2(oy + em * 0.143)} l ${n2(ox)} ${n2(oy + em * 0.143)} l h`;
+                des.push({ t: 'f', m, ops, par: false, cor: pf.cor, corte, sublinhado: true }); s += ops + ' f\n';
+              }
             }
           }
           s += 'Q\n'; corte = corteFora;
         }
       }
       const rs = filho(fp, 'FixedPage.Resources'); pilhaRec.push(rs ? await dicionario(rs, pu) : {});
-      for (const f of fp.filhos) acharDeLado(f, [0.75, 0, 0, -0.75, 0, H * 0.75]);
       for (const f of fp.filhos) await no(f, pu, [0.75, 0, 0, -0.75, 0, H * 0.75]);
       paginas.push({ w: W * 0.75, h: H * 0.75, conteudo: s, n: s.length, imagens, geo, des });
     }
