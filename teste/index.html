@@ -3788,6 +3788,7 @@ function tMaisRecentes(anexos) {
   return por;
 }
 function tDocDe(chave) { return T_DOCS.find(d => chave.startsWith(d.chave)); }
+const tNomeArq = a => tDocDe(a.chave)?.nome || a.tipo.replace(/[\\/:*?"<>|]/g, '-'); // nome do arquivo na pasta, sem extensão
 // "1º Relatório de análise", "2º Relatório de análise"... (relatórios que o analista anexou). Não entram na lista da triagem.
 const T_RE_REL = /^(\d+)\s*[ºo°ª]?\s*relatorio de analise/;
 const T_REL_ANTERIOR = 'relatorio_pendencias_analise_anterior';
@@ -3801,7 +3802,7 @@ function tRelAnterior(anexos, n) {
 function tConferir(proc, cartao) {
   const rec = tMaisRecentes(proc.anexos), av = [];
   const lista = T_DOCS.map(d => ({ doc: d, anexo: Object.values(rec).find(a => a.chave.startsWith(d.chave)) || null }));
-  for (const a of Object.values(rec)) if (!tDocDe(a.chave) && !T_RE_REL.test(a.chave)) lista.push({ doc: { nome: a.tipo.replace(/[\\/:*?"<>|]/g, '-'), obrig: false }, anexo: a });
+  for (const a of Object.values(rec)) if (!tDocDe(a.chave) && !T_RE_REL.test(a.chave)) lista.push({ doc: { nome: tNomeArq(a), obrig: false }, anexo: a });
   for (const { doc, anexo } of lista) {
     if (!anexo) {
       const n0 = cartao?.analise_n || proc.blocos;
@@ -3979,7 +3980,7 @@ function tDesenhar() {
   const av = T.conf.avisos;
   corpo.append(h('div', { class: 'tg-avisos' }, h('b', {}, av.length ? 'Conferência automática' : 'Conferência automática: nada encontrado'),
     h('ul', {}, ...av.map(a => h('li', { class: a.grave ? 'erro' : '' }, (a.grave ? '⚠ ' : 'ℹ ') + a.texto)))),
-    tRegrasEl() || h('p', { class: 'muted small' }, 'Depois de baixar, o app lê o Anexo B e a Declaração: modelo do Anexo B, endereço e RT × SIAPI, texto e assinatura da Declaração e se as pranchas têm planta.'),
+    tRegrasEl() || h('p', { class: 'muted small' }, 'Depois de baixar, o app lê o Anexo B, a Declaração e a ART/RRT: modelo do Anexo B, endereço e RT × SIAPI, texto e assinatura da Declaração, atividades da ART/RRT (PSCIP e projeto arquitetônico) e se as pranchas têm planta.'),
     T.relBaixado ? h('p', { class: 'muted small' }, `Para o Claude (retorno): ${T.relBaixado.tipo} salvo como ${T.relBaixado.nome}.`) : '',
     T.claude ? tClaudeEl() : '', T.movido ? h('p', { class: 'small ok' }, 'Arquivos em ' + T.movido + '.') : '');
 }
@@ -4036,7 +4037,7 @@ async function tBaixar() {
     try { drive = await tCsvDrive({ protocolo: c.protocolo, analise_n: n, lido_em: lido, ...p.dados }); } catch (e) { aviso('Dados do SIAPI não foram ao Drive: ' + e.message, 'erro', 8000); }
     const graves = T.conf.avisos.filter(a => a.grave).length;
     kAplicar(q => { const x = kCartao(q, c.id); if (x) { x.triagem = { baixado_em: lido, por: kQuem(), avisos: graves }; kHist(x, `Triagem: arquivos baixados em triagem (${graves ? graves + ' problema(s)' : 'passou'})`); } });
-    btn.textContent = 'Lendo Anexo B e Declaração…'; tDesenhar();
+    btn.textContent = 'Lendo os documentos…'; tDesenhar();
     T.regras = await tRegras(tri, p);
     T.registro.leitura = T.regras; await tGravar(tri, 'triagem.json', JSON.stringify(T.registro, null, 2));
     kAplicar(q => { const x = kCartao(q, c.id); if (x) { (x.triagem ||= {}).leitura = T.regras.resultado; kHist(x, 'Triagem, leitura dos documentos: ' + T.regras.resultado); } });
@@ -4077,6 +4078,7 @@ async function tMover(automatico, analisar) {
 // Lê os PDFs baixados com o pdf.js (lib/pdfjs, junto do site) e confere:
 //  Anexo B: modelo da NT-01/2025; endereço da obra e RT (nome, CREA/CAU) × SIAPI.
 //  Declaração: texto igual ao modelo e assinatura digital (campo /Sig assinado). Sem assinatura digital → conferir firma em cartório.
+//  ART/RRT (v65): no conjunto, atividades de elaboração do PSCIP e do projeto arquitetônico (GLP: só a do PSCIP).
 //  Pranchas: há a palavra "planta" no PDF (a legibilidade o analista vê abrindo o PDF pela janela).
 // Cada item: ok true (passou) | false (motivo de devolução) | null (conferir à mão).
 let T_PDFJS = null;
@@ -4201,6 +4203,50 @@ function tRegrasDeclaracao(txt, bruto) {
     detalhe: assin ? 'assinatura digital presente' : 'sem assinatura digital: conferir se tem firma reconhecida em cartório (assinatura colada como imagem não vale)' });
   return itens;
 }
+// ART/RRT (v65, regra da DAT de 23/12/2026): no conjunto das ART/RRT tem que haver a elaboração do projeto arquitetônico e a do PSCIP.
+// Vale o sentido, não o nome exato; outras atividades junto não atrapalham. Projeto de GLP (revenda, memorial do Anexo C) só precisa da do PSCIP.
+// Só manda devolver quando o campo de atividades foi lido e nada parecido aparece no documento; na dúvida fica "?".
+const T_RE_ART = /^(art|rrt|trt)\b/;
+const T_NAO_PROJETO = 'execucao|vistoria|laudo|manutencao|inspecao|fiscalizacao|coordenacao|compatibilizacao|analise|revisao';
+const T_ATIV_PSCIP = new RegExp('\\b(?:projetos?|elaboracao|as ?built|como construido)(?: (?!(?:' + T_NAO_PROJETO + '|quantidade|unidade|grupo|m2|projeto arquitetonico)\\b)[a-z0-9]+){0,14}? (?:prevencao|protecao|combate|seguranca)(?: (?:e|de|a|ao|contra|combate|protecao|prevencao)){0,5} incendios?\\b|\\bprojeto(?: de)? (?:pscip|ppcip)\\b');
+const T_ATIV_ARQ = new RegExp('(?<!\\b(?:' + T_NAO_PROJETO + ')(?: (?:de|do|em))? )\\bprojetos? (?:arquitetonicos?\\b(?! de interiores)|(?:de |da )?arquitetura\\b(?! (?:de interiores|paisagistica)))|\\bas ?built\\b(?!(?: construcao civil)?(?: de| das)? instalac)');
+const T_ATIV_QUASE_ARQ = /\b(levantamento arquitetonico|anteprojeto arquitetonico|projeto (?:arquitetonico|de arquitetura) de interiores|(?:projeto|elaboracao)(?: tos)?(?: 1 1 1(?: \d)?)? construcao civil edificacoes)\b/;
+// campo "Atividade(s) Técnica(s)" da ART (CREA) e do RRT (CAU); '' se não achou o campo
+function tCampoAtividades(t) {
+  return [...t.matchAll(/\batividades?(?: s)? tecnicas?(?: s)?\b(.*?)(?=\btipologia\b|\bdescricao da obra\b|\bapos a conclusao d|\b5 observacoes\b|\b5 declaracoes\b|\bdeclaracao de acessibilidade\b|$)/g)].map(m => m[1].trim()).join(' | ');
+}
+// textos: [{ nome, fluxo, linhas }] de cada ART/RRT lida; memorial: texto do Anexo B/C; faltaLer: nomes das ART/RRT do processo que não foram lidas aqui
+function tRegrasArt(textos, memorial, dados, faltaLer) {
+  const documento = 'ART/RRT', itens = [], semLer = [...faltaLer], campos = [], tudo = [];
+  for (const { nome, fluxo, linhas } of textos) {
+    // tNorm tira o "²": troca antes por "2" para reconhecer a unidade "m2"
+    const ts = [fluxo, linhas].map(x => tNorm((x || '').replace(/m\s?²/g, 'm2'))), c = ts.map(tCampoAtividades);
+    if (!c.some(x => /projeto|elaboracao|execucao|levantamento|as ?built|laudo|vistoria|consultoria/.test(x))) semLer.push(nome);
+    campos.push(...c); tudo.push(...ts);
+  }
+  const acha = (re, onde) => onde.some(x => re.test(x));
+  const item = (verificacao, re, quase, falta) => {
+    if (acha(re, campos)) return { documento, verificacao, ok: true, detalhe: '' };
+    const q = quase && tudo.map(x => quase.exec(x)).find(Boolean);
+    const detalhe = acha(re, tudo) ? 'só aparece fora do campo de atividades (na descrição ou observação): abra a ART/RRT e confira'
+      : q ? (/levantamento/.test(q[1]) ? 'só achei "Levantamento arquitetônico", sem projeto arquitetônico nem as built' : `só achei "${q[1]}"`) + ': confira se atende'
+      : semLer.length ? `não achei nas ART/RRT lidas, e falta conferir à mão: ${[...new Set(semLer)].join(', ')}` : '';
+    return detalhe ? { documento, verificacao, ok: null, detalhe } : { documento, verificacao, ok: false, detalhe: 'não achei essa atividade em nenhuma ART/RRT enviada',
+      motivo_devolucao: `ART/RRT sem a atividade de ${falta}. Apresente ART/RRT que contemple a ${falta} (Item 1.6 do Anexo K da NT-01/2025).` };
+  };
+  itens.push(item('elaboração do PSCIP', T_ATIV_PSCIP, null, 'elaboração do PSCIP (projeto de prevenção e combate a incêndio)'));
+  const revenda = /revendadeglp|instalacaoderevenda/;
+  if (revenda.test(tColado(memorial))) itens.push({ documento, verificacao: 'elaboração do projeto arquitetônico', ok: true, detalhe: 'não exigida: projeto de GLP' });
+  else {
+    const i = item('elaboração do projeto arquitetônico', T_ATIV_ARQ, T_ATIV_QUASE_ARQ, 'elaboração do projeto arquitetônico');
+    // parece revenda de GLP, mas o memorial não é o do Anexo C: o analista decide
+    if (!i.ok && (acha(/\b(?:revenda|deposito|armazenamento) de (?:glp|gas liquefeito)/, tudo) || /gas liquefeito|\bglp\b/.test(tNorm(dados['Atividades'])))) {
+      i.ok = null; delete i.motivo_devolucao; i.detalhe = 'não achei, mas parece projeto de GLP, que só precisa da atividade do PSCIP: confira';
+    }
+    itens.push(i);
+  }
+  return itens;
+}
 async function tRegras(dir, proc) {
   const itens = [];
   const ler = async nome => { try { return await (await (await dir.getFileHandle(nome)).getFile()).arrayBuffer(); } catch (e) { return null; } };
@@ -4209,8 +4255,21 @@ async function tRegras(dir, proc) {
     const buf = await ler(nome); if (!buf) return; // documento que não veio já está nos avisos
     try { itens.push(...await f(buf)); } catch (e) { itens.push({ documento, verificacao: 'leitura', ok: null, detalhe: 'não consegui ler o PDF (' + e.message + '): conferir à mão' }); }
   };
-  await passo('Anexo B', 'Anexo B.pdf', async b => { const t = await tTextoPdf(b, 12, true); return tRegrasAnexoB(t.fluxo, proc.dados, t.linhas); });
+  let memorial = '';
+  await passo('Anexo B', 'Anexo B.pdf', async b => { const t = await tTextoPdf(b, 12, true); memorial = t.fluxo; return tRegrasAnexoB(t.fluxo, proc.dados, t.linhas); });
   await passo('Declaração do Proprietário', 'Declaracao do Proprietario.pdf', async b => tRegrasDeclaracao(await tTextoPdf(b, 3), latin1(b)));
+  // ART/RRT: lê as que vieram neste envio. No retorno sem ART/RRT nova, vale a da análise anterior (já avisado na conferência).
+  const atuais = Object.values(tMaisRecentes(proc.anexos)).filter(a => T_RE_ART.test(a.chave));
+  if (atuais.length) {
+    const textos = [], faltaLer = [];
+    for (const a of atuais) {
+      const buf = a.ext === 'pdf' && await ler(tNomeArq(a) + '.pdf');
+      try { if (!buf) throw 0; textos.push({ nome: a.tipo, ...await tTextoPdf(buf, 6, true) }); } catch (e) { faltaLer.push(a.tipo); }
+    }
+    // outra ART/RRT do processo que não é só uma versão antiga das que foram lidas
+    for (const a of proc.anexos) if (T_RE_ART.test(a.chave) && !atuais.includes(a) && (tEmAnalise(a) || !atuais.some(x => x.chave === a.chave))) faltaLer.push(a.tipo + ' (outro envio)');
+    itens.push(...tRegrasArt(textos, memorial, proc.dados, faltaLer));
+  }
   for (const nome of ['PSCIP', 'ARQ']) await passo(nome, nome + '.pdf', async b => {
     const t = tNorm(await tTextoPdf(b, 30));
     return [{ documento: nome, verificacao: 'planta', ok: /\bplanta\b/.test(t) ? true : null, detalhe: /\bplanta\b/.test(t) ? 'tem "planta" no desenho (abra o PDF para ver se está legível)' : 'não achei "planta" no texto: abra o PDF e confira' }];
