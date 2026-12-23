@@ -653,9 +653,9 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
 
 <dialog id="dlg-aprovar" style="max-width:860px;width:95vw">
   <h2 id="ap-titulo" style="margin-top:0">Aprovar projeto</h2>
-  <p class="muted small">Preenche a chancela das pranchas (PSCIP e ARQ) e o quadro do carimbo do Anexo B, na pasta da última análise. As assinaturas e a aprovação no SIAPI continuam com o analista.</p>
+  <p class="muted small">Baixa do SIAPI os documentos com status Aprovado ou Em análise, preenche a chancela das pranchas e o carimbo do Anexo B e guarda tudo na pasta <b>Aprovado</b> do processo. As assinaturas e a aprovação no SIAPI continuam com o analista.</p>
   <div id="ap-corpo"></div>
-  <p class="tg-botoes"><button id="ap-gerar" class="prim">Gerar arquivos preenchidos</button>
+  <p class="tg-botoes"><button id="ap-gerar" class="prim">Gerar a pasta Aprovado</button>
     <span class="grow"></span> <button id="ap-siapi" title="Abre o processo no SIAPI; a aprovação é feita lá, pelo analista">Abrir no SIAPI</button> <button id="ap-fechar">Fechar</button></p>
 </dialog>
 
@@ -2742,7 +2742,7 @@ function kCartaoEl(c, hj) {
         c.coluna === 'analise' && !a ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); kPegar(c.id); } }, 'Pegar') : null,
         c.coluna === 'triagem' && typeof tAbrir === 'function' ? h('button', { class: 'k-pegar', onclick: e => { e.stopPropagation(); tAbrir(c.id); } }, 'Triar') : null,
         c.aprovacao?.em ? h('div', { class: 'muted small' }, 'Arquivos da aprovação: ' + hora(c.aprovacao.em) + (c.aprovacao.avisos ? ` · ⚠ ${c.aprovacao.avisos}` : '')) : null,
-        c.coluna === 'analise' && typeof apAbrir === 'function' ? h('button', { class: 'k-pegar', title: 'Preenche a chancela das pranchas e o carimbo do Anexo B', onclick: e => { e.stopPropagation(); apAbrir(c.id); } }, 'Aprovar') : null]);
+        c.coluna === 'analise' && typeof apAbrir === 'function' ? h('button', { class: 'k-pegar', title: 'Baixa os documentos do SIAPI, preenche a chancela das pranchas e o carimbo do Anexo B e guarda na pasta Aprovado', onclick: e => { e.stopPropagation(); apAbrir(c.id); } }, 'Aprovar') : null]);
   el.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', c.id));
   return el;
 }
@@ -4042,6 +4042,21 @@ function tLerProcesso(doc) {
   }
   return { status: dados['Status do Processo'] || '', servico: dados['Serviço'] || '', dados, anexos, relatorios, blocos: maxBloco || 1 };
 }
+// lê a página do processo pela extensão (só leitura)
+async function tProcessoSiapi(c) {
+  const caminho = new URL(c.siapi_url || ('/analise-projeto/processo/ver/' + c.protocolo), 'https://siapi.cbmac.ac.gov.br').pathname;
+  const r = await kExt('processo', 90000, { caminho });
+  if (!r.ok) throw new Error(r.motivo === 'sem_aba' || r.motivo === 'sem_login' ? 'abra o SIAPI (logado) numa aba deste navegador e clique de novo.' : (r.erro || r.motivo));
+  return tLerProcesso(new DOMParser().parseFromString(r.html, 'text/html'));
+}
+// baixa um anexo do SIAPI para a memória
+async function tBaixarAnexo(anexo) {
+  const b = await kExt('anexo', 180000, { caminho: anexo.caminho });
+  if (!b.ok) throw new Error(`"${anexo.tipo}" não baixou do SIAPI (${b.motivo === 'sem_login' ? 'faça login no SIAPI de novo' : b.erro || b.motivo || b.status}).`);
+  const blob = await (await fetch(b.dados)).blob();
+  if (blob.size < 200) throw new Error(`"${anexo.tipo}" veio vazio ou corrompido do SIAPI.`);
+  return blob;
+}
 // data do SIAPI para comparar: "AAAA-MM-DD hh:mm:ss" ou "dd/mm/aaaa hh:mm" → "AAAA-MM-DD hh:mm:ss"
 function tDataIso(d) {
   const m = /(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}:\d{2}(?::\d{2})?))?/.exec(d || '');
@@ -4209,10 +4224,7 @@ async function tAbrir(id) {
   try {
     if (!kTemExtensao()) throw new Error('a extensão "PSCIP – Ponte SIAPI" não está instalada neste navegador.');
     if (!/^0\.([2-9]|\d\d)|^[1-9]/.test(document.documentElement.dataset.pscipExt || '')) throw new Error('a extensão está desatualizada: instale a versão 0.2 (LEIA-ME).');
-    const caminho = new URL(c.siapi_url || ('/analise-projeto/processo/ver/' + c.protocolo), 'https://siapi.cbmac.ac.gov.br').pathname;
-    const r = await kExt('processo', 90000, { caminho });
-    if (!r.ok) throw new Error(r.motivo === 'sem_aba' || r.motivo === 'sem_login' ? 'abra o SIAPI (logado) numa aba deste navegador e clique em Triar de novo.' : (r.erro || r.motivo));
-    T.proc = tLerProcesso(new DOMParser().parseFromString(r.html, 'text/html'));
+    T.proc = await tProcessoSiapi(c);
     T.conf = tConferir(T.proc, c);
     tDesenhar();
   } catch (e) { $('#tg-corpo').innerHTML = ''; $('#tg-corpo').append(h('p', { class: 'erro' }, 'Não leu o processo: ' + e.message)); }
@@ -4820,19 +4832,24 @@ function aChip(c) {
 
 </script>
 <script>
-// ===== Aprovar projeto (v12) =====
-// Botão "Aprovar" no cartão (Em análise / Aprovados). Na pasta da última análise (<destino>/<protocolo>/<Nª Análise>/):
-//  1) pranchas (PSCIP e ARQ): converte o DWF de novo em PDF (ou usa o PDF), acha em cada página o quadro da chancela
+// ===== Aprovar projeto (v12; v70: documentos direto do SIAPI) =====
+// Botão "Aprovar" no cartão (Em análise). Os documentos vêm do SIAPI (só leitura, pela extensão), não da pasta da rede:
+//  1) lê o processo e fica só com os anexos de status "Aprovado" ou "Em análise". Dois do mesmo tipo: pergunta qual usar;
+//  2) baixa tudo para a memória. Se um não baixar, nada é gravado;
+//  3) pranchas (PSCIP e ARQ): converte o DWF em PDF, acha em cada página o quadro da chancela
 //     do CBMAC ("Diretoria de Atividades Técnicas" … "Necessita vistoria final") e escreve, em vermelho, "<protocolo> de <data>";
-//  2) Anexo B, página 1: preenche o quadro "Espaço reservado para o carimbo do CBMAC" (nº de aprovação, tipo, nº do projeto
+//  4) Anexo B, página 1: preenche o quadro "Espaço reservado para o carimbo do CBMAC" (nº de aprovação, tipo, nº do projeto
 //     anterior, NT-41 com data da comprovação, Parecer Técnico, data da aprovação). O tipo vem da Finalidade marcada pelo projetista;
-//  3) grava "<nome>_preenchido.pdf" na mesma pasta. ART e Declaração ficam como estão.
+//  5) grava os originais e os "<nome>_preenchido.pdf" em <destino>/<protocolo>/Aprovado/. Se a pasta já tiver arquivos, mostra a lista
+//     e pede confirmação. As pastas "Nª Análise" não mudam.
 // O texto entra como caixa de texto (FreeText, "máquina de escrever" do Acrobat): dá para ajustar no Acrobat antes de assinar.
 // Assinaturas (analista e CMT da OBM) continuam fora do app. O app não aprova nada no SIAPI.
 // O Anexo B vem certificado pelo RT (não deixa anotar): como no iLovePDF, a assinatura já feita sai da cópia preenchida.
 
 const AP_COR = [1, 0, 0];
-const AP_NOMES = { anexo: 'Anexo B', pranchas: ['PSCIP', 'ARQ'] };
+const AP_ANEXO = 'Anexo B';
+const AP_PASTA = 'Aprovado';
+const AP_REGISTRO = 'aprovacao.json';
 const AP_SUFIXO = '_preenchido';
 const AP_TIPOS = [ // opções do quadro do carimbo do Anexo B
   { id: 'original', rot: 'Projeto Original', re: /\(\s*[^()]{0,3}\)\s*Projeto Original/i },
@@ -4991,6 +5008,60 @@ function apAcharChancelas(linhas) {
   }
   return achadas;
 }
+// v71: chancela que veio como imagem (ex.: figura colada no Revit → DWFx) não tem texto. Aí procura o desenho na página:
+// moldura vermelha com as duas linhas vermelhas de dentro, nas proporções do quadro oficial (alt./larg. 0,645; linhas em 49% e 68% da altura).
+// d = pixels RGBA. Devolve [{ x0, x1, y1, y2 }]: as duas linhas (y1 a de cima), em pixels.
+function apQuadrosNaImagem(d, w, h, minLarg) {
+  const verm = (x, y) => { const i = (y * w + x) * 4; return d[i] - Math.max(d[i + 1], d[i + 2]) > 70; };
+  const riscos = []; let abertos = []; // riscos horizontais vermelhos: linhas de pixels seguidas com quase as mesmas pontas
+  for (let y = 0; y < h; y++) {
+    const linha = [];
+    for (let x = 0; x < w; x++) {
+      if (!verm(x, y)) continue;
+      const ini = x; let fim = x;
+      for (x++; x < w && x - fim <= 3; x++) if (verm(x, y)) fim = x; // emenda das imagens deixa falha de 1 ou 2 pixels
+      if (fim - ini >= minLarg) linha.push({ x0: ini, x1: fim });
+    }
+    abertos = linha.map(l => {
+      const t = abertos.find(t => Math.abs(t.x0 - l.x0) <= 4 && Math.abs(t.x1 - l.x1) <= 4);
+      if (t) { t.y1 = y; t.x0 = Math.min(t.x0, l.x0); t.x1 = Math.max(t.x1, l.x1); return t; }
+      const n = { ...l, y0: y, y1: y }; riscos.push(n); return n;
+    });
+  }
+  for (const t of riscos) t.y = (t.y0 + t.y1) / 2;
+  const achados = [], finos = riscos.filter(t => t.y1 - t.y0 < (t.x1 - t.x0) * .04);
+  for (const cima of finos) for (const baixo of finos) {
+    const larg = cima.x1 - cima.x0, alt = baixo.y - cima.y, tol = larg * .025, perto = (a, b, t = .04) => Math.abs(a - b) < t;
+    if (!perto(alt / larg, .645, .06) || Math.abs(cima.x0 - baixo.x0) > tol || Math.abs(cima.x1 - baixo.x1) > tol) continue;
+    const dentro = f => finos.find(t => perto((t.y - cima.y) / alt, f) && perto((t.x1 - t.x0) / larg, .905, .05) && Math.abs(t.x0 + t.x1 - cima.x0 - cima.x1) < tol * 2);
+    const l1 = dentro(.49), l2 = dentro(.68);
+    if (l1 && l2 && !achados.some(a => perto(a.y1, l1.y, larg * .1) && perto(a.x0, l1.x0, larg * .1))) achados.push({ x0: l1.x0, x1: l1.x1, y1: l1.y, y2: l2.y });
+  }
+  return achados;
+}
+// desenha as páginas pedidas (100 pontos por polegada) e procura o quadro. Devolve { nº da página: chancelas } no formato de apAcharChancelas
+async function apChancelasDesenhadas(bytes, numeros) {
+  const pdfjs = await tPdfjs(), doc = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), isEvalSupported: false }).promise, por = {};
+  try {
+    for (const n of numeros) {
+      try {
+        const p = await doc.getPage(n), v1 = p.getViewport({ scale: 1 });
+        const vp = p.getViewport({ scale: Math.min(100 / 72, Math.sqrt(20e6 / (v1.width * v1.height))) }); // folha enorme: até 20 milhões de pixels
+        const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+        const g = c.getContext('2d', { willReadFrequently: true });
+        await p.render({ canvasContext: g, viewport: vp }).promise;
+        por[n] = apQuadrosNaImagem(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height, 90 * vp.scale).map(q => {
+          // pontas do meio da faixa, em pontos da página (que pode estar girada): dão a direção e o lugar do texto
+          const y = (q.y1 + q.y2) / 2, [xa, ya] = vp.convertToPdfPoint(q.x0, y), [xb, yb] = vp.convertToPdfPoint(q.x1, y), larg = Math.hypot(xb - xa, yb - ya);
+          const ux = (xb - xa) / larg, uy = (yb - ya) / larg, xm = (xa + xb) / 2, ym = (ya + yb) / 2;
+          return { linha: { ux, uy }, s: xm * ux + ym * uy, n: ym * ux - xm * uy, tamQuadro: (q.y2 - q.y1) / vp.scale * .45, largQuadro: larg };
+        });
+        c.width = c.height = 0; // solta a memória da folha
+      } catch (e) { console.warn('chancela, página ' + n, e); por[n] = []; } // não desenhou: a página cai no aviso "escreva à mão"
+    }
+  } finally { await doc.destroy(); }
+  return por;
+}
 async function apChancelarPrancha(PDFLib, bytes, texto) {
   const paginas = await apTextoPaginas(bytes);
   const doc = await apAbrirPdf(PDFLib, bytes);
@@ -4998,12 +5069,14 @@ async function apChancelarPrancha(PDFLib, bytes, texto) {
   const fonte = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold);
   const pags = doc.getPages(), semChancela = [];
   let feitas = 0;
-  paginas.forEach((linhas, k) => {
-    const ch = apAcharChancelas(linhas);
+  const achadas = paginas.map(apAcharChancelas), semTexto = achadas.flatMap((ch, k) => ch.length ? [] : [k + 1]);
+  const desenhadas = semTexto.length ? await apChancelasDesenhadas(bytes, semTexto) : {};
+  achadas.forEach((porTexto, k) => {
+    const ch = porTexto.length ? porTexto : desenhadas[k + 1];
     if (!ch.length) { semChancela.push(k + 1); return; }
     for (const c of ch) {
       let tam = c.tamQuadro * 1.45; const w = fonte.widthOfTextAtSize(texto, tam);
-      if (w > c.largQuadro * 1.12) tam *= c.largQuadro * 1.12 / w;
+      if (w > c.largQuadro) tam *= c.largQuadro / w; // v70: não passa da nota do quadro (antes 1,12×: o texto cruzava a moldura)
       apCaixa(PDFLib, doc, pags[k], fonte, texto, { s: c.s, n: c.n - tam * .35, l: c.linha, tam });
       feitas++;
     }
@@ -5090,55 +5163,114 @@ async function apPreencherAnexoB(PDFLib, bytes, d) { // d: { protocolo, data:'dd
   return { bytes: await doc.save({ useObjectStreams: false }), feitos, faltou, assinaturasTiradas: tiradas };
 }
 
+// ---------- documentos do SIAPI ----------
+const apAprovado = a => /^aprovad/.test(tNorm(a.status));
+// um item por documento: { nome, prancha, obrig, opcoes: anexos "Aprovado"/"Em análise", outros: status dos que ficaram de fora, escolha }
+// escolha: índice em opcoes; null = há mais de um e o analista ainda não escolheu; 'todos' = usar todos (só ART e avulsos)
+function apDocumentos(proc) {
+  const docs = T_DOCS.map(d => ({ nome: d.nome, prancha: !!d.prancha, obrig: d.obrig, opcoes: [], outros: [] })), vistos = new Set();
+  for (const a of proc.anexos) {
+    if (T_RE_REL.test(a.chave) || vistos.has(a.caminho)) continue; vistos.add(a.caminho);
+    const serve = tEmAnalise(a) || apAprovado(a), nome = tNomeArq(a);
+    let d = docs.find(d => d.nome.toLowerCase() === nome.toLowerCase());
+    if (!d) { if (!serve) continue; docs.push(d = { nome, prancha: false, obrig: false, opcoes: [], outros: [] }); }
+    serve ? d.opcoes.push(a) : d.outros.push(a.status || 'sem status');
+  }
+  for (const d of docs) { d.opcoes.sort((x, y) => tDataIso(y.data).localeCompare(tDataIso(x.data))); d.escolha = d.opcoes.length === 1 ? 0 : null; }
+  return docs;
+}
+const apPreenche = d => d.prancha || d.nome === AP_ANEXO; // ganha cópia _preenchido
+const apPodeTodos = d => !apPreenche(d);
+// anexos que vão para a pasta: [{ d, anexo, nome (sem extensão) }]
+function apEscolhidos(docs) {
+  return docs.flatMap(d => d.escolha === 'todos' ? d.opcoes.map((anexo, i) => ({ d, anexo, nome: d.nome + (i ? ` (${i + 1})` : '') }))
+    : d.opcoes[d.escolha] ? [{ d, anexo: d.opcoes[d.escolha], nome: d.nome }] : []);
+}
+// nomes dos arquivos que saem de um anexo escolhido
+const apNomes = x => [`${x.nome}.${x.anexo.ext}`, ...(apPreenche(x.d) ? [x.d.nome + AP_SUFIXO + '.pdf'] : [])];
+// arquivos que já estão em <protocolo>/Aprovado. O aprovacao.json guarda o tamanho de cada arquivo que o LEO gravou:
+// tamanho diferente = alguém assinou ou anotou depois; fora do registro = não foi o LEO que gravou.
+async function apListaPasta(dirProtocolo) {
+  let dir; try { dir = await dirProtocolo.getDirectoryHandle(AP_PASTA); } catch (e) { if (e.name === 'NotFoundError') return []; throw e; }
+  const lista = []; let reg = {};
+  for await (const [nome, x] of dir.entries()) {
+    if (x.kind !== 'file') continue;
+    const f = await x.getFile();
+    if (nome === AP_REGISTRO) { try { reg = JSON.parse(await f.text()).arquivos || {}; } catch (e) { /* ilegível: trata todos como alterados */ } continue; }
+    lista.push({ nome, tamanho: f.size, em: hora(new Date(f.lastModified).toISOString()) });
+  }
+  for (const x of lista) x.alerta = !(x.nome in reg) ? 'não foi gerado pelo LEO' : reg[x.nome] !== x.tamanho ? 'assinado ou alterado depois de gerado' : '';
+  return lista.sort((a, b) => a.nome.localeCompare(b.nome));
+}
+
 // ---------- tela ----------
-const AP = { cartao: null, dir: null, arqs: {}, fin: null, res: null };
+const AP = { vez: 0, cartao: null, docs: [], fin: null, res: null, ocupado: false, lendo: false };
 const apDataBR = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
 const apHojeISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-// pasta da última análise e, para cada documento, o arquivo mais recente (procura nas análises anteriores se faltar)
-async function apAcharArquivos(dest, protocolo) {
-  let pp; try { pp = await dest.getDirectoryHandle(protocolo); } catch (e) { throw new Error(`não achei a pasta ${protocolo} em ${dest.name}`); }
-  const analises = [];
-  for await (const [n, x] of pp.entries()) { const m = x.kind === 'directory' && /^(\d+)\s*ª\s*An[áa]lise$/i.exec(n); if (m) analises.push({ n: +m[1], nome: n, dir: x }); }
-  if (!analises.length) throw new Error(`a pasta ${protocolo} não tem subpasta "Nª Análise"`);
-  analises.sort((a, b) => b.n - a.n);
-  const arqs = {};
-  const procurar = async (base, exts) => {
-    for (const a of analises) for (const e of exts) { try { const f = await a.dir.getFileHandle(base + '.' + e); return { base, ext: e, analise: a.nome, f }; } catch (x) {} }
-    return null;
-  };
-  arqs[AP_NOMES.anexo] = await procurar(AP_NOMES.anexo, ['pdf']);
-  for (const p of AP_NOMES.pranchas) arqs[p] = await procurar(p, ['dwf', 'dwfx', 'pdf']);
-  return { ultima: analises[0], arqs, pasta: `${dest.name}/${protocolo}/${analises[0].nome}` };
+async function apBaixar(anexo) { // guarda na memória enquanto a janela é do mesmo processo
+  const cache = AP.cache; if (!cache.has(anexo.caminho)) cache.set(anexo.caminho, await tBaixarAnexo(anexo));
+  return cache.get(anexo.caminho);
 }
 async function apAbrir(id) {
   const c = kCartao(K.q, id); if (!c) return;
-  AP.cartao = c; AP.res = null; AP.fin = null; AP.local = null;
+  if (AP.ocupado) return aviso(`Espere: o LEO ainda está gerando a pasta Aprovado de ${AP.cartao.protocolo}.`, 'erro', 8000);
+  const vez = ++AP.vez;
+  Object.assign(AP, { cartao: c, docs: [], fin: null, res: null, v: null, cache: new Map(), dirProtocolo: null, pasta: '', existentes: [], lendo: false });
   const d = $('#dlg-aprovar'); $('#ap-titulo').textContent = 'Aprovar projeto – ' + c.protocolo;
-  const corpo = $('#ap-corpo'); corpo.innerHTML = ''; corpo.append(h('p', { class: 'muted' }, 'Procurando a pasta do processo…'));
+  const corpo = $('#ap-corpo'), dizer = (t, classe = 'muted') => { corpo.innerHTML = ''; corpo.append(h('p', { class: classe }, t)); };
+  dizer('Lendo o processo no SIAPI…');
   $('#ap-gerar').disabled = true;
   if (!d.open) d.showModal();
   try {
+    if (!kTemExtensao()) throw new Error('a extensão "PSCIP – Ponte SIAPI" não está instalada neste navegador (Ferramentas ▾ › Extensão).');
     const dest = await tPermissao('destino'); if (!dest) throw new Error('escolha a pasta de destino dos processos (a mesma da triagem).');
-    AP.local = await apAcharArquivos(dest, c.protocolo);
-    const ab = AP.local.arqs[AP_NOMES.anexo];
-    if (ab) { try { const [l] = await apTextoPaginas(await (await ab.f.getFile()).arrayBuffer(), 1); AP.fin = apFinalidade(l); } catch (e) { AP.fin = { erro: e.message }; } }
-  } catch (e) { corpo.innerHTML = ''; corpo.append(h('p', { class: 'erro' }, 'Não deu: ' + e.message)); return; }
-  apDesenhar();
+    let dir; try { dir = await dest.getDirectoryHandle(c.protocolo); } catch (e) { throw new Error(`não achei a pasta ${c.protocolo} em ${dest.name}. Confira a pasta de destino na janela da triagem.`); }
+    const proc = await tProcessoSiapi(c); if (vez !== AP.vez) return;
+    const docs = apDocumentos(proc);
+    if (!docs.some(x => x.opcoes.length)) throw new Error('nenhum documento está com status "Aprovado" ou "Em análise" no SIAPI.');
+    const existentes = await apListaPasta(dir); if (vez !== AP.vez) return;
+    Object.assign(AP, { docs, existentes, dirProtocolo: dir, pasta: `${dest.name}/${c.protocolo}/${AP_PASTA}` });
+    const fat = (c.fats || []).map(f => f.numero).find(Boolean) || '';
+    AP.v = { data: apHojeISO(), tipo: 'original', numero: '', nt41: false, dataComprovacao: '', parecer: !!fat, numParecer: fat };
+    dizer('Lendo o Anexo B…');
+    await apLerFinalidade(vez);
+  } catch (e) { if (vez === AP.vez) dizer('Não deu: ' + e.message, 'erro'); return; }
+  if (vez === AP.vez) apDesenhar();
+}
+// a Finalidade marcada no Anexo B escolhido define o tipo sugerido no carimbo
+async function apLerFinalidade(vez) {
+  const d = AP.docs.find(x => x.nome === AP_ANEXO), anexo = d.opcoes[d.escolha]; AP.fin = null;
+  if (!anexo) return;
+  let fin; try { const [l] = await apTextoPaginas(await (await apBaixar(anexo)).arrayBuffer(), 1); fin = apFinalidade(l); } catch (e) { fin = { erro: e.message }; }
+  if (vez !== AP.vez || d.opcoes[d.escolha] !== anexo) return; // trocou de processo ou de Anexo B no meio
+  AP.fin = fin;
+  const { tipo, numero, nt41 } = fin && !fin.erro ? fin : { tipo: 'original', numero: '', nt41: false }; // sem finalidade, não herda a do Anexo B anterior
+  Object.assign(AP.v, { tipo, numero, nt41 });
+}
+async function apEscolher(d, valor) {
+  const vez = AP.vez; d.escolha = valor; AP.res = null; if (d.nome === AP_ANEXO) AP.lendo = true; apDesenhar();
+  if (d.nome !== AP_ANEXO) return;
+  await apLerFinalidade(vez);
+  if (vez === AP.vez && d.escolha === valor) { AP.lendo = false; apDesenhar(); }
 }
 function apDesenhar() {
-  const c = AP.cartao, L = AP.local, corpo = $('#ap-corpo'); corpo.innerHTML = '';
-  const fin = AP.fin && !AP.fin.erro ? AP.fin : null;
-  const fats = (c.fats || []).map(f => f.numero).filter(Boolean);
-  AP.v ||= {};
-  const v = AP.v.protocolo === c.protocolo ? AP.v : (AP.v = { protocolo: c.protocolo, data: apHojeISO(), tipo: fin?.tipo || 'original', numero: fin?.numero || '', nt41: !!fin?.nt41, dataComprovacao: '', parecer: fats.length > 0, numParecer: fats[0] || '' });
+  const c = AP.cartao, v = AP.v, corpo = $('#ap-corpo'), fin = AP.fin && !AP.fin.erro ? AP.fin : null; corpo.innerHTML = '';
   const campo = (rot, el) => h('label', { class: 'k-campo' }, h('span', {}, rot), el);
-  const tab = h('table', { class: 'tg-tab' }, h('tr', {}, ...['Documento', 'Arquivo usado', 'Sai como'].map(x => h('th', {}, x))));
-  for (const nome of [AP_NOMES.anexo, ...AP_NOMES.pranchas]) {
-    const a = L.arqs[nome];
-    tab.append(h('tr', { class: a ? '' : 'falta' }, h('td', {}, nome), h('td', {}, a ? `${a.analise}/${a.base}.${a.ext}` + (/^dwfx?$/.test(a.ext) ? ' (convertido de novo em PDF)' : '') : 'não achei'),
-      h('td', {}, a ? (AP.res?.[nome]?.nome ? tLinkArqDe(AP.res[nome].nome, L.ultima.dir) : nome + AP_SUFIXO + '.pdf') : '—')));
+  const quando = a => { const m = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d)/.exec(tDataIso(a.data)); return m ? `${apDataBR(m[1])} ${m[2]}` : a.data; };
+  const rotulo = a => `${a.status || 'sem status'}, enviado em ${quando(a)} (.${a.ext})`;
+  const tab = h('table', { class: 'tg-tab' }, h('tr', {}, ...['Documento', 'No SIAPI', 'Vai para a pasta'].map(x => h('th', {}, x))));
+  for (const d of AP.docs) {
+    const noSiapi = d.opcoes.length > 1 ? h('div', {}, h('b', { class: 'erro' }, `Há ${d.opcoes.length} documentos deste tipo. Qual usar?`),
+      ...d.opcoes.map((a, i) => h('div', {}, h('label', {}, h('input', { type: 'radio', name: 'ap-' + d.nome, checked: d.escolha === i, onchange: () => apEscolher(d, i) }), ' ' + rotulo(a)), ' ', h('a', { href: a.url, target: '_blank' }, 'ver'))),
+      apPodeTodos(d) ? h('label', {}, h('input', { type: 'radio', name: 'ap-' + d.nome, checked: d.escolha === 'todos', onchange: () => apEscolher(d, 'todos') }), ' Usar todos') : null)
+      : d.opcoes.length ? rotulo(d.opcoes[0]) : d.outros.length ? `só há com status ${[...new Set(d.outros)].join(', ')}` : 'não há';
+    const nomes = apEscolhidos([d]).flatMap(apNomes);
+    tab.append(h('tr', { class: !d.opcoes.length && d.obrig ? 'falta' : '' }, h('td', {}, d.nome), h('td', {}, noSiapi),
+      h('td', {}, ...(nomes.length ? nomes.map(n => h('div', {}, AP.res?.gravados.includes(n) && /\.pdf$/i.test(n) ? tLinkArqDe(n, AP.res.dir) : n)) : ['—']))));
   }
-  corpo.append(h('p', { class: 'small' }, h('b', {}, 'Pasta: '), L.pasta + ' (os preenchidos ficam aqui; ART e Declaração não mudam)'), tab,
+  corpo.append(h('p', { class: 'small' }, h('b', {}, 'Pasta: '), AP.pasta + ' (as pastas das análises não mudam)'), tab,
+    AP.existentes.length && !AP.res ? h('div', { class: 'tg-avisos' }, h('b', {}, 'A pasta Aprovado já existe. O LEO pede confirmação antes de substituir.'),
+      h('ul', {}, ...AP.existentes.map(x => h('li', { class: x.alerta ? 'erro' : '' }, `${x.nome} (${x.em})` + (x.alerta ? ' ⚠ ' + x.alerta : ''))))) : '',
     h('p', { class: 'small' }, h('b', {}, 'Finalidade no Anexo B: '), fin ? fin.texto : AP.fin?.erro ? 'não li (' + AP.fin.erro + ')' : 'não achei o "( X )" – escolha o tipo abaixo'),
     h('div', { class: 'k-linha' },
       campo('Data da aprovação', h('input', { type: 'date', value: v.data, oninput: e => v.data = e.target.value })),
@@ -5151,55 +5283,96 @@ function apDesenhar() {
       v.parecer ? campo('Nº do Parecer Técnico', h('input', { value: v.numParecer, style: 'width:160px', oninput: e => v.numParecer = e.target.value })) : null),
     h('p', { class: 'muted small' }, `Nas pranchas: "${c.protocolo} de ${apDataBR(v.data)}" no quadro da chancela de cada página. Depois confira os PDFs e assine (analista e CMT da OBM) como hoje.`));
   if (AP.res) corpo.append(h('div', { class: 'tg-avisos' }, h('b', {}, 'Resultado'), h('ul', {}, ...AP.res.linhas.map(x => h('li', { class: x.erro ? 'erro' : '' }, (x.erro ? '⚠ ' : '✓ ') + x.texto)))));
-  $('#ap-gerar').disabled = !L.arqs[AP_NOMES.anexo] && !AP_NOMES.pranchas.some(p => L.arqs[p]);
+  $('#ap-gerar').disabled = AP.ocupado || AP.lendo;
 }
 // abre um PDF de uma pasta numa aba
 function tLinkArqDe(nome, dir) {
   return h('a', { href: '#', onclick: async ev => { ev.preventDefault(); try { const f = await (await dir.getFileHandle(nome)).getFile(); const u = URL.createObjectURL(new Blob([f], { type: 'application/pdf' })); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 120000); } catch (e) { aviso('Não abriu ' + nome + ': ' + e.message, 'erro'); } } }, nome);
 }
+// prepara a cópia preenchida de uma prancha ou do Anexo B: devolve os arquivos a gravar e escreve o que aconteceu em linhas
+async function apPreencher(PDFLib, { d, anexo }, blob, c, v, linhas) {
+  const dataBR = apDataBR(v.data), saida = d.nome + AP_SUFIXO + '.pdf', pdf = b => new Blob([b], { type: 'application/pdf' });
+  let bytes = await blob.arrayBuffer(), convertido = null;
+  try {
+    if (!d.prancha) {
+      const r = await apPreencherAnexoB(PDFLib, bytes, { protocolo: c.protocolo, data: dataBR, tipo: v.tipo, numero: v.numero.trim(), nt41: v.nt41, dataComprovacao: apDataBR(v.dataComprovacao), parecer: v.parecer, numParecer: v.numParecer.trim() });
+      linhas.push({ texto: `${saida}: ${r.feitos.join(', ')}.` });
+      if (r.faltou.length) linhas.push({ erro: true, texto: `Anexo B: não achei ${r.faltou.join(', ')}. Complete à mão.` });
+      if (r.assinaturasTiradas) linhas.push({ texto: `Anexo B: a assinatura do RT foi tirada da cópia preenchida (o arquivo certificado não deixa escrever, como no iLovePDF). O original continua em Anexo B.${anexo.ext}.` });
+      return [{ nome: saida, dados: pdf(r.bytes) }];
+    }
+    if (/^dwfx?$/.test(anexo.ext)) {
+      const r = await DWF.paraPdf(bytes); convertido = r.pdf; bytes = await r.pdf.arrayBuffer();
+      if (r.avisos.length) linhas.push({ erro: true, texto: `${d.nome}: PDF gerado com ressalvas (${r.avisos.join('; ')}). Confira.` });
+    }
+    const r = await apChancelarPrancha(PDFLib, bytes, `${c.protocolo} de ${dataBR}`);
+    linhas.push({ texto: `${saida}: chancela em ${r.feitas} de ${r.paginas} página(s).` });
+    if (r.semChancela.length) linhas.push({ erro: true, texto: `${d.nome}: não achei o quadro da chancela na(s) página(s) ${r.semChancela.join(', ')}. Escreva à mão nessas páginas.` });
+    if (r.assinaturasTiradas) linhas.push({ texto: `${d.nome}: ${r.assinaturasTiradas} assinatura(s) anterior(es) tirada(s) da cópia preenchida.` });
+    return [{ nome: saida, dados: pdf(r.bytes) }];
+  } catch (e) {
+    linhas.push({ erro: true, texto: `${d.nome}: não preencheu (${e.message}).` + (convertido ? ` O PDF sem a chancela vai para a pasta como ${d.nome}_sem_chancela.pdf, para preencher à mão.` : '') });
+    return convertido ? [{ nome: d.nome + '_sem_chancela.pdf', dados: convertido }] : []; // o DWF virou PDF, só a chancela falhou
+  }
+}
+// pergunta única antes de gerar: o que falta e o que já está na pasta. true = seguir
+function apConfirmar(docs, existentes, saem) {
+  const falta = docs.filter(d => d.obrig && !d.opcoes.length).map(d => d.nome), partes = [];
+  if (falta.length) partes.push(`Sem documento "Aprovado" ou "Em análise" no SIAPI: ${falta.join(', ')}. A pasta vai ficar sem isso.`);
+  if (existentes.length) {
+    const troca = existentes.filter(x => saem.has(x.nome.toLowerCase())), fica = existentes.filter(x => !saem.has(x.nome.toLowerCase()));
+    const item = x => `• ${x.nome} (${x.em})` + (x.alerta ? `  ⚠ ${x.alerta}` : '');
+    partes.push('A pasta Aprovado já existe.' + (troca.length ? '\n\nVão ser SUBSTITUÍDOS:\n' + troca.map(item).join('\n') : '') + (fica.length ? '\n\nContinuam na pasta:\n' + fica.map(item).join('\n') : '')
+      + (troca.some(x => x.alerta) ? '\n\n⚠ Assinaturas e anotações feitas nos arquivos substituídos serão perdidas.' : ''));
+  }
+  return !partes.length || confirm(partes.join('\n\n') + '\n\nContinuar?');
+}
 async function apGerar() {
-  const c = AP.cartao, L = AP.local, v = AP.v, btn = $('#ap-gerar');
+  const { cartao: c, docs, dirProtocolo, pasta } = AP, v = { ...AP.v }, btn = $('#ap-gerar'), ROT = btn.textContent;
+  if (AP.ocupado || AP.lendo || !dirProtocolo) return;
+  const duvida = docs.filter(d => d.opcoes.length && d.escolha === null).map(d => d.nome);
+  if (duvida.length) return aviso(`Escolha qual documento usar: ${duvida.join(', ')}.`, 'erro', 8000);
   if (!v.data) return aviso('Escolha a data da aprovação.', 'erro');
   if (v.nt41 && !v.dataComprovacao) return aviso('Informe a data da comprovação (NT-41).', 'erro');
   if (AP_TIPOS.find(t => t.id === v.tipo)?.num && !v.numero.trim() && !confirm('Sem o nº do projeto aprovado anterior. Continuar assim mesmo?')) return;
-  btn.disabled = true; const linhas = []; AP.res = { linhas };
+  AP.ocupado = true; btn.disabled = true;
+  const passo = t => { btn.textContent = t; };
   try {
-    const dest = await tPermissao('destino', false); if (!dest) throw new Error('sem acesso à pasta de destino');
-    const PDFLib = await apPdfLib(); const dir = L.ultima.dir; const dataBR = apDataBR(v.data);
-    for (const nome of AP_NOMES.pranchas) {
-      const a = L.arqs[nome]; if (!a) { linhas.push({ erro: true, texto: `${nome}: não achei o arquivo em nenhuma análise.` }); continue; }
-      btn.textContent = `Preparando ${nome}…`;
-      try {
-        let bytes = await (await a.f.getFile()).arrayBuffer();
-        if (/^dwfx?$/.test(a.ext)) bytes = await (await DWF.paraPdf(bytes)).pdf.arrayBuffer();
-        const r = await apChancelarPrancha(PDFLib, bytes, `${c.protocolo} de ${dataBR}`);
-        const saida = nome + AP_SUFIXO + '.pdf'; await tGravar(dir, saida, new Blob([r.bytes], { type: 'application/pdf' }));
-        AP.res[nome] = { nome: saida };
-        linhas.push({ texto: `${saida}: chancela em ${r.feitas} de ${r.paginas} página(s).` });
-        if (r.semChancela.length) linhas.push({ erro: true, texto: `${nome}: não achei o quadro da chancela na(s) página(s) ${r.semChancela.join(', ')}. Escreva à mão nessas páginas.` });
-        if (r.assinaturasTiradas) linhas.push({ texto: `${nome}: ${r.assinaturasTiradas} assinatura(s) anterior(es) tirada(s) da cópia preenchida.` });
-      } catch (e) { linhas.push({ erro: true, texto: `${nome}: não preencheu (${e.message}).` }); }
-      apDesenhar();
+    if (!await tPermissao('destino', false)) throw new Error('sem acesso à pasta de destino');
+    const vai = apEscolhidos(docs);
+    const saem = new Set(vai.flatMap(apNomes).map(n => n.toLowerCase()));
+    const antes = AP.existentes = await apListaPasta(dirProtocolo); // de novo: pode ter mudado com a janela aberta
+    if (!apConfirmar(docs, antes, saem)) return;
+    const PDFLib = await apPdfLib(), linhas = [], arquivos = [];
+    let i = 0;
+    for (const x of vai) {
+      passo(`Baixando ${++i}/${vai.length} do SIAPI…`);
+      try { arquivos.push({ nome: `${x.nome}.${x.anexo.ext}`, dados: await apBaixar(x.anexo) }); } catch (e) { throw new Error(e.message + ' Nada foi gravado.'); }
     }
-    const ab = L.arqs[AP_NOMES.anexo];
-    if (ab) {
-      btn.textContent = 'Preenchendo o Anexo B…';
-      try {
-        const r = await apPreencherAnexoB(PDFLib, await (await ab.f.getFile()).arrayBuffer(), { protocolo: c.protocolo, data: dataBR, tipo: v.tipo, numero: v.numero.trim(), nt41: v.nt41, dataComprovacao: apDataBR(v.dataComprovacao), parecer: v.parecer, numParecer: v.numParecer.trim() });
-        const saida = AP_NOMES.anexo + AP_SUFIXO + '.pdf'; await tGravar(dir, saida, new Blob([r.bytes], { type: 'application/pdf' }));
-        AP.res[AP_NOMES.anexo] = { nome: saida };
-        linhas.push({ texto: `${saida}: ${r.feitos.join(', ')}.` });
-        if (r.faltou.length) linhas.push({ erro: true, texto: `Anexo B: não achei ${r.faltou.join(', ')}. Complete à mão.` });
-        if (r.assinaturasTiradas) linhas.push({ texto: `Anexo B: a assinatura do RT foi tirada da cópia preenchida (o arquivo certificado não deixa escrever, como no iLovePDF). O original continua em Anexo B.pdf.` });
-      } catch (e) { linhas.push({ erro: true, texto: `Anexo B: não preencheu (${e.message}).` }); }
-    } else linhas.push({ erro: true, texto: 'Anexo B: não achei Anexo B.pdf em nenhuma análise.' });
-    const reg = { formato: 'aprovacao-pscip/1', protocolo: c.protocolo, em: agora(), por: kQuem(), data_aprovacao: dataBR, tipo: v.tipo, numero_anterior: v.numero, nt41: v.nt41, data_comprovacao: apDataBR(v.dataComprovacao), parecer_tecnico: v.parecer ? v.numParecer : '', finalidade_anexo_b: AP.fin?.texto || '', resultado: linhas };
-    await tGravar(dir, 'aprovacao.json', JSON.stringify(reg, null, 2));
+    for (const x of vai.filter(x => apPreenche(x.d))) { passo(`Preparando ${x.nome}…`); arquivos.push(...await apPreencher(PDFLib, x, await apBaixar(x.anexo), c, v, linhas)); }
+    for (const d of docs) if (d.obrig && !d.opcoes.length) linhas.push({ erro: true, texto: `${d.nome}: sem documento "Aprovado" ou "Em análise" no SIAPI.` });
+    // cópia preenchida que não saiu desta vez, mas existe de uma geração anterior: fica, com aviso
+    for (const x of antes) if (saem.has(x.nome.toLowerCase()) && !arquivos.some(a => a.nome.toLowerCase() === x.nome.toLowerCase())) linhas.push({ erro: true, texto: `${x.nome} que está na pasta é da geração anterior (${x.em}). Não use sem conferir.` });
+    const dir = await dirProtocolo.getDirectoryHandle(AP_PASTA, { create: true }), gravados = [];
+    const arqs = Object.fromEntries(antes.filter(x => !x.alerta).map(x => [x.nome, x.tamanho])); // o registro continua valendo para o que fica
+    for (const a of arquivos) {
+      // fora da lista confirmada (só o _sem_chancela): nunca por cima de um que já existe
+      if (!saem.has(a.nome.toLowerCase())) for (let k = 2, base = a.nome.replace(/\.pdf$/, ''); antes.some(x => x.nome.toLowerCase() === a.nome.toLowerCase()); k++) a.nome = `${base} (${k}).pdf`;
+      passo(`Gravando ${a.nome}…`);
+      try { await tGravar(dir, a.nome, a.dados); gravados.push(a.nome); arqs[a.nome] = a.dados.size; }
+      catch (e) { linhas.push({ erro: true, texto: `${a.nome} não foi gravado (${e.message}). Feche o arquivo se ele estiver aberto em outro programa e gere de novo.` }); }
+    }
+    if (!gravados.length) throw new Error('não consegui gravar nenhum arquivo na pasta Aprovado.');
+    linhas.unshift({ texto: `${gravados.length} arquivo(s) em ${pasta}.` });
+    const reg = { formato: 'aprovacao-pscip/1', origem: 'siapi', protocolo: c.protocolo, em: agora(), por: kQuem(), data_aprovacao: apDataBR(v.data), tipo: v.tipo, numero_anterior: v.numero, nt41: v.nt41, data_comprovacao: apDataBR(v.dataComprovacao), parecer_tecnico: v.parecer ? v.numParecer : '', finalidade_anexo_b: AP.fin?.texto || '',
+      documentos: vai.map(({ nome, anexo: a }) => ({ nome: `${nome}.${a.ext}`, tipo: a.tipo, status: a.status, enviado_em: a.data, bloco: a.bloco })), arquivos: arqs, resultado: linhas };
+    try { await tGravar(dir, AP_REGISTRO, JSON.stringify(reg, null, 2)); } catch (e) { linhas.push({ erro: true, texto: `${AP_REGISTRO} (registro do LEO) não foi gravado (${e.message}).` }); }
+    AP.res = { linhas, gravados, dir };
     const erros = linhas.filter(x => x.erro).length;
-    kAplicar(q => { const x = kCartao(q, c.id); if (x) { x.aprovacao = { em: reg.em, por: reg.por, data: dataBR, pasta: L.pasta, avisos: erros }; kHist(x, `Aprovação: arquivos preenchidos em ${L.pasta}` + (erros ? ` (${erros} aviso(s))` : '')); } });
-    aviso(erros ? 'Arquivos gerados com avisos: confira a lista.' : 'Arquivos preenchidos gravados. Abra e confira antes de assinar.', erros ? 'erro' : 'ok', 9000);
-  } catch (e) { aviso('Aprovar: ' + e.message, 'erro', 10000); }
-  btn.textContent = 'Gerar arquivos preenchidos'; btn.disabled = false; apDesenhar();
+    kAplicar(q => { const x = kCartao(q, c.id); if (x) { x.aprovacao = { em: reg.em, por: reg.por, data: reg.data_aprovacao, pasta, avisos: erros }; kHist(x, `Aprovação: ${gravados.length} arquivos do SIAPI em ${pasta}` + (erros ? ` (${erros} aviso(s))` : '')); } });
+    aviso(erros ? 'Pasta Aprovado gerada com avisos: confira a lista.' : 'Pasta Aprovado pronta. Abra e confira os PDFs antes de assinar.', erros ? 'erro' : 'ok', 9000);
+  } catch (e) { aviso('Aprovar: ' + e.message, 'erro', 12000); }
+  finally { AP.ocupado = false; btn.textContent = ROT; apDesenhar(); }
 }
 if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
   $('#ap-gerar').onclick = apGerar;
@@ -5898,10 +6071,7 @@ async function anDoSiapi(id) {
   const { passo, volta } = anTravar('#kc-do-siapi', NOME);
   try {
     passo('Lendo o processo no SIAPI…');
-    const caminho = new URL(c.siapi_url || ('/analise-projeto/processo/ver/' + c.protocolo), 'https://siapi.cbmac.ac.gov.br').pathname;
-    const r = await kExt('processo', 90000, { caminho });
-    if (!r.ok) throw new Error(r.motivo === 'sem_aba' || r.motivo === 'sem_login' ? 'abra o SIAPI (logado) numa aba deste navegador e clique de novo.' : (r.erro || r.motivo));
-    const proc = tLerProcesso(new DOMParser().parseFromString(r.html, 'text/html'));
+    const proc = await tProcessoSiapi(c);
     const n = c.analise_n || proc.blocos, avisos = [];
     if (c.analise_n && proc.blocos && c.analise_n !== proc.blocos) avisos.push(`O cartão diz ${c.analise_n}ª análise e o SIAPI tem ${proc.blocos} bloco(s). Vou usar "${tNomeAnalise(n)}".`);
     const lista = anListaSiapi(proc).filter(x => x.anexo || x.doc.obrig);
@@ -5925,10 +6095,7 @@ async function anDoSiapi(id) {
     let i = 0;
     for (const { doc, anexo } of vai) {
       passo(`Baixando ${++i}/${vai.length} do SIAPI…`);
-      const b = await kExt('anexo', 180000, { caminho: anexo.caminho });
-      if (!b.ok) throw new Error(`"${anexo.tipo}" não baixou do SIAPI (${b.erro || b.motivo || b.status}). Nada foi enviado.`);
-      const blob = await (await fetch(b.dados)).blob();
-      if (blob.size < 200) throw new Error(`"${anexo.tipo}" veio vazio ou corrompido do SIAPI. Nada foi enviado.`);
+      const blob = await tBaixarAnexo(anexo).catch(e => { throw new Error(e.message + ' Nada foi enviado.'); });
       const nome = doc.nome + '.' + anexo.ext;
       envio.push({ nome, f: blob }); arquivos.push({ nome, tamanho: blob.size, de_siapi: { tipo: anexo.tipo, data: anexo.data, bloco: anexo.bloco, status: anexo.status } });
       if (/^dwfx?$/.test(anexo.ext)) {
