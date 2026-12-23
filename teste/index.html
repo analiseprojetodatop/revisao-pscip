@@ -373,6 +373,7 @@ html[data-tema=escuro] .m-nota.preto{color:#e4e7ec}html[data-tema=escuro] .m-not
 html[data-tema=escuro] .m-nota.azul{color:#84adff}html[data-tema=escuro] .m-nota.verde{color:#85e05c}
 html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#344054}
 .chip.novo1,html[data-tema=escuro] .chip.novo1{background:#f5cd47;color:#533f04;font-weight:600}
+#sb-lista{list-style:none;padding:0}#sb-lista li{margin:8px 0}.sb-alerta{color:var(--er);margin-left:22px}
 </style>
 </head>
 <body>
@@ -696,6 +697,13 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
   <p class="small" id="sd-texto"></p>
   <p class="small" id="sd-analisada" hidden>Esta análise já foi feita (tem o resultado no Drive), por isso o envio pelo SIAPI não vale para ela. Para analisar de novo, use antes "Só enviar ao Drive".</p>
   <p><button id="sd-siapi" class="prim">Mandar ao Drive a partir do SIAPI</button> <button id="sd-fechar">Fechar</button></p>
+</dialog>
+<dialog id="dlg-substituir" style="max-width:620px">
+  <h2 style="margin-top:0">Substituir na pasta</h2>
+  <p class="small" id="sb-texto"></p>
+  <ul id="sb-lista"></ul>
+  <p class="muted small">Os DWF e os outros documentos não mudam. O Drive também não.</p>
+  <p><button id="sb-ok" class="prim">Substituir</button> <button id="sb-cancelar">Cancelar</button></p>
 </dialog>
 <dialog id="dlg-iniciar" style="max-width:520px">
   <h2 style="margin-top:0">Iniciar análise?</h2>
@@ -2834,6 +2842,7 @@ function kEditar(id, v0) {
           h('button', { class: 'link', onclick: () => { v.fats.splice(i, 1); ev0(); } }, 'tirar'))),
           h('button', { class: 'link', onclick: () => { const n = prompt('Número/nome do FAT (ex.: FAT 58/26 - Empresa):'); if (n) { (v.fats ||= []).push({ numero: n.trim(), status: 'responder', criado: agora() }); ev0(); } } }, '+ Novo FAT ligado a este processo'))));
     if (typeof anBotao === 'function') { const b = anBotao(c); if (b) corpo.append(b); }
+    if (typeof anBotaoPasta === 'function') { const b = anBotaoPasta(c); if (b) corpo.append(b); }
     if (typeof vAbrir === 'function') corpo.append(h('div', { class: 'k-campo' }, h('span', {}, 'Pranchas'), h('div', {}, h('button', { id: 'kc-pranchas', title: 'Abre os DWF deste processo em uma nova guia (medir, círculo com raio, contar preventivos)', onclick: () => { $('#dlg-cartao').close(); vNovaGuia({ protocolo: c.protocolo, analise_n: c.analise_n || 1 }); } }, '📐 Abrir no LEO Review'))));
     if (c.etiquetas_trello?.length) corpo.append(h('p', { class: 'muted small' }, 'Etiquetas no Trello: ' + c.etiquetas_trello.join(', ')));
     if (c.siapi_coluna) corpo.append(h('p', { class: 'muted small' }, `SIAPI: ${c.siapi_coluna} · ${c.servico || ''} · ${c.siapi_dias} dias sem movimentação` + (c.siapi_analista ? ` · analista no SIAPI: ${c.siapi_analista}` : '') + ` · lido em ${hora(c.siapi_lido)} `, c.siapi_url ? h('a', { href: c.siapi_url, target: '_blank' }, 'abrir no SIAPI') : null));
@@ -5364,9 +5373,9 @@ async function anAnalisar(id) {
   } catch (e) { aviso('Analisar: ' + e.message, 'erro', 12000); }
   finally { t.volta(); if (doSiapi) anDoSiapi(id); }
 }
-// trava os três botões do cartão enquanto um deles trabalha; passo() mostra a etapa no botão clicado
+// trava os botões do cartão enquanto um deles trabalha; passo() mostra a etapa no botão clicado
 function anTravar(sel, nome) {
-  const btn = $(sel), todos = ['#kc-analisar', '#kc-so-drive', '#kc-do-siapi'].map(s => $(s)).filter(Boolean);
+  const btn = $(sel), todos = ['#kc-analisar', '#kc-so-drive', '#kc-do-siapi', '#kc-substituir'].map(s => $(s)).filter(Boolean);
   todos.forEach(b => b.disabled = true);
   return { passo: x => { if (btn) btn.textContent = x; }, volta: () => { if (btn) btn.textContent = nome; todos.forEach(b => b.disabled = false); } };
 }
@@ -5394,6 +5403,94 @@ function anBotao(c) {
       ' ', h('button', { id: 'kc-do-siapi', title: 'Baixa do SIAPI a versão mais recente de cada documento (sem usar a pasta da rede), gera os PDFs dos DWF e manda ao Drive. Serve para mandar de casa.', onclick: () => anDoSiapi(c.id) }, 'Mandar ao Drive a partir do SIAPI'),
       a?.estado === 'no_drive' && aMostrarPedido() ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null,
       h('span', { class: 'muted small' }, ' ' + (a ? `${A_ROTULO[a.estado] || a.estado}` + (a.em ? ` (${hora(a.em)})` : '') + (a.estado === 'pronta' && a.pendencias != null ? ` · LEO encontrou ${a.pendencias} ${a.pendencias === 1 ? 'pendência' : 'pendências'}` : '') : c.analise_auto ? 'esta análise ainda não foi feita pelo app' : 'ainda não analisado pelo app'))));
+}
+
+// ===== "Substituir na pasta" (v67) =====
+// Gera de novo o PDF de cada DWF que está na pasta da rede (<destino>/<protocolo>/<Nª Análise>/) e grava por cima do antigo.
+// Serve para quando o conversor melhora. Só mexe nos PDFs gerados de DWF: DWF, Anexo B, ART, Declaração e o Drive ficam como estão.
+// Nada é gravado antes da confirmação, e todos os PDFs são gerados antes de gravar o primeiro.
+function anBotaoPasta(c) {
+  if (c.coluna !== 'analise' || c.tipo === 'fat') return null;
+  return h('div', { class: 'k-campo' }, h('span', {}, 'Pasta da rede'),
+    h('div', {}, h('button', { id: 'kc-substituir', title: 'Gera de novo os PDFs das pranchas a partir dos DWF da pasta do processo e troca os antigos. O Drive não muda.', onclick: () => anSubstituir(c.id) }, 'Substituir na pasta')));
+}
+// PDF exatamente como o LEO gravou (começo e fim de montarPdf, em dwf.js). Se alguém anotou, assinou ou veio do Design Review, dá false.
+async function anPdfDoLeo(f) {
+  const inicio = await f.slice(0, 80).text(), fim = await f.slice(-200).text();
+  return /^%PDF-1\.4\n%[^\n]*\n1 0 obj\n<< \/Type \/Catalog \/Pages 2 0 R >>\n/.test(inicio) && /trailer\n<< \/Size \d+ \/Root 1 0 R >>\nstartxref\n\d+\n%%EOF\n$/.test(fim);
+}
+// um item por DWF da pasta: { dwf, pdf (nome), antigo (File ou null), doLeo }
+async function anListaPasta(dir) {
+  const arq = await anArquivosDe(dir), por = new Map();
+  for (const [nome, x] of arq) {
+    if (!/\.dwfx?$/i.test(nome)) continue;
+    const f = await x.getFile(), k = anBase(nome).toLowerCase(), outro = por.get(k);
+    if (!outro || f.lastModified > outro.lastModified) por.set(k, f); // .dwf e .dwfx com o mesmo nome: vale o mais novo
+  }
+  const itens = [];
+  for (const [k, dwf] of por) {
+    const atual = [...arq].find(([nome]) => nome.toLowerCase() === k + '.pdf');
+    const antigo = atual ? await atual[1].getFile() : null;
+    itens.push({ dwf, pdf: atual ? atual[0] : anBase(dwf.name) + '.pdf', antigo, doLeo: !antigo || await anPdfDoLeo(antigo) });
+  }
+  return itens.sort((a, b) => a.pdf.localeCompare(b.pdf));
+}
+// janela de confirmação: devolve os itens marcados, ou null se cancelou
+function anEscolherSubstituir(c, pasta, itens) {
+  const d = $('#dlg-substituir'), lista = $('#sb-lista'), b = $('#sb-ok');
+  $('#sb-texto').textContent = `${c.protocolo}, pasta ${pasta}. O LEO gera o PDF de novo a partir do DWF e grava por cima do antigo:`;
+  lista.innerHTML = '';
+  const marcados = new Set(itens.filter(x => x.doLeo));
+  const conta = () => { b.disabled = !marcados.size; };
+  for (const x of itens) lista.append(h('li', {}, h('label', {},
+    h('input', { type: 'checkbox', checked: marcados.has(x), onchange: e => { e.target.checked ? marcados.add(x) : marcados.delete(x); conta(); } }),
+    ` ${x.pdf} `, h('span', { class: 'muted small' }, `(do ${x.dwf.name}; ` + (x.antigo ? `o atual é de ${hora(new Date(x.antigo.lastModified).toISOString())})` : 'ainda não há PDF)'))),
+    x.doLeo ? null : h('div', { class: 'small sb-alerta' }, 'Este PDF não foi gerado pelo LEO ou foi alterado depois (anotação, assinatura). Se marcar, ele será perdido.')));
+  conta();
+  return new Promise(ok => {
+    let r = null;
+    b.onclick = () => { r = itens.filter(x => marcados.has(x)); d.close(); };
+    $('#sb-cancelar').onclick = () => d.close();
+    d.onclose = () => { d.onclose = null; ok(r); };
+    d.showModal();
+  });
+}
+async function anSubstituir(id) {
+  const c = kCartao(K.q, id); if (!c) return;
+  const NOME = 'Substituir na pasta';
+  if (c.coluna !== 'analise') return aviso(`O botão "${NOME}" só vale para processos em "Em análise".`, 'erro');
+  const t = anTravar('#kc-substituir', NOME);
+  try {
+    t.passo('Procurando os arquivos…');
+    const dest = await tPermissao('destino'); if (!dest) return aviso('Escolha a pasta de destino dos processos (a mesma da triagem).', 'erro');
+    const analises = await anAnalises(dest, c.protocolo);
+    const atual = c.analise_n ? analises.find(a => a.n === c.analise_n) : analises[0];
+    if (!atual) throw new Error(`o cartão diz ${c.analise_n}ª análise, mas a pasta mais recente é "${analises[0].nome}". Confira o número no cartão ou a pasta. Nada foi alterado.`);
+    const itens = await anListaPasta(atual.dir);
+    if (!itens.length) throw new Error(`não há DWF em ${c.protocolo}/${atual.nome}. Sem ele não dá para gerar o PDF de novo. Nada foi alterado.`);
+    const vai = await anEscolherSubstituir(c, `${dest.name}/${c.protocolo}/${atual.nome}`, itens);
+    if (!vai) return;
+    const feitos = [], falhas = [], ressalvas = [];
+    for (const x of vai) {
+      t.passo(`Gerando ${x.pdf}…`);
+      try {
+        const r = await DWF.paraPdf(await x.dwf.arrayBuffer());
+        x.novo = r.pdf;
+        if (r.avisos.length) ressalvas.push(`${x.pdf} gerado com ressalvas (${r.avisos.join('; ')}).`);
+      } catch (e) { falhas.push(`${x.pdf} não foi gerado (${e.message}); a pasta ficou como estava para ele.`); }
+    }
+    for (const x of vai.filter(x => x.novo)) {
+      t.passo(`Gravando ${x.pdf}…`);
+      try { await tGravar(atual.dir, x.pdf, x.novo); feitos.push(x.pdf); }
+      catch (e) { falhas.push(`${x.pdf} não foi trocado (${e.message}). Feche o arquivo se ele estiver aberto em outro programa e tente de novo.`); }
+    }
+    if (feitos.length) {
+      kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, `${NOME}: ${feitos.join(', ')} (${atual.nome})`); });
+      aviso(`Trocado na pasta ${atual.nome}: ${feitos.join(', ')}. O Drive não mudou.`, 'ok', 10000);
+    }
+    if (falhas.length || ressalvas.length) aviso(`${NOME}: ` + [...falhas, ...ressalvas].join(' '), 'erro', 20000);
+  } catch (e) { aviso(NOME + ': ' + e.message, 'erro', 12000); }
+  finally { t.volta(); }
 }
 
 // ===== "Enviar todos ao Drive" (v20) =====
