@@ -3232,13 +3232,55 @@ const DWF = (() => {
     }
     return { w, h, rgb, alfa };
   }
+  const n4 = v => (Math.round(v * 10000) / 10000).toString(); // direção e largura das letras: com 2 casas, texto comprido errava até 0,5%
   const n2 = v => (Math.round(v * 100) / 100).toString();
   const winAnsi = s => { let r = ''; for (const ch of s) { const c = ch.codePointAt(0); r += c < 256 ? ch : ({ 0x2013: '\x96', 0x2014: '\x97', 0x2018: '\x91', 0x2019: '\x92', 0x201C: '\x93', 0x201D: '\x94', 0x2022: '\x95', 0x20AC: '\x80', 0x2026: '\x85', 0x2205: '\xd8', 0x2300: '\xd8', 0x00B2: '\xb2', 0x00B3: '\xb3' }[c] || '?'); } return r.replace(/[\\()]/g, m => '\\' + m); };
-  function pagina(ops, k, ox, oy) { // k = pontos PDF por unidade lógica; ox/oy = deslocamento em pontos
+  // v68: espessuras em pontos. O mínimo já foi 0,38 (Design Review pela impressora "Microsoft Print to PDF") e engrossava hachuras e linhas de cota;
+  // pela impressora do PDF de 23/12 ele usa 0,12. 0,25 separa as espessuras do projeto sem apagar as linhas finas.
+  const TRACO_MIN = 0.25, TRACO_AREA = 0.12, AREA_COM_BORDA = 12;
+  const tamanho = p => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of p) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return Math.max(x1 - x0, y1 - y0); };
+  // v68: faixa de triângulos → contorno(s) da área, todos no mesmo sentido. Triângulo por triângulo, os vizinhos ficam em sentidos
+  // opostos e o visor de PDF do Chrome deixa um risco claro na emenda (era a "linha tremida" da chancela).
+  function contornoFaixa(p) {
+    const lado = j => { const [a, b, c] = [p[j], p[j + 1], p[j + 2]]; return Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * (j % 2 ? -1 : 1); };
+    const fecha = (i, f, sinal) => { // pontos i..f: um lado da faixa na ida, o outro na volta
+      const ida = [], volta = []; for (let j = i; j <= f; j++) (j % 2 ? volta : ida).push(p[j]);
+      const c = ida.concat(volta.reverse()); if (sinal < 0) c.reverse();
+      return c.filter((q, j) => !j || q[0] !== c[j - 1][0] || q[1] !== c[j - 1][1]);
+    };
+    const partes = []; let ini = 0, sinal = 0;
+    for (let j = 0; j + 2 < p.length; j++) {
+      const l = lado(j); if (!l) continue;            // triângulo sem área: não muda o sentido
+      if (sinal && l !== sinal) { partes.push(fecha(ini, j + 1, sinal)); ini = j; }
+      sinal = l;
+    }
+    if (p.length > 2) partes.push(fecha(ini, p.length - 1, sinal));
+    return partes;
+  }
+  // v68: letras e hachuras cheias vêm em muitas fatias encostadas. Fatias seguidas da mesma cor viram um só preenchimento: sem risco claro entre elas.
+  // Devolve as mesmas operações, na mesma ordem; as faixas ('T') saem como { t: 'T', cor, fs: [faixas], borda }.
+  function* juntarFaixas(ops, k) {
+    const igual = (a, b) => a[0] === b[0] && a[1] === b[1], mesmaCor = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+    let lote = null;
+    for (let i = 0; i < ops.length; i++) {
+      const o = ops[i]; if (o.t !== 'T') { if (lote) yield lote; lote = null; yield o; continue; }
+      const peca = [o.p]; // a peça vai até a última fatia que começa onde a anterior termina
+      while (ops[i + 1]?.t === 'T' && mesmaCor(ops[i + 1].cor, o.cor)) {
+        const a = peca[peca.length - 1], b = ops[i + 1].p; if (a.length < 3 || b.length < 3 || !igual(a[a.length - 2], b[0]) || !igual(a[a.length - 1], b[1])) break;
+        peca.push(b); i++;
+      }
+      const linhaGrossa = peca.length === 1 && o.p.length >= 6; // linha com espessura gravada como faixa única (contorno do brasão), e não fatia de letra
+      const borda = linhaGrossa || tamanho(peca.flat()) * k >= AREA_COM_BORDA;
+      if (lote && lote.borda === borda && mesmaCor(lote.cor, o.cor) && lote.fs.length < 2000) lote.fs.push(...peca);
+      else { if (lote) yield lote; lote = { t: 'T', cor: o.cor, fs: peca, borda }; }
+    }
+    if (lote) yield lote;
+  }
+  function pagina(ops, k, ox, oy, fontes) { // k = pontos PDF por unidade lógica; ox/oy = deslocamento em pontos
     const X = v => n2(v[0] * k + ox), Y = v => n2(v[1] * k + oy);
     let s = '1 J 1 j\n', corAtual = '', espAtual = -1;
     const cor = (c, f) => { const t = c.map(z => n2(z / 255)).join(' ') + (f ? ' rg' : ' RG'); return t; };
-    for (const o of ops) {
+    for (const o of juntarFaixas(ops, k)) {
       if (o.t === 'I') {
         if (!o.nome) continue;
         const cm = `${n2((o.b[0] - o.a[0]) * k)} 0 0 ${n2((o.b[1] - o.a[1]) * k)} ${X(o.a)} ${Y(o.a)} cm`;
@@ -3252,31 +3294,195 @@ const DWF = (() => {
       const c = o.cor; // cores como no Design Review (sem trocar branco por preto)
       const sc = cor(c, false) + ' ' + cor(c, true);
       if (sc !== corAtual) { s += sc + '\n'; corAtual = sc; }
-      const e = Math.max(0.38, o.esp * k); // v30: traço mínimo igual ao do Design Review impresso em PDF (0,38 pt); antes 0,15 pt deixava tudo apagado
-      if (o.t !== 'X' && e !== espAtual) { s += n2(e) + ' w\n'; espAtual = e; }
-      if (o.t === 'L' || o.t === 'G') { s += o.p.map((p, j) => `${X(p)} ${Y(p)} ${j ? 'l' : 'm'}`).join(' ') + (o.t === 'G' ? ' h f\n' : ' S\n'); }
-      else if (o.t === 'K') { s += o.cs.map(p => p.map((q, j) => `${X(q)} ${Y(q)} ${j ? 'l' : 'm'}`).join(' ') + ' h').join(' ') + ' f*\n'; }
-      else if (o.t === 'T') { let t = ''; for (let j = 0; j + 2 < o.p.length; j++) { const [a, b, d] = [o.p[j], o.p[j + 1], o.p[j + 2]]; t += `${X(a)} ${Y(a)} m ${X(b)} ${Y(b)} l ${X(d)} ${Y(d)} l h `; } if (t) s += t + 'f\n'; } // faixa inteira num só preenchimento: sem emendas
+      const area = o.t === 'G' || o.t === 'K' || o.t === 'T' || ((o.t === 'C' || o.t === 'E') && o.cheio);
+      // v68: área preenchida leva também um contorno finíssimo da mesma cor, como no Design Review: fecha as emendas entre áreas vizinhas.
+      // Menos nas pequenas (letras gravadas como desenho): o visor engrossa o contorno para 1 pixel e a letra viraria um borrão.
+      const borda = area && (o.t === 'C' || o.t === 'E' || (o.t === 'T' ? o.borda : tamanho(o.t === 'K' ? o.cs.flat() : o.p) * k >= AREA_COM_BORDA));
+      const e = area ? TRACO_AREA : Math.max(TRACO_MIN, o.esp * k);
+      if (o.t !== 'X' && (borda || !area) && e !== espAtual) { s += n2(e) + ' w\n'; espAtual = e; }
+      const poli = p => p.map((q, j) => `${X(q)} ${Y(q)} ${j ? 'l' : 'm'}`).join(' ');
+      if (o.t === 'L') s += poli(o.p) + ' S\n';
+      else if (o.t === 'G') s += poli(o.p) + (borda ? ' b\n' : ' f\n');
+      else if (o.t === 'K') s += o.cs.map(p => poli(p) + ' h').join(' ') + (borda ? ' B*\n' : ' f*\n');
+      else if (o.t === 'T') { const t = o.fs.flatMap(contornoFaixa).map(p => poli(p) + ' h').join(' '); if (t) s += t + (borda ? ' B\n' : ' f\n'); }
       else if (o.t === 'C' || o.t === 'E') {
         const ra = (o.t === 'C' ? o.r : o.ra) * k, rb = (o.t === 'C' ? o.r : o.rb) * k, rot = o.t === 'E' ? o.rot / 65536 * 2 * Math.PI : 0;
         const cx = o.c[0] * k + ox, cy = o.c[1] * k + oy;
         let a0 = o.a0 / 65536 * 2 * Math.PI, a1 = o.a1 / 65536 * 2 * Math.PI; if (o.a0 === o.a1) a1 = a0 + 2 * Math.PI; if (a1 < a0) a1 += 2 * Math.PI;
-        const seg = Math.max(8, Math.ceil((a1 - a0) / (Math.PI / 18))), pts = [];
-        for (let j = 0; j <= seg; j++) { const a = a0 + (a1 - a0) * j / seg, ex = ra * Math.cos(a), ey = rb * Math.sin(a); pts.push([cx + ex * Math.cos(rot) - ey * Math.sin(rot), cy + ex * Math.sin(rot) + ey * Math.cos(rot)]); }
-        s += pts.map((p, j) => `${n2(p[0])} ${n2(p[1])} ${j ? 'l' : 'm'}`).join(' ') + (o.cheio ? ' h f\n' : ' S\n');
+        // v68: curva de verdade (Bézier, até 45° por trecho); antes eram retas de 10°, e círculo grande saía facetado
+        const seg = Math.max(1, Math.ceil((a1 - a0) / (Math.PI / 4) - 1e-6)), da = (a1 - a0) / seg, kc = 4 / 3 * Math.tan(da / 4), cr = Math.cos(rot), sr = Math.sin(rot);
+        const pt = (ex, ey) => `${n2(cx + ex * cr - ey * sr)} ${n2(cy + ex * sr + ey * cr)}`;
+        s += pt(ra * Math.cos(a0), rb * Math.sin(a0)) + ' m';
+        for (let j = 0; j < seg; j++) { const u = a0 + da * j, v = u + da, cu = Math.cos(u), su = Math.sin(u), cv = Math.cos(v), sv = Math.sin(v);
+          s += ` ${pt(ra * (cu - kc * su), rb * (su + kc * cu))} ${pt(ra * (cv + kc * sv), rb * (sv - kc * cv))} ${pt(ra * cv, rb * sv)} c`; }
+        s += o.cheio ? ' b\n' : ' S\n';
       } else if (o.t === 'X' && o.s.trim()) {
-        const h = Math.max(0.5, o.f.altura * k), a = o.f.rot / 65536 * 2 * Math.PI, ws = (o.f.larg || 1024) / 1024;
+        const fi = fonteInfo(o.f), mt = metrica(fi.nome);
+        const emb = o.f.nome && fontes?.get(chaveFonte(o.f)), gl = emb && emb.m.glifos(o.s); // v69: a fonte do próprio projeto, se veio no DWF com todas as letras do texto
+        const cel = (o.f.flags & 0x2000) ? (gl ? emb.cel : mt.cel) : 1; // v68: com essa marca, a altura do DWF é a da célula inteira (ascendente + descendente), e não o corpo da letra
+        const h = Math.max(0.5, o.f.altura * k * cel), a = o.f.rot / 65536 * 2 * Math.PI, ws = (o.f.larg || 1024) / 1024;
         const cs = Math.cos(a), sn = Math.sin(a);
-        const fi = fonteInfo(o.f);
-        let esc = ws * fi.larg; // largura: ajusta a Helvetica à caixa do texto original, quando o DWF informa; senão, pela largura da fonte (Narrow etc.)
-        if (o.largura > 0) { const est = larguraHelv(o.s) * h; if (est > 0) esc = Math.min(3, Math.max(0.3, o.largura * k / est)); }
-        s += `BT /${fonteDe(o.f.nome, fi.negrito)} ${n2(h)} Tf ${n2(cs * esc)} ${n2(sn * esc)} ${n2(-sn)} ${n2(cs)} ${X(o.p)} ${Y(o.p)} Tm (${winAnsi(o.s)}) Tj ET\n`;
+        // largura: a da caixa do texto, quando o DWF informa; senão, a da fonte original (Cambria, Century Gothic…); senão, a da letra usada × fi.larg (Narrow etc.)
+        if (gl) {
+          const nat = gl.reduce((t, g) => t + emb.m.avanco(g), 0) * h, larg = nat > 0 ? (o.largura > 0 ? Math.min(3, Math.max(0.3, o.largura * k / nat)) : ws) : ws;
+          [...o.s].forEach((ch, j) => { if (!emb.usados.has(gl[j])) emb.usados.set(gl[j], ch); });
+          s += `BT /${emb.id} ${n2(h)} Tf ${n4(cs * larg)} ${n4(sn * larg)} ${n4(-sn)} ${n4(cs)} ${X(o.p)} ${Y(o.p)} Tm <${gl.map(g => g.toString(16).padStart(4, '0')).join('')}> Tj ET\n`;
+          continue;
+        }
+        const usada = medir(o.s, larguraDaBase(o.f.nome, fi.negrito)) * h;
+        const alvo = o.largura > 0 ? o.largura * k : (mt.larg ? medir(o.s, mt.larg) * h : usada * fi.larg) * ws;
+        const esc = usada > 0 ? Math.min(3, Math.max(0.3, alvo / usada)) : ws;
+        s += `BT /${fonteDe(o.f.nome, fi.negrito)} ${n2(h)} Tf ${n4(cs * esc)} ${n4(sn * esc)} ${n4(-sn)} ${n4(cs)} ${X(o.p)} ${Y(o.p)} Tm (${winAnsi(o.s)}) Tj ET\n`;
       }
     }
     return s;
   }
+  // ---------- fontes embutidas do DWF (v69) ----------
+  // Os .ef_ do DWF são EOT da Microsoft: cabeçalho + TrueType comprimida em MTX (LZ com Huffman adaptativo; formato aberto, https://www.w3.org/submissions/MTX/).
+  // Só servem para desenhar os textos do mesmo projeto dentro do PDF, com as letras usadas. As instruções de ajuste à tela (hinting) são descartadas.
+  function huffman(lerBit, n) { // árvore adaptativa: 1 é a raiz, folhas de n a 2n-1
+    const cima = new Int32Array(2 * n), esq = new Int32Array(2 * n), dir = new Int32Array(2 * n), cod = new Int32Array(2 * n).fill(-1), peso = new Int32Array(2 * n).fill(1), onde = new Int32Array(n);
+    for (let i = 2; i < 2 * n; i++) cima[i] = i >> 1;
+    for (let i = 1; i < n; i++) { esq[i] = 2 * i; dir[i] = 2 * i + 1; }
+    for (let i = 0; i < n; i++) { cod[n + i] = i; onde[i] = n + i; }
+    for (let i = n - 1; i > 0; i--) peso[i] = peso[2 * i] + peso[2 * i + 1];
+    const aponta = i => { if (cod[i] < 0) { cima[esq[i]] = i; cima[dir[i]] = i; } else onde[cod[i]] = i; };
+    function soma(a) {
+      for (; a !== 1; a = cima[a]) {
+        let b = a - 1;
+        if (peso[b] === peso[a]) {
+          while (peso[b] === peso[a]) b--;
+          b++;
+          if (b > 1) { for (const v of [esq, dir, cod, peso]) { const t = v[a]; v[a] = v[b]; v[b] = t; } aponta(a); aponta(b); a = b; }
+        }
+        peso[a]++;
+      }
+      peso[1]++;
+    }
+    if (n > 256) { soma(onde[256]); soma(onde[257]); for (let i = 0; i < 12; i++) soma(onde[n - 3]); for (let i = 0; i < 6; i++) soma(onde[n - 2]); }
+    else for (let j = 0; j < 2; j++) for (let i = 0; i < n; i++) soma(onde[i]);
+    return () => { let a = 1; do a = lerBit() ? dir[a] : esq[a]; while (cod[a] < 0); const s = cod[a]; soma(a); return s; };
+  }
+  function abrirLz(d, versao) {
+    let pos = 0, resta = 0, atual = 0;
+    const bit = () => { if (!resta) { if (pos >= d.length) throw new Error('fonte embutida incompleta'); atual = d[pos++]; resta = 8; } return (atual >> --resta) & 1; };
+    const repete = versao !== 1 && bit(), hDist = huffman(bit, 8), hComp = huffman(bit, 8);
+    let tam = 0; for (let k = 0; k < 24; k++) tam = tam * 2 + bit();
+    let faixas = 1; while (2 ** (3 * faixas) < tam) faixas++;
+    const dup = 256 + 8 * faixas, hSimb = huffman(bit, dup + 3), PRE = 2 * 32 * 96 + 4 * 256, j = new Uint8Array(PRE + tam); let q = 0;
+    for (let a = 0; a < 32; a++) for (let b = 0; b < 96; b++) { j[q++] = a; j[q++] = b; }
+    for (let a = 0; a < 256; a++) for (let b = 0; b < 4; b++) j[q++] = a;
+    while (q < j.length) {
+      const s = hSimb();
+      if (s < 256) j[q++] = s;
+      else if (s >= dup) { j[q] = j[q - 2 * (s - dup + 1)]; q++; }
+      else {
+        let v = (s - 256) % 8, comp = v & 3; const nf = ((s - 256) >> 3) + 1;
+        while (v & 4) { v = hComp(); comp = comp * 4 + (v & 3); }
+        comp += 2; let dist = 0; for (let k = 0; k < nf; k++) dist = dist * 8 + hDist(); dist++;
+        if (dist >= 512) comp++;
+        let de = q - dist - comp + 1; if (de < 0 || q + comp > j.length) throw new Error('fonte embutida com defeito');
+        while (comp--) j[q++] = j[de++];
+      }
+    }
+    const r = j.subarray(PRE); if (!repete) return r;
+    const sai = [], esc = r[0]; // repetições: escape, quantas vezes, qual byte (0 = o próprio escape)
+    for (let k = 1; k < r.length; k++) { if (r[k] !== esc) { sai.push(r[k]); continue; } const n = r[++k]; if (!n) sai.push(esc); else { const b = r[++k]; for (let m = 0; m < n; m++) sai.push(b); } }
+    return Uint8Array.from(sai);
+  }
+  // { nome, negrito, italico, tabelas, glifos } ou null (sem permissão de embutir ou formato que não se conhece)
+  function lerFonteEmbutida(b) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), total = dv.getUint32(0, true), tam = dv.getUint32(4, true), marcas = dv.getUint32(12, true);
+    if (dv.getUint16(34, true) !== 0x504C || tam > total || total > b.length) return null;
+    if ((dv.getUint16(32, true) & 0xF) === 2) return null; // o dono da fonte não permite embutir
+    const d = b.slice(total - tam, total); if (marcas & 0x10000000) for (let k = 0; k < d.length; k++) d[k] ^= 0x50;
+    const comprimida = !!(marcas & 4), i24 = p => d[p] << 16 | d[p + 1] << 8 | d[p + 2];
+    const s = comprimida ? abrirLz(d.subarray(10, i24(4)), d[0]) : d, sv = new DataView(s.buffer, s.byteOffset, s.byteLength), dir = {}, tabelas = {};
+    for (let k = 0, n = sv.getUint16(4); k < n; k++) { const e = 12 + k * 16; dir[String.fromCharCode(...s.subarray(e, e + 4))] = [sv.getUint32(e + 8), sv.getUint32(e + 12)]; }
+    for (const t of ['OS/2', 'cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name']) if (dir[t]) tabelas[t] = s.slice(dir[t][0], dir[t][0] + dir[t][1]);
+    if (!dir.glyf || !tabelas.cmap || !tabelas.head || !tabelas.hhea || !tabelas.hmtx || !tabelas.maxp) return null;
+    const ng = sv.getUint16(dir.maxp[0] + 4); let glifos = [];
+    if (comprimida) glifos = abrirGlifos(s, dir.glyf[0], ng);
+    else { const longo = sv.getInt16(dir.head[0] + 50), o = k => dir.glyf[0] + (longo ? sv.getUint32(dir.loca[0] + 4 * k) : 2 * sv.getUint16(dir.loca[0] + 2 * k)); for (let k = 0; k < ng; k++) glifos.push(s.slice(o(k), o(k + 1))); }
+    return { negrito: dv.getUint32(28, true) >= 600, italico: !!b[27], tabelas, glifos };
+  }
+  // contornos do MTX (coordenadas em pares comprimidos, como no WOFF2) → glifos TrueType comuns, sem instruções
+  function abrirGlifos(s, p, ng) {
+    const u8 = () => { if (p >= s.length) throw new Error('fonte embutida incompleta'); return s[p++]; }, i16 = () => (u8() << 8 | u8()) << 16 >> 16;
+    const u255 = () => { const c = u8(); return c === 253 ? u8() << 8 | u8() : c === 255 ? 253 + u8() : c === 254 ? 506 + u8() : c; };
+    const pularInstrucoes = () => { u255(); u255(); }; // as contagens ficam aqui; as instruções, nos outros dois blocos
+    const glifos = [];
+    for (let g = 0; g < ng; g++) {
+      const o = [], w = v => o.push(v >> 8 & 255, v & 255); let nc = i16();
+      if (nc < 0) { // composto: cópia, sem as instruções
+        w(-1); for (let k = 0; k < 4; k++) w(i16());
+        let f, temInst = false;
+        do { f = i16() & 0xFFFF; temInst ||= !!(f & 0x100); w(f & ~0x100); w(i16()); for (let n = (f & 1 ? 4 : 2) + (f & 0x80 ? 8 : f & 0x40 ? 4 : f & 8 ? 2 : 0); n > 0; n--) o.push(u8()); } while (f & 0x20);
+        if (temInst) pularInstrucoes();
+      } else {
+        let caixa = null; if (nc === 0x7FFF) { nc = i16(); caixa = [i16(), i16(), i16(), i16()]; }
+        if (nc > 0) {
+          const fins = []; let n = 0; for (let k = 0; k < nc; k++) { n += u255() + (k ? 0 : 1); fins.push(n - 1); }
+          const fl = []; for (let k = 0; k < n; k++) fl.push(u8());
+          const sg = (f, v) => f & 1 ? v : -v, pts = []; let x = 0, y = 0, x0 = 32767, y0 = 32767, x1 = -32768, y1 = -32768;
+          for (const m of fl) {
+            const f = m & 127, a = u8(); let dx = 0, dy = 0;
+            if (f < 10) dy = sg(f, ((f & 14) << 7) + a);
+            else if (f < 20) dx = sg(f, (((f - 10) & 14) << 7) + a);
+            else if (f < 84) { const q = f - 20; dx = sg(f, 1 + (q & 0x30) + (a >> 4)); dy = sg(f >> 1, 1 + ((q & 0x0C) << 2) + (a & 15)); }
+            else if (f < 120) { const q = f - 84; dx = sg(f, 1 + (Math.floor(q / 12) << 8) + a); dy = sg(f >> 1, 1 + ((q % 12 >> 2) << 8) + u8()); }
+            else if (f < 124) { const c = u8(); dx = sg(f, (a << 4) + (c >> 4)); dy = sg(f >> 1, ((c & 15) << 8) + u8()); }
+            else { dx = sg(f, (a << 8) + u8()); const c = u8(); dy = sg(f >> 1, (c << 8) + u8()); }
+            x += dx; y += dy; pts.push([dx, dy, m & 128 ? 0 : 1]); // bit 7 ligado = ponto de controle
+            x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+          }
+          pularInstrucoes();
+          w(nc); for (const v of caixa || [x0, y0, x1, y1]) w(v); for (const v of fins) w(v); w(0);
+          for (const q of pts) o.push(q[2]); for (const q of pts) w(q[0]); for (const q of pts) w(q[1]);
+        }
+      }
+      if (o.length % 2) o.push(0); glifos.push(Uint8Array.from(o));
+    }
+    return glifos;
+  }
+  // TrueType só com os glifos usados (os outros ficam vazios, sem mudar a numeração)
+  function montarTtf(tabelas, glifos, usados) {
+    const fica = new Set([0, ...usados]);
+    for (const g of fica) { const b = glifos[g]; if (!b || b.length < 10 || b[0] < 128) continue; let p = 10, f; do { f = b[p] << 8 | b[p + 1]; fica.add(b[p + 2] << 8 | b[p + 3]); p += 4 + (f & 1 ? 4 : 2) + (f & 0x80 ? 8 : f & 0x40 ? 4 : f & 8 ? 2 : 0); } while (f & 0x20); }
+    const loca = new DataView(new ArrayBuffer(4 * (glifos.length + 1))); let tg = 0; glifos.forEach((g, k) => { loca.setUint32(4 * k, tg); if (fica.has(k)) tg += g.length; }); loca.setUint32(4 * glifos.length, tg);
+    const glyf = new Uint8Array(tg); glifos.forEach((g, k) => { if (fica.has(k)) glyf.set(g, loca.getUint32(4 * k)); });
+    const head = tabelas.head.slice(), hv = new DataView(head.buffer); hv.setInt16(50, 1); hv.setUint32(8, 0); // loca em 32 bits
+    const tabs = Object.entries({ cmap: tabelas.cmap, glyf, head, hhea: tabelas.hhea, hmtx: tabelas.hmtx, loca: new Uint8Array(loca.buffer), maxp: tabelas.maxp }), n = tabs.length;
+    let pos = 12 + 16 * n; const tot = pos + tabs.reduce((a, [, t]) => a + (t.length + 3 & ~3), 0), u = new Uint8Array(tot), dv = new DataView(u.buffer), e2 = Math.floor(Math.log2(n));
+    const soma = (a, z) => { let s = 0; for (let k = a; k < z; k += 4) s = (s + dv.getUint32(k)) >>> 0; return s; };
+    dv.setUint32(0, 0x00010000); dv.setUint16(4, n); dv.setUint16(6, 16 << e2); dv.setUint16(8, e2); dv.setUint16(10, 16 * n - (16 << e2));
+    let phead = 0; tabs.forEach(([t, b], k) => { const e = 12 + 16 * k; for (let j = 0; j < 4; j++) u[e + j] = t.charCodeAt(j); u.set(b, pos); const z = pos + (b.length + 3 & ~3); dv.setUint32(e + 4, soma(pos, z)); dv.setUint32(e + 8, pos); dv.setUint32(e + 12, b.length); if (t === 'head') phead = pos; pos = z; });
+    dv.setUint32(phead + 8, (0xB1B0AFBA - soma(0, tot)) >>> 0);
+    return u;
+  }
+  // fontes de uma prancha: lê as que o descriptor cita e escolhe a do texto pelo nome, negrito e itálico. Sem fonte igual, o texto sai como antes.
+  const chaveFonte = f => { const i = fonteInfo(f); return String(f.nome || '').trim().toLowerCase() + (i.negrito ? '|n' : '') + (i.italico ? '|i' : ''); };
+  async function fontesDaPrancha(z, xml, guardadas, avisos) {
+    const por = new Map();
+    for (const [tag] of xml.matchAll(/<ePlot:FontResource[^>]*>/g)) {
+      const at = n => (new RegExp(`\\s${n}="([^"]*)"`).exec(tag) || [])[1], nome = at('logfontName'), arq = (at('href') || '').replace(/\\/g, '/'); if (!nome || !arq) continue;
+      try {
+        const b = await z.ler(arq); if (!b) continue;
+        let f = guardadas.find(g => g.bruto.length === b.length && g.bruto.every((v, k) => v === b[k])); // a mesma fonte costuma vir repetida em cada prancha
+        if (!f) {
+          const e = lerFonteEmbutida(b); if (!e) continue;
+          const m = ttf(montarTtf(e.tabelas, [], [])); if (!m) continue;
+          const os2 = e.tabelas['OS/2'], ov = os2 && new DataView(os2.buffer, os2.byteOffset), hv = new DataView(e.tabelas.hhea.buffer, e.tabelas.hhea.byteOffset);
+          const celula = ov && os2.length >= 78 ? ov.getUint16(74) + ov.getUint16(76) : hv.getInt16(4) - hv.getInt16(6);
+          f = { ...e, bruto: b, m, cel: celula > 0 ? m.upm / celula : 0.895, id: 'E' + (guardadas.length + 1), usados: new Map() }; guardadas.push(f);
+        }
+        por.set(chaveFonte({ nome, estilo: (f.negrito ? 1 : 0) | (f.italico ? 2 : 0) }), f);
+      } catch (e) { avisos.push('fonte embutida não lida: ' + nome); }
+    }
+    return por;
+  }
   // v30: fontes padrão do PDF pelo nome da fonte original (serifada → Times; o resto → Helvetica)
-  const SERIF = /times|cambria|georgia|garamond|roman|book ?antiqua|palatino|century|bookman|serif(?!.*sans)/i;
+  const SERIF = /times|cambria|georgia|garamond|roman|book ?antiqua|palatino|century(?! ?gothic)|bookman|serif(?!.*sans)/i;
   // v38: estilo e largura da fonte do DWF (negrito vem no estilo do W2D ou no nome; Narrow/Condensed são ~82% da Arial)
   // larg = largura em relação à Arial/Helvetica, usada no PDF e quando a fonte não está instalada no computador
   function fonteInfo(f) {
@@ -3289,15 +3495,54 @@ const DWF = (() => {
     if (/black/.test(n)) { larg = 1.2; peso = 900; negrito = true; }
     return { nome: /^symbol$/i.test(nome) ? '' : nome, negrito, italico, serif, larg, peso };
   }
-  function fonteDe(nome, negrito) { const sf = SERIF.test(nome || '') && !/sans/i.test(nome || ''); return (sf ? 'F3' : 'F1') + (negrito ? 'b' : ''); }
+  const ehSerif = nome => SERIF.test(nome || '') && !/sans/i.test(nome || '');
+  function fonteDe(nome, negrito) { return (ehSerif(nome) ? 'F3' : 'F1') + (negrito ? 'b' : ''); }
+  // v68: larguras (milésimos do corpo, do espaço ao til) das letras usadas no PDF e das fontes de projeto mais comuns.
+  // Times: as do PDF. Cambria e Century Gothic: conferidas com o PDF do Design Review de 23/12.
+  const lista = t => t.split(' ').map(Number);
+  const TIMES = lista('250 333 408 500 500 833 778 180 333 333 500 564 250 333 250 278 500 500 500 500 500 500 500 500 500 500 278 278 564 564 564 444 921 722 667 667 722 611 556 722 722 333 389 722 611 889 722 722 556 722 667 556 611 722 722 944 722 722 611 333 278 333 469 500 333 444 500 444 500 444 333 500 500 278 278 500 278 778 500 500 500 500 333 389 278 500 500 722 500 500 444 480 200 480 541');
+  const TIMES_NEG = lista('250 333 555 500 500 1000 833 278 333 333 500 570 250 333 250 278 500 500 500 500 500 500 500 500 500 500 333 333 570 570 570 500 930 722 667 722 722 667 611 778 778 389 500 778 667 944 722 778 611 778 722 556 667 722 722 1000 722 722 667 333 278 333 581 500 333 500 556 444 556 444 333 500 556 278 333 556 278 833 556 500 556 556 444 389 333 556 500 722 500 500 444 394 220 394 520');
+  const CAMBRIA = lista('220 286 393 619 506 890 687 237 382 382 427 554 205 329 206 490 554 554 554 554 554 554 554 554 554 554 264 264 554 554 554 422 885 623 611 563 662 575 509 539 696 343 307 630 501 815 681 653 568 599 621 453 593 687 604 889 571 557 507 350 490 350 554 371 151 488 547 441 555 488 303 459 554 271 255 525 271 832 558 531 556 501 414 430 338 546 504 720 483 482 428 387 316 387 712');
+  const CGOTHIC = lista('277 295 309 554 554 775 757 198 369 369 425 606 277 332 277 437 554 554 554 554 554 554 554 554 554 554 277 277 606 606 606 591 867 740 574 813 744 536 485 872 683 226 482 591 462 919 740 869 592 871 607 498 426 655 702 960 609 592 480 351 605 351 606 500 378 683 682 647 685 650 314 673 610 200 203 502 200 938 610 655 682 682 301 388 339 608 554 831 480 536 425 351 672 351 606');
+  const CALIBRI = lista('226 326 401 498 507 715 682 221 303 303 498 498 250 306 252 386 507 507 507 507 507 507 507 507 507 507 268 268 498 498 498 463 894 579 544 533 615 488 459 631 623 252 319 520 420 855 646 662 517 673 543 459 487 642 567 890 519 487 468 307 386 307 498 498 291 479 525 423 525 498 305 471 525 229 239 455 229 799 525 527 525 525 349 391 335 525 452 715 433 453 395 314 460 314 498');
+  const LARG_EXTRA = { '²': 333, '³': 333, '¹': 333, 'º': 365, 'ª': 370, '°': 400, '–': 556, '—': 1000, '•': 350, '“': 333, '”': 333, '‘': 222, '’': 222, '…': 1000, '\u00a0': 278 };
+  const larguraDaBase = (nome, neg) => ehSerif(nome) ? (neg ? TIMES_NEG : TIMES) : (neg ? AFM_NEG : AFM);
+  const medir = (t, tab) => [...t.normalize('NFC')].reduce((a, ch) => a + (tab[ch.charCodeAt(0) - 32] ?? LARG_EXTRA[ch] ?? tab[ch.normalize('NFD').charCodeAt(0) - 32] ?? 556), 0) / 1000;
+  // cel = corpo da letra ÷ altura da célula; larg = larguras próprias, quando a letra do PDF é outra
+  function metrica(nome) {
+    const n = String(nome || '').toLowerCase();
+    if (/cambria/.test(n)) return { cel: 0.853, larg: CAMBRIA };
+    if (/century gothic/.test(n)) return { cel: 0.816, larg: CGOTHIC };
+    if (/calibri/.test(n)) return { cel: 0.819, larg: CALIBRI };
+    if (/verdana/.test(n)) return { cel: 0.823 };
+    if (/tahoma/.test(n)) return { cel: 0.829 };
+    if (/arial black/.test(n)) return { cel: 0.709 };
+    if (/arial narrow/.test(n)) return { cel: 0.871 };
+    if (/times/.test(n)) return { cel: 0.903 };
+    return { cel: 0.895 }; // Arial e as demais
+  }
   const FONTES = { F1: 'Helvetica', F1b: 'Helvetica-Bold', F3: 'Times-Roman', F3b: 'Times-Bold' };
-  async function montarPdf(paginas) {
+  async function montarPdf(paginas, embutidas = []) {
     const objs = []; const add = (b) => { objs.push(b); return objs.length; };
     const enc = s => { const b = new Uint8Array(s.length); for (let j = 0; j < s.length; j++) b[j] = s.charCodeAt(j) & 255; return b; };
     const cat = add(null), raiz = add(null);
     const fontes = Object.entries(FONTES).map(([k, f]) => `/${k} ${add(enc(`<< /Type /Font /Subtype /Type1 /BaseFont /${f} /Encoding /WinAnsiEncoding >>`))} 0 R`).join(' ');
     const kids = [];
     const stream = (dic, dados) => add([enc(`<< ${dic} /Length ${dados.length} >>\nstream\n`), dados, enc('\nendstream')]);
+    let fontesDoDwf = '';
+    for (const f of embutidas) { // v69
+      if (!f.usados.size) continue;
+      const u = montarTtf(f.tabelas, f.glifos, f.usados.keys()), arq = stream(`/Filter /FlateDecode /Length1 ${u.length}`, await deflar(u)), mil = v => Math.round(v * 1000 / f.m.upm);
+      const hd = new DataView(f.tabelas.head.buffer, f.tabelas.head.byteOffset), hh = new DataView(f.tabelas.hhea.buffer, f.tabelas.hhea.byteOffset);
+      const nome = 'LEO' + String.fromCharCode(...[...f.id.slice(1).padStart(3, '0')].map(d => 65 + +d)) + '+' + ((f.m.nome || 'Fonte').normalize('NFD').replace(/[^A-Za-z0-9-]/g, '') || 'Fonte');
+      const des = add(enc(`<< /Type /FontDescriptor /FontName /${nome} /Flags ${4 | (f.italico ? 64 : 0)} /FontBBox [${[36, 38, 40, 42].map(o => mil(hd.getInt16(o))).join(' ')}] /ItalicAngle ${f.italico ? -12 : 0} /Ascent ${mil(hh.getInt16(4))} /Descent ${mil(hh.getInt16(6))} /CapHeight 700 /StemV ${f.negrito ? 140 : 80} /FontFile2 ${arq} 0 R >>`));
+      const gs = [...f.usados].sort((a, b) => a[0] - b[0]), h4 = v => v.toString(16).padStart(4, '0');
+      const cid = add(enc(`<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${nome} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${des} 0 R /CIDToGIDMap /Identity /W [${gs.map(([g]) => `${g} [${n2(f.m.avanco(g) * 1000)}]`).join(' ')}] >>`));
+      let mapa = '/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def /CMapName /Adobe-Identity-UCS def /CMapType 2 def\n1 begincodespacerange <0000> <ffff> endcodespacerange\n';
+      for (let j = 0; j < gs.length; j += 100) { const l = gs.slice(j, j + 100); mapa += `${l.length} beginbfchar\n` + l.map(([g, ch]) => `<${h4(g)}> <${Array.from({ length: ch.length }, (_, q) => h4(ch.charCodeAt(q))).join('')}>\n`).join('') + 'endbfchar\n'; }
+      const tu = stream('/Filter /FlateDecode', await deflar(enc(mapa + 'endcmap CMapName currentdict /CMap defineresource pop end end'))); // texto continua pesquisável e copiável
+      fontesDoDwf += ` /${f.id} ${add(enc(`<< /Type /Font /Subtype /Type0 /BaseFont /${nome} /Encoding /Identity-H /DescendantFonts [${cid} 0 R] /ToUnicode ${tu} 0 R >>`))} 0 R`;
+    }
     for (const pg of paginas) {
       const xo = [];
       for (const im of pg.imagens) {
@@ -3323,7 +3568,7 @@ const DWF = (() => {
       }
       const z = await deflar(enc(pg.conteudo));
       const cont = stream('/Filter /FlateDecode', z);
-      kids.push(add(enc(`<< /Type /Page /Parent ${raiz} 0 R /MediaBox [0 0 ${n2(pg.w)} ${n2(pg.h)}] /Resources << /Font << ${fontes} >>${xo.length ? ' /XObject << ' + xo.join(' ') + ' >>' : ''} >> /Contents ${cont} 0 R >>`)));
+      kids.push(add(enc(`<< /Type /Page /Parent ${raiz} 0 R /MediaBox [0 0 ${n2(pg.w)} ${n2(pg.h)}] /Resources << /Font << ${fontes}${fontesDoDwf} >>${xo.length ? ' /XObject << ' + xo.join(' ') + ' >>' : ''} >> /Contents ${cont} 0 R >>`)));
     }
     objs[cat - 1] = enc(`<< /Type /Catalog /Pages ${raiz} 0 R >>`);
     objs[raiz - 1] = enc(`<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`);
@@ -3444,7 +3689,9 @@ const DWF = (() => {
       const media = adv.reduce((a, v) => a + v, 0) / (adv.length || 1);
       const larg = g => (adv[Math.min(g, adv.length - 1)] ?? media) / upm;
       return {
-        nome, negrito,
+        nome, negrito, upm, avanco: larg,
+        // v69: números dos glifos do texto, ou null se faltar algum
+        glifos(s) { const r = []; for (const ch of s) { const g = mapa.get(ch.codePointAt(0)) ?? (ch === '\u00a0' ? mapa.get(32) : undefined); if (!g) return null; r.push(g); } return r; },
         largura(s) { let w = 0; for (const ch of s) { const c = ch.codePointAt(0); let g = mapa.get(c); if (g == null) { const base = ch.normalize('NFD')[0]; g = mapa.get(base.codePointAt(0)); } w += g != null ? larg(g) : larguraAfm(ch); } return w; },
       };
     } catch (e) { return null; }
@@ -3675,24 +3922,24 @@ const DWF = (() => {
       const gr = /<ePlot:GraphicResource[^>]*mime="application\/x-w2d"[^>]*href="([^"]+)"[^>]*transform="([^"]+)"/.exec(x) || /<ePlot:GraphicResource[^>]*href="([^"]+\.w2d)"[^>]*transform="([^"]+)"/i.exec(x);
       if (!gr) continue;
       const fator = pap && pap[1] === 'in' ? 25.4 : 1;
-      desc.push({ ordem, un: pap ? pap[1] : 'mm', w: pap ? +pap[2] * fator : 841, h: pap ? +pap[3] * fator : 594, w2d: gr[1].replace(/\\/g, '/'), t: gr[2].split(/\s+/).map(Number) });
+      desc.push({ ordem, un: pap ? pap[1] : 'mm', w: pap ? +pap[2] * fator : 841, h: pap ? +pap[3] * fator : 594, w2d: gr[1].replace(/\\/g, '/'), t: gr[2].split(/\s+/).map(Number), xml: x });
     }
     if (!desc.length) { // v30: DWFx (XPS) – ou DWF 6 só com páginas XPS
       if (z.nomes.some(n => /\.fpage$/i.test(n))) return xpsParaPdf(z);
       throw new Error('nenhuma prancha 2D (W2D) encontrada no DWF');
     }
     desc.sort((a, b) => a.ordem - b.ordem);
-    const paginas = [], avisos = [];
+    const paginas = [], avisos = [], embutidas = [];
     for (const d of desc) {
       const { ops, desconhecidos } = lerW2D(await z.ler(d.w2d));
       if (Object.keys(desconhecidos).length) avisos.push('códigos ignorados: ' + Object.keys(desconhecidos).map(c => '0x' + (+c).toString(16)).join(' '));
       const fator = d.un === 'in' ? 72 : 72 / 25.4; // pontos por unidade do papel
       const k = (d.t[0] || 1) * fator, ox = (d.t[12] || 0) * fator, oy = (d.t[13] || 0) * fator; // transform do descriptor (papel por unidade lógica)
       const imagens = ops.filter(o => o.t === 'I'); imagens.forEach((o, j) => { o.nome = 'Im' + (paginas.length + 1) + '_' + j; const c0 = o.fmt === 'mask' && o.mapa[0]; if (c0 && !(c0[0] > 250 && c0[1] > 250 && c0[2] > 250)) o.nome0 = o.nome + 'z'; });
-      const cont = pagina(ops, k, ox, oy);
+      const cont = pagina(ops, k, ox, oy, await fontesDaPrancha(z, d.xml, embutidas, avisos));
       paginas.push({ w: d.w * 72 / 25.4, h: d.h * 72 / 25.4, conteudo: cont, n: ops.length, imagens });
     }
-    return { pdf: await montarPdf(paginas), paginas: paginas.length, objetos: paginas.map(p => p.n), avisos };
+    return { pdf: await montarPdf(paginas, embutidas), paginas: paginas.length, objetos: paginas.map(p => p.n), avisos };
   }
   // v34: para o visualizador de pranchas. DWF (W2D): devolve as operações de cada prancha com camadas e janelas;
   // DWFx (XPS): devolve a lista de desenho de cada folha e as fontes do arquivo (v59; antes ia por um PDF, que redesenhava a folha inteira a cada zoom).
@@ -3725,7 +3972,7 @@ const DWF = (() => {
     }
     return { tipo: 'w2d', pranchas };
   }
-  return { paraPdf, lerZip, lerW2D, lerPranchas, fonteInfo };
+  return { lerFonteEmbutida, montarTtf, paraPdf, lerZip, lerW2D, lerPranchas, fonteInfo };
 })();
 if (typeof module !== 'undefined') module.exports = DWF;
 
