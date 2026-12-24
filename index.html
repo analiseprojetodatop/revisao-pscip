@@ -481,6 +481,7 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
           <button id="k-como" title="Como instalar ou atualizar a extensão do SIAPI">Extensão do SIAPI</button>
           <div class="k-menu-tit">Drive</div>
           <button id="k-enviar-todos" title="Manda ao Drive, sem analisar, os processos de Em análise que ainda não estão lá">Enviar todos ao Drive</button>
+          <button id="k-historico" title="Para os processos de Em análise, busca no SIAPI a análise atual e as anteriores que faltam no Drive e manda cada uma para a sua pasta, pelas datas. Não inicia análise">Completar processos no Drive</button>
           <button id="k-dwf-antigos" title="Copia da pasta da rede para o Drive o DWF dos processos que estão no Drive sem ele (analisados antes da triagem mandar a pasta entrada), para abrir no visualizador de pranchas">DWF antigos ao Drive</button>
           <button id="k-pastas-antigas" title="Copia os processos antigos da pasta da rede para o destino, com nomes e pastas normalizados">Pastas antigas</button>
           <div class="k-menu-tit">Fila</div>
@@ -723,6 +724,13 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
   <div id="et-corpo" style="max-height:60vh;overflow:auto"></div>
   <p class="tg-botoes"><button id="et-enviar" class="prim" disabled>Enviar ao Drive</button> <span class="grow"></span> <button id="et-fechar">Fechar</button></p>
 </dialog>
+<dialog id="dlg-historico" style="max-width:980px;width:96vw">
+  <h2 style="margin-top:0">Completar processos no Drive</h2>
+  <p class="small">Para cada processo de <b>Em análise</b>, busca no SIAPI a análise atual, se ela ainda não está no Drive, e as anteriores que faltam, e manda cada uma para a sua pasta. O LEO separa pelas datas: a 2ª análise é o que foi enviado depois do 1º relatório e até o 2º. As análises que já estão no Drive não são alteradas e nenhuma análise é iniciada.</p>
+  <p id="hi-status" class="small muted"></p>
+  <div id="hi-corpo" style="max-height:60vh;overflow:auto"></div>
+  <p class="tg-botoes"><button id="hi-enviar" class="prim" disabled>Enviar ao Drive</button> <span class="grow"></span> <button id="hi-fechar">Fechar</button></p>
+</dialog>
 <dialog id="dlg-dwf-antigos" style="max-width:980px;width:96vw">
   <h2 style="margin-top:0">DWF antigos ao Drive</h2>
   <p class="small">Para cada protocolo do Drive cuja <b>análise mais recente</b> não tem DWF na pasta <b>entrada</b>, procura o .dwf na pasta da rede (destino da triagem, mesma Nª Análise ou a anterior mais próxima) e copia para <code>&lt;protocolo&gt;/&lt;Nª Análise&gt;/entrada</code> no Drive. Não cria análise nova, não mexe no pendencias.json nem no rascunho, e não inicia análise. Na rede nada muda. Dá para repetir: o que já tem DWF no Drive é pulado.</p>
@@ -743,7 +751,7 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
 
 <dialog id="dlg-modo" style="max-width:560px">
   <h2 style="margin-top:0">Iniciar a análise automática?</h2>
-  <p class="small">Nos três casos os arquivos vão para a pasta de destino do processo.</p>
+  <p class="small">Nos três casos os arquivos vão para a pasta de destino do processo. No retorno, os dois primeiros também mandam ao Drive as análises anteriores que faltam lá.</p>
   <p><button id="md-analisar" class="prim">Sim, analisar agora</button><br><span class="muted small">Envia os arquivos ao Drive e inicia a análise do LEO na nuvem (usa o limite da assinatura do Claude).</span></p>
   <p><button id="md-drive">Só enviar ao Drive</button><br><span class="muted small">Envia os arquivos ao Drive, mas não inicia a análise. A análise pode ser pedida à parte depois (ex.: ao Claude Duet).</span></p>
   <p><button id="md-mover">Não, só mover</button><br><span class="muted small">Não manda nada ao Drive. Dá para enviar depois pelo cartão, em "Em análise", e então analisar.</span></p>
@@ -754,6 +762,14 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
   <p class="small" id="sd-texto"></p>
   <p class="small" id="sd-analisada" hidden>Esta análise já foi feita (tem o resultado no Drive), por isso o envio pelo SIAPI não vale para ela. Para analisar de novo, use antes "Só enviar ao Drive".</p>
   <p><button id="sd-siapi" class="prim">Mandar ao Drive a partir do SIAPI</button> <button id="sd-fechar">Fechar</button></p>
+</dialog>
+<dialog id="dlg-incompleto" style="max-width:620px">
+  <h2 style="margin-top:0">Faltam documentos neste retorno</h2>
+  <p class="small" id="ri-texto"></p>
+  <table class="tg-tab" id="ri-lista"></table>
+  <p class="muted small" id="ri-nota"></p>
+  <p class="small" id="ri-passo" role="status"></p>
+  <p><button id="ri-siapi" class="prim">Buscar no SIAPI</button> <button id="ri-enviar">Enviar assim mesmo</button> <button id="ri-cancelar">Cancelar</button></p>
 </dialog>
 <dialog id="dlg-substituir" style="max-width:620px">
   <h2 style="margin-top:0">Substituir na pasta</h2>
@@ -4843,7 +4859,7 @@ async function tBaixar() {
 // analisar: true ou 'analisar' = move e dispara a análise; 'drive' (v19) = move e só envia ao Drive; false ou 'mover' = só move
 async function tMover(automatico, analisar) {
   const modo = analisar === true || analisar === 'analisar' ? 'analisar' : analisar === 'drive' ? 'drive' : 'mover';
-  const c = T.cartao, n = c.analise_n || T.proc.blocos;
+  const c = T.cartao, proc = T.proc, n = c.analise_n || proc.blocos;
   const tri = await tPermissao('triagem', false), dest = await tPermissao('destino', !automatico);
   if (!tri) return aviso('Sem acesso à pasta triagem.', 'erro');
   if (!dest) { aviso('A triagem passou. Clique em "Mover para o destino" para escolher a pasta de destino.', 'ok', 10000); tBotoes(); return; }
@@ -4858,8 +4874,14 @@ async function tMover(automatico, analisar) {
       if (modo !== 'mover') {
         const so = modo === 'drive';
         (async () => { // no retorno, completa com os documentos das análises anteriores (mesma montagem do Só enviar ao Drive)
-          try { if (typeof anMontar === 'function') { const m = await anMontar(c, dest); return aAnalisar(c, m.envio, m.atual.n, so); } } catch (e) { /* cai no envio só da pasta */ }
-          return aAnalisar(c, dir, n, so);
+          let m;
+          try { m = await anMontar(c, dest); } catch (e) {
+            // v78: retorno sem conferir as análises anteriores iria incompleto sem ninguém saber
+            if (n > 1) return aviso(`${c.protocolo} não foi enviado ao Drive: não consegui conferir as análises anteriores na pasta (${e.message}). Os arquivos da triagem já estão na pasta do processo. Com o cartão em "Em análise", use "Só enviar ao Drive".`, 'erro', 20000);
+          }
+          if (m && !await anConferirRetorno(c, m, proc, modo)) return; // v78: retorno incompleto pergunta antes
+          const foi = await (m ? aAnalisar(c, m.envio, m.atual.n, so) : aAnalisar(c, dir, n, so));
+          if (foi && n > 1) hiCompletar(c, proc);   // v80: as análises anteriores que faltam no Drive
         })();
       }
       else kAplicar(q => { const x = kCartao(q, c.id); if (x) kHist(x, 'Análise automática não iniciada na triagem (fica para o botão Analisar)'); });
@@ -5212,6 +5234,7 @@ async function aPasta(nome, pai) {
   return (await (await G.api('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nome, parents: [pai], mimeType: PASTA }) })).json()).id;
 }
+const aTipo = nome => /\.pdf$/i.test(nome) ? 'application/pdf' : /\.json$/i.test(nome) ? 'application/json' : /\.docx$/i.test(nome) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/octet-stream';
 // envio em duas etapas (resumable): serve para arquivos acima de 5 MB
 async function aSubir(nome, pai, blob, tipo) {
   const ex = (await G.listar(`'${pai}' in parents and name='${nome.replace(/'/g, "\\'")}' and trashed=false`, 'id'))[0];
@@ -5255,7 +5278,7 @@ async function aAnalisar(c, dir, n, soEnviar) {
     let i = 0;
     for (const { nome, f } of lista) {
       aviso(`${soEnviar ? 'Envio ao Drive' : 'Análise automática'}: enviando ${++i}/${nomes.length} (${nome})…`, 'info', 4000);
-      await aSubir(nome, ent, f, /\.pdf$/i.test(nome) ? 'application/pdf' : /\.json$/i.test(nome) ? 'application/json' : /\.docx$/i.test(nome) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/octet-stream');
+      await aSubir(nome, ent, f, aTipo(nome));
       estado.arquivos.push(nome);
     }
     if (soEnviar) {
@@ -6246,11 +6269,11 @@ async function anAnalises(dest, protocolo) {
 async function anArquivosDe(dir) { const m = new Map(); for await (const [nome, x] of dir.entries()) if (x.kind === 'file') m.set(nome, x); return m; }
 const anBase = nome => nome.replace(/\.[^.]+$/, '');
 
-// monta a lista do que vai ao Drive: [{ nome, f, de }]
+// monta a lista do que vai ao Drive: envio = [{ nome, f, de }]; faltam = nomes que não estão em nenhuma análise da pasta
 async function anMontar(c, dest) {
   const analises = await anAnalises(dest, c.protocolo);
   let atual = analises.find(a => a.n === (c.analise_n || 0)) || analises[0];
-  const avisos = [];
+  const avisos = [], faltam = [];
   if (c.analise_n && atual.n !== c.analise_n) avisos.push(`O cartão diz ${c.analise_n}ª análise, mas a pasta mais recente é "${atual.nome}". Vou usar essa.`);
   const arqAtual = await anArquivosDe(atual.dir);
   const envio = [], tem = new Set();
@@ -6277,6 +6300,7 @@ async function anMontar(c, dest) {
       for (const [nome, x] of achados) envio.push({ nome, f: await x.getFile(), de: a.nome });
       tem.add(doc); break;
     }
+    if (!tem.has(doc)) faltam.push(doc);
     if (!tem.has(doc) && doc !== 'ART ARQ') avisos.push(`Não achei "${doc}" em nenhuma análise do processo.`);
   }
   // relatório anterior (só retorno)
@@ -6291,7 +6315,7 @@ async function anMontar(c, dest) {
       if (pontos > melhor) { melhor = pontos; rel = [nome, x, a.nome]; }
     }
     if (rel) envio.push({ nome: T_REL_ANTERIOR + '.' + nExt(rel[0]), f: await rel[1].getFile(), de: `${rel[2]}/${rel[0]}` });
-    if (!rel) avisos.push(`Retorno sem o relatório da ${atual.n - 1}ª análise na pasta: o LEO vai procurar no Drive.`);
+    if (!rel) { faltam.push(T_REL_ANTERIOR); avisos.push(`Retorno sem o relatório da ${atual.n - 1}ª análise na pasta: o LEO vai procurar no Drive.`); }
   }
   // processo antigo sem triagem pelo app: triagem.json mínimo, para o Claude saber de onde veio
   if (!envio.some(x => x.nome === 'triagem.json')) {
@@ -6299,7 +6323,93 @@ async function anMontar(c, dest) {
       servico: c.servico || null, dados_siapi: null, avisos: [], nota: 'Processo sem triagem pelo app (pasta antiga normalizada). Não há dados do SIAPI nem leitura por regras.' };
     envio.push({ nome: 'triagem.json', f: new Blob([JSON.stringify(tj, null, 2)], { type: 'application/json' }), de: 'gerado agora' });
   }
-  return { atual, envio, avisos };
+  return { atual, envio, avisos, faltam };
+}
+
+// ===== Retorno incompleto na triagem (v78) =====
+// No retorno, o projetista costuma reenviar só o que corrigiu, e anMontar completa com as análises anteriores da pasta.
+// Se a pasta não as tem (processo antigo, outro computador), mostra o que falta e pergunta: buscar no SIAPI, enviar assim mesmo ou cancelar.
+// O que vem do SIAPI vai só ao Drive: a pasta da rede não é alterada.
+const AN_ROTULO = { 'Declaracao do Proprietario': 'Declaração do Proprietário', PSCIP: 'Pranchas do PSCIP', ARQ: 'Pranchas do Arquitetônico', 'ART PSCIP': 'ART/RRT do PSCIP', 'ART ARQ': 'ART/RRT do Projeto Arquitetônico' };
+// cada falta com o anexo mais recente do SIAPI (null = não há). A ART do arquitetônico é opcional: só conta se existir no SIAPI.
+function anFaltasRetorno(m, proc) {
+  const rec = Object.values(anRecentesSiapi(proc.anexos.filter(a => !T_RE_REL.test(a.chave))));
+  return m.faltam.map(nome => nome === T_REL_ANTERIOR
+    ? { nome, rotulo: `Relatório da ${m.atual.n - 1}ª análise`, anexo: tRelAnterior((proc.relatorios || []).concat(proc.anexos), m.atual.n) }
+    : { nome, rotulo: AN_ROTULO[nome] || nome, anexo: rec.find(a => tDocDe(a.chave)?.nome === nome) || null })
+    .filter(x => x.anexo || x.nome !== 'ART ARQ');
+}
+// baixa um anexo do SIAPI para a memória; se for DWF, gera também o PDF. arquivos = o que se anota no triagem.json
+async function anBaixarDoSiapi(nome, anexo, avisos, passo) {
+  const blob = await tBaixarAnexo(anexo), arq = nome + '.' + (anexo.ext || 'pdf');
+  const envio = [{ nome: arq, f: blob, de: 'SIAPI' }];
+  const arquivos = [{ nome: arq, tamanho: blob.size, de_siapi: { tipo: anexo.tipo, data: anexo.data, bloco: anexo.bloco, status: anexo.status } }];
+  if (/^dwfx?$/.test(anexo.ext)) {
+    passo(`Gerando ${nome}.pdf…`);
+    try {
+      const pdf = await DWF.paraPdf(await blob.arrayBuffer());
+      envio.push({ nome: nome + '.pdf', f: pdf.pdf, de: 'SIAPI' }); arquivos.push({ nome: nome + '.pdf', tamanho: pdf.pdf.size, paginas: pdf.paginas });
+      if (pdf.avisos.length) avisos.push(`${nome}.pdf gerado com ressalvas (${pdf.avisos.join('; ')}).`);
+    } catch (e) { avisos.push(`Não gerou ${nome}.pdf a partir do DWF (${e.message}): vai só o DWF.`); }
+  }
+  return { envio, arquivos };
+}
+// anota no triagem.json que vai ao Drive o que veio do SIAPI e o que ficou faltando (o LEO lê esse arquivo na análise)
+async function anAnotarTriagem(envio, arquivos, textos) {
+  const x = envio.find(e => e.nome === 'triagem.json'); if (!x || !(arquivos.length || textos.length)) return;
+  let j; try { j = JSON.parse(await x.f.text()); } catch (e) { return; }
+  (j.arquivos ||= []).push(...arquivos); (j.avisos ||= []).push(...textos.map(texto => ({ grave: false, texto })));
+  x.f = new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' });
+}
+// Devolve true para seguir com o envio (m.envio já completado) ou false se o analista cancelou.
+async function anConferirRetorno(c, m, proc, modo) {
+  let faltas = m.atual.n > 1 ? anFaltasRetorno(m, proc) : [];
+  if (!faltas.length) return true;
+  const d = $('#dlg-incompleto'), bt = { siapi: $('#ri-siapi'), enviar: $('#ri-enviar'), cancelar: $('#ri-cancelar') };
+  while (d.open) await new Promise(ok => d.addEventListener('close', ok, { once: true })); // outra triagem ainda está perguntando
+  const hist = t => kAplicar(q => { const x = kCartao(q, c.id); if (x) kHist(x, t); });
+  const nomes = l => l.map(x => x.rotulo).join(', ');
+  const vieram = [], arquivos = [], avisos = [];
+  $('#ri-texto').textContent = `${c.protocolo} (${m.atual.nome}): estes documentos não vieram neste retorno e não estão nas análises anteriores da pasta do processo.`;
+  $('#ri-nota').textContent = `Os arquivos da triagem já estão na pasta do processo. "Enviar assim mesmo" ${modo === 'analisar' ? 'inicia a análise' : 'manda ao Drive'} sem os documentos da lista. "Cancelar" não manda nada ao Drive.`;
+  const passo = t => { $('#ri-passo').textContent = t; };
+  const desenhar = ocupado => {
+    $('#ri-lista').replaceChildren(h('tr', {}, h('th', {}, 'Documento'), h('th', {}, 'No SIAPI')), ...faltas.map(x => h('tr', {}, h('td', {}, x.rotulo),
+      h('td', { class: x.erro ? 'erro' : '' }, x.erro || (x.anexo ? 'enviado em ' + tDataIso(x.anexo.data).slice(0, 10).split('-').reverse().join('/') : 'não encontrado')))));
+    bt.siapi.hidden = !faltas.some(x => x.anexo);
+    for (const b of Object.values(bt)) b.disabled = ocupado;
+  };
+  passo(''); desenhar(false); d.showModal();
+  let r;
+  do {
+    r = await new Promise(ok => {
+      for (const k in bt) bt[k].onclick = () => ok(k);
+      d.onclose = () => ok('cancelar');
+    });
+    if (r !== 'siapi') break;
+    desenhar(true);
+    const resta = []; let i = 0; const total = faltas.filter(x => x.anexo).length;
+    for (const x of faltas) {
+      if (!d.open) break; // fechou com Esc no meio
+      if (!x.anexo) { resta.push(x); continue; }
+      passo(`Baixando ${++i}/${total} do SIAPI…`);
+      try { const b = await anBaixarDoSiapi(x.nome, x.anexo, avisos, passo); m.envio.push(...b.envio); arquivos.push(...b.arquivos); vieram.push(x); }
+      catch (e) { x.erro = e.message; resta.push(x); }
+    }
+    if (!d.open) { r = 'cancelar'; break; }
+    faltas = resta; passo(''); desenhar(false);
+  } while (faltas.length);
+  d.onclose = null; if (d.open) d.close();
+  if (r === 'cancelar') {
+    hist(`Retorno incompleto: envio ao Drive cancelado (faltava ${nomes(faltas)})`);
+    aviso(`Nada foi enviado ao Drive. Os arquivos de ${c.protocolo} estão na pasta do processo.`, 'info', 10000);
+    return false;
+  }
+  if (vieram.length) hist(`Retorno completado com documentos do SIAPI: ${nomes(vieram)}`);
+  if (faltas.length) hist(`Retorno enviado incompleto: sem ${nomes(faltas)}`);
+  await anAnotarTriagem(m.envio, arquivos, avisos.concat(faltas.map(x => `"${x.rotulo}" não foi incluído neste envio ao Drive`
+    + (x.anexo ? `, mas existe no SIAPI (enviado em ${x.anexo.data}).` : ' e não foi encontrado no SIAPI.'))));
+  return true;
 }
 
 // "Só enviar ao Drive": monta os arquivos da pasta do processo (rede/PC) e manda ao Drive, sem disparar a tarefa na nuvem
@@ -6631,6 +6741,41 @@ function anPerguntarIniciar(c) {
     d.showModal();
   });
 }
+// o que vai do SIAPI para a análise atual (n): { vai: [{ doc, anexo }], rel }. Acrescenta os avisos em avisos
+const anNaoReenviado = (proc, anexo) => proc.anexos.some(tEmAnalise) && /reprovad/.test(tNorm(anexo.status));
+function anPlanoSiapi(proc, n, avisos) {
+  const lista = anListaSiapi(proc).filter(x => x.anexo || x.doc.obrig);
+  if (!lista.some(x => x.doc.nome === 'PSCIP' && x.anexo)) throw new Error('não há "Pranchas do PSCIP" no SIAPI.');
+  for (const x of lista) if (!x.anexo && x.doc.nome !== 'ART ARQ') avisos.push(`Falta "${x.doc.nome}" no SIAPI.`);
+  for (const x of lista) if (x.anexo && anNaoReenviado(proc, x.anexo)) avisos.push(`"${x.doc.nome}" foi reprovado e não foi reenviado: vai a versão reprovada.`);
+  const rel = n > 1 ? tRelAnterior((proc.relatorios || []).concat(proc.anexos), n) : null;
+  if (n > 1 && !rel) avisos.push(`Retorno sem o ${n - 1}º Relatório de análise no SIAPI: o LEO vai usar só o que estiver no Drive.`);
+  return { vai: lista.filter(x => x.anexo), rel };
+}
+// baixa tudo para a memória e devolve a lista para o aAnalisar: [{ nome, f }], com o triagem.json
+async function anEnvioSiapi(c, proc, n, { vai, rel, avisos }, passo, botao) {
+  const envio = [], arquivos = [];
+  let i = 0;
+  for (const { doc, anexo } of vai) {
+    passo(`Baixando ${++i}/${vai.length} do SIAPI…`);
+    const b = await anBaixarDoSiapi(doc.nome, anexo, avisos, passo).catch(e => { throw new Error(e.message + ' Nada foi enviado.'); });
+    envio.push(...b.envio); arquivos.push(...b.arquivos);
+  }
+  let relBaixado = null;
+  if (rel) {
+    passo('Baixando o relatório anterior…');
+    const b = await kExt('anexo', 180000, { caminho: rel.caminho });
+    if (b.ok) { const blob = await (await fetch(b.dados)).blob(); const nome = T_REL_ANTERIOR + '.' + (rel.ext || 'pdf'); envio.push({ nome, f: blob }); relBaixado = { nome, tipo: rel.tipo, tamanho: blob.size }; }
+    else avisos.push(`"${rel.tipo}" (relatório anterior) não baixou do SIAPI: o LEO vai usar só o que estiver no Drive.`);
+  }
+  const tj = { formato: 'triagem-pscip/1', origem: 'siapi-direto', protocolo: c.protocolo, analise_n: n, lido_em: agora(), por: kQuem(),
+    status_siapi: proc.status, servico: proc.servico, dados_siapi: proc.dados,
+    anexos: proc.anexos.map(({ data, tipo, url, ext, bloco, status }) => ({ data, tipo, url, ext, bloco, status })),
+    arquivos, relatorio_anterior: relBaixado, avisos: avisos.map(texto => ({ grave: false, texto })),
+    nota: `Arquivos baixados direto do SIAPI pelo botão "${botao}" (versão mais recente de cada documento, em todos os blocos). A triagem já tinha sido feita antes.` };
+  envio.push({ nome: 'triagem.json', f: new Blob([JSON.stringify(tj, null, 2)], { type: 'application/json' }) });
+  return envio;
+}
 async function anDoSiapi(id) {
   const c = kCartao(K.q, id); if (!c) return;
   const NOME = 'Mandar ao Drive a partir do SIAPI';
@@ -6643,15 +6788,10 @@ async function anDoSiapi(id) {
     const proc = await tProcessoSiapi(c);
     const n = c.analise_n || proc.blocos, avisos = [];
     if (c.analise_n && proc.blocos && c.analise_n !== proc.blocos) avisos.push(`O cartão diz ${c.analise_n}ª análise e o SIAPI tem ${proc.blocos} bloco(s). Vou usar "${tNomeAnalise(n)}".`);
-    const lista = anListaSiapi(proc).filter(x => x.anexo || x.doc.obrig);
-    if (!lista.some(x => x.doc.nome === 'PSCIP' && x.anexo)) throw new Error('não há "Pranchas do PSCIP" no SIAPI.');
-    for (const x of lista) if (!x.anexo && x.doc.nome !== 'ART ARQ') avisos.push(`Falta "${x.doc.nome}" no SIAPI.`);
-    const rel = n > 1 ? tRelAnterior((proc.relatorios || []).concat(proc.anexos), n) : null;
-    if (n > 1 && !rel) avisos.push(`Retorno sem o ${n - 1}º Relatório de análise no SIAPI: o LEO vai usar só o que estiver no Drive.`);
+    const { vai, rel } = anPlanoSiapi(proc, n, avisos);
     passo('Conferindo o Drive…');
     const dr = await anEstadoDrive(c.protocolo, n);
     if (dr.analisada) { volta(); return aviso(`"${tNomeAnalise(n)}" de ${c.protocolo} já foi analisada (tem pendencias.json no Drive). Nada foi enviado.`, 'erro', 12000); }
-    const vai = lista.filter(x => x.anexo);
     const msg = `${NOME}: ${c.protocolo} (${tNomeAnalise(n)})?\n\nDo SIAPI (versão mais recente de cada documento):\n`
       + vai.map(x => `• ${x.doc.nome}.${x.anexo.ext}  (enviado em ${x.anexo.data.slice(0, 16)}${x.anexo.bloco ? `, bloco ${x.anexo.bloco}` : ''})` + (/^dwfx?$/.test(x.anexo.ext) ? ' + PDF gerado pelo app' : '')).join('\n')
       + (rel ? `\n• ${T_REL_ANTERIOR}.${rel.ext || 'pdf'}  (${rel.tipo})` : '')
@@ -6659,36 +6799,7 @@ async function anDoSiapi(id) {
       + (dr.entrada.length ? `\n\n⚠ Já há ${dr.entrada.length} arquivo(s) desta análise no Drive (pasta "entrada"). Eles vão para a lixeira e serão substituídos por estes.` : '')
       + `\n\nVai para Análises PSCIP › ${c.protocolo} › ${tNomeAnalise(n)} › entrada. A pasta da rede não é alterada.`;
     if (!confirm(msg)) { volta(); return; }
-    // baixa para a memória
-    const envio = [], arquivos = [];
-    let i = 0;
-    for (const { doc, anexo } of vai) {
-      passo(`Baixando ${++i}/${vai.length} do SIAPI…`);
-      const blob = await tBaixarAnexo(anexo).catch(e => { throw new Error(e.message + ' Nada foi enviado.'); });
-      const nome = doc.nome + '.' + anexo.ext;
-      envio.push({ nome, f: blob }); arquivos.push({ nome, tamanho: blob.size, de_siapi: { tipo: anexo.tipo, data: anexo.data, bloco: anexo.bloco, status: anexo.status } });
-      if (/^dwfx?$/.test(anexo.ext)) {
-        passo(`Gerando ${doc.nome}.pdf…`);
-        try {
-          const pdf = await DWF.paraPdf(await blob.arrayBuffer());
-          envio.push({ nome: doc.nome + '.pdf', f: pdf.pdf }); arquivos.push({ nome: doc.nome + '.pdf', tamanho: pdf.pdf.size, paginas: pdf.paginas });
-          if (pdf.avisos.length) avisos.push(`${doc.nome}.pdf gerado com ressalvas (${pdf.avisos.join('; ')}).`);
-        } catch (e) { avisos.push(`Não gerou ${doc.nome}.pdf a partir do DWF (${e.message}): vai só o DWF.`); }
-      }
-    }
-    let relBaixado = null;
-    if (rel) {
-      passo('Baixando o relatório anterior…');
-      const b = await kExt('anexo', 180000, { caminho: rel.caminho });
-      if (b.ok) { const blob = await (await fetch(b.dados)).blob(); const nome = T_REL_ANTERIOR + '.' + (rel.ext || 'pdf'); envio.push({ nome, f: blob }); relBaixado = { nome, tipo: rel.tipo, tamanho: blob.size }; }
-      else avisos.push(`"${rel.tipo}" (relatório anterior) não baixou do SIAPI: o LEO vai usar só o que estiver no Drive.`);
-    }
-    const tj = { formato: 'triagem-pscip/1', origem: 'siapi-direto', protocolo: c.protocolo, analise_n: n, lido_em: agora(), por: kQuem(),
-      status_siapi: proc.status, servico: proc.servico, dados_siapi: proc.dados,
-      anexos: proc.anexos.map(({ data, tipo, url, ext, bloco, status }) => ({ data, tipo, url, ext, bloco, status })),
-      arquivos, relatorio_anterior: relBaixado, avisos: avisos.map(texto => ({ grave: false, texto })),
-      nota: 'Arquivos baixados direto do SIAPI pelo botão "Mandar ao Drive a partir do SIAPI" (versão mais recente de cada documento, em todos os blocos). A triagem já tinha sido feita antes.' };
-    envio.push({ nome: 'triagem.json', f: new Blob([JSON.stringify(tj, null, 2)], { type: 'application/json' }) });
+    const envio = await anEnvioSiapi(c, proc, n, { vai, rel, avisos }, passo, NOME);
     // substituir: o que estava na "entrada" vai para a lixeira (não mistura versões)
     if (dr.entrada.length) {
       passo('Limpando a pasta entrada do Drive…');
@@ -6699,6 +6810,7 @@ async function anDoSiapi(id) {
     const ok = await aAnalisar(c, envio, n, true);
     if (!ok) { volta(); return; }
     if (avisos.length) aviso('Enviado, com avisos: ' + avisos.join(' '), 'erro', 12000);
+    if (n > 1) hiCompletar(c, proc);   // v80: as análises anteriores que faltam no Drive, sem segurar a pergunta "Iniciar análise?"
     $('#dlg-cartao').close();
     volta();
     if (!cfg().ponte) return aviso('Arquivos no Drive. Para iniciar a análise automática, falta o endereço da ponte (⚙).', 'ok', 10000);
@@ -6709,6 +6821,288 @@ async function anDoSiapi(id) {
     aviso(NOME + ': ' + e.message + dica, 'erro', 15000); volta();
   }
 }
+
+</script>
+<script>
+// ===== Completar processos no Drive (v80; a análise atual entrou na v83) =====
+// A análise atual que ainda não está no Drive vai PRIMEIRO, igual a "Mandar ao Drive a partir do SIAPI" e sem iniciar análise; se ela falhar, as
+// anteriores não vão: uma pasta antiga não pode ficar como a mais recente do Drive.
+// Completa no Drive as análises ANTERIORES de um retorno: se só a 4ª está lá, manda a 1ª, a 2ª e a 3ª, com os documentos que valiam em cada uma.
+// Dois caminhos: Ferramentas ▾ › "Completar processos no Drive" (todos os de "Em análise", com lista e confirmação)
+// e, sozinho, depois que um retorno vai ao Drive pela triagem ou por "Mandar ao Drive a partir do SIAPI".
+//
+// Qual documento é de qual análise: só pelas DATAS. O nome do relatório e o número do bloco do SIAPI não é confiável (AP8229: o bloco 3 é mais antigo que o 2).
+// O projetista envia, o analista responde com o "Nº Relatório de análise". Então a Nª análise é o que foi enviado depois do (N−1)º relatório
+// e até o Nº relatório. Sem os dois relatórios, ou se a conta não bater, não adivinha: pula e diz o motivo.
+//
+// O que nunca acontece aqui: mexer em pasta que já tem análise ou documentos, criar pasta igual ou acima da análise mais recente do Drive,
+// trocar ou apagar arquivo, disparar análise. A pasta antiga leva historico_siapi.json (e não analise_auto.json nem pendencias.json,
+// que fariam o app achar que há análise nova).
+const HI_ARQ = 'historico_siapi.json';
+// erro que vale para tudo (SIAPI fechado ou sem login, extensão, Drive): para o envio em vez de seguir para o próximo arquivo
+const HI_PARA = /login|abra o SIAPI|sem_aba|extensão|Drive/i;
+const HI = { plano: null, enviando: false, parar: false, fila: Promise.resolve() };
+
+// ---------- 1) o que valia em cada análise ----------
+const hiFimDoDia = iso => /\d{2}:\d{2}/.test(iso) && !/ 00:00(:00)?$/.test(iso) ? iso : iso.slice(0, 10) + ' 23:59:59';
+// nº da análise → { anexo, em, numero } do relatório que a respondeu. n = análise atual do processo.
+// O nome também não é confiável (AP7963: os três relatórios chamam "1º Relatório de análise"). Então conta pela data: cada relatório que veio
+// depois de documento novo fecha uma análise; relatório reanexado sem documento novo é correção, e vale o último.
+// Só vale a contagem se der as n−1 análises anteriores. Se não der, falta relatório: vale o número do nome, se nenhum se repetir em análises diferentes.
+function hiRelatorios(proc, n) {
+  const vistos = new Set(), rels = [], envios = proc.anexos.filter(a => !T_RE_REL.test(a.chave)).map(a => tDataIso(a.data)).filter(Boolean);
+  for (const a of (proc.relatorios || []).concat(proc.anexos)) {
+    const m = T_RE_REL.exec(a.chave), em = tDataIso(a.data); if (!(m || a.deRelatorios) || !em || vistos.has(a.caminho || a)) continue;
+    vistos.add(a.caminho || a); rels.push({ anexo: a, em: hiFimDoDia(em), numero: m ? +m[1] : null });
+  }
+  rels.sort((x, y) => x.em.localeCompare(y.em));
+  const fecha = [];   // um por análise, na ordem das datas
+  for (const r of rels) { const u = fecha.at(-1); if (u && !envios.some(d => d > u.em && d <= r.em)) fecha.pop(); fecha.push(r); }
+  if (fecha.length === n - 1) return new Map(fecha.map((r, i) => [i + 1, r]));
+  const nums = fecha.map(r => r.numero);
+  if (nums.includes(null) || new Set(nums).size < nums.length) return new Map();
+  return new Map(rels.filter(r => r.numero).map(r => [r.numero, r]));
+}
+// documentos da análise k: { docs: [{ nome, anexo, de }], relatorio, relAnterior } ou { motivo }. de = análise em que o documento foi enviado
+function hiDaAnalise(proc, k, n) {
+  const rels = hiRelatorios(proc, n);
+  if (!rels.size && (proc.relatorios || []).length) return { motivo: `os relatórios do SIAPI têm nomes repetidos ou sem número, e a quantidade não bate com as ${n - 1} análises anteriores` };
+  const falta = [k - 1, k].filter(i => i > 0 && !rels.has(i));
+  if (falta.length) return { motivo: `o SIAPI não tem o ${falta.map(i => i + 'º').join(' nem o ')} relatório, e sem a data dele não dá para saber o que é da ${k}ª análise` };
+  for (let i = 2; i <= k; i++) if (rels.has(i) && rels.has(i - 1) && rels.get(i).em <= rels.get(i - 1).em) return { motivo: `as datas do ${i - 1}º e do ${i}º relatório estão fora de ordem no SIAPI` };
+  const data = a => tDataIso(a.data), ini = k > 1 ? rels.get(k - 1).em : '', fim = rels.get(k).em;
+  const ate = proc.anexos.filter(a => !T_RE_REL.test(a.chave) && data(a) && data(a) <= fim).sort((x, y) => data(y).localeCompare(data(x)));
+  const novos = ate.filter(a => data(a) > ini);
+  if (!novos.length) return { motivo: `nenhum documento foi enviado entre o ${k - 1}º e o ${k}º relatório` };
+  const docs = [], usados = new Set();
+  const por = (base, anexo) => {
+    let nome = base, i = 2; while (usados.has(nome.toLowerCase())) nome = `${base} (${i++})`;
+    usados.add(nome.toLowerCase());
+    let de = k; while (de > 1 && rels.has(de - 1) && data(anexo) <= rels.get(de - 1).em) de--;
+    docs.push({ nome, anexo, de });
+  };
+  // os seis documentos do processo: o último enviado até ali (o que não foi reenviado continua valendo o de antes, como na triagem)
+  for (const d of T_DOCS) { const a = ate.find(x => x.chave.startsWith(d.chave)); if (a) por(d.nome, a); }
+  // os outros (carta, FAT, comprovantes): só os enviados nesta análise
+  for (const a of novos) if (!tDocDe(a.chave)) por(tNomeArq(a), a);
+  if (!docs.some(d => d.nome === 'PSCIP')) return { motivo: `não há pranchas do PSCIP enviadas até o ${k}º relatório` };
+  return { docs, relatorio: rels.get(k).anexo, numero: rels.get(k).numero, relAnterior: k > 1 ? rels.get(k - 1).anexo : null };
+}
+
+// reprovado numa análise anterior e não reenviado até a k: vai, porque era o que o analista tinha em mãos, mas identificado
+const HI_REPROVADO = 'reprovado, não reenviado';
+const hiReprovado = (anexo, de, k) => de < k && !T_RE_REL.test(anexo.chave) && /reprovad/.test(tNorm(anexo.status || ''));
+
+// ---------- 2) o que falta no Drive ----------
+// protocolos → Map(protocolo → { prot, max, pastas: Map(n → { id, nome, livre }) }). livre = dá para completar sem mexer em análise nem em documento
+async function hiNoDrive(protocolos) {
+  const out = new Map(), quer = new Set(protocolos.map(p => p.toUpperCase())); if (!quer.size) return out;
+  const prots = (await G.listar(`'${cfg().pastaRaiz}' in parents and mimeType='${PASTA}' and trashed=false`, 'id,name')).filter(p => quer.has(p.name.toUpperCase()));
+  if (!prots.length) return out;
+  const subs = (await G.filhosDeVarios(prots.map(p => p.id), `mimeType='${PASTA}'`, 'id,name,parents')).filter(s => RE_ANALISE.test(s.name.trim()));
+  const dentro = subs.length ? await G.filhosDeVarios(subs.map(s => s.id), '', 'id,name,parents,properties,modifiedTime') : [];
+  const ents = dentro.filter(f => f.name === A_ENTRADA), naEntrada = ents.length ? await G.filhosDeVarios(ents.map(e => e.id), '', 'id,name,parents') : [];
+  for (const p of prots) {
+    const pastas = new Map(), paradas = new Map(); let max = 0;
+    for (const s of subs.filter(s => s.parents.includes(p.id))) {
+      const n = +RE_ANALISE.exec(s.name.trim())[1]; max = Math.max(max, n);
+      const fs = dentro.filter(f => f.parents.includes(s.id)), e = ents.filter(e => e.parents.includes(s.id)).map(e => e.id), docs = naEntrada.filter(f => e.includes(f.parents[0])).map(f => f.name);
+      const marca = fs.find(f => f.name === HI_ARQ), alheio = fs.some(f => f.name !== A_ENTRADA && f.name !== HI_ARQ);
+      // continua um envio que parou no meio, ou completa a pasta que só tem o memorial guardado pelo "Comparar com o anterior"
+      const livre = marca ? ['enviando', 'incompleto'].includes(marca.properties?.estado) : !alheio && docs.every(d => d === 'Anexo B.pdf');
+      // envio da análise atual que começou e não terminou (aba fechada, queda)
+      const auto = fs.find(f => f.name === A_AUTO); if (auto?.properties?.estado === 'enviando' && !fs.some(f => f.name === ARQ.p1)) paradas.set(n, auto.modifiedTime || '');
+      const ja = pastas.get(n); pastas.set(n, ja ? { ...ja, livre: false } : { id: s.id, nome: s.name, livre });   // duas pastas com o mesmo número: não mexe
+    }
+    out.set(p.name.toUpperCase(), { prot: p.id, max, pastas, parada: paradas.has(max) ? paradas.get(max) : null });
+  }
+  return out;
+}
+// só abaixo da análise mais recente do Drive: a lista do app mostra a maior pasta, e uma antiga nunca pode passar na frente
+const hiFaltam = (dr, atual = dr?.max || 0) => { const l = []; for (let k = 1; k < atual; k++) { const p = dr?.pastas.get(k); if (!p || p.livre) l.push(k); } return l; };
+
+// ---------- 3) enviar ----------
+const hiDia = iso => kDataBR(tDataIso(iso).slice(0, 10));
+// analises: [{ k, docs, relatorio, relAnterior }]. Devolve { feitas: [k], arquivos, faltou: [texto] }
+async function hiEnviar({ id, protocolo }, analises, passo, parar = () => false) {
+  const cache = new Map(), res = { feitas: [], arquivos: 0, faltou: [] };   // o documento que valeu em mais de uma análise baixa uma vez só
+  const baixar = a => { if (!cache.has(a.caminho)) cache.set(a.caminho, tBaixarAnexo(a)); return cache.get(a.caminho); };
+  const pdfs = new Map(), gerar = a => { if (!pdfs.has(a.caminho)) pdfs.set(a.caminho, baixar(a).then(async b => (await DWF.paraPdf(await b.arrayBuffer())).pdf)); return pdfs.get(a.caminho); };
+  try {
+    // confere de novo na hora: outro analista pode ter enviado enquanto a lista estava aberta
+    const dr = (await hiNoDrive([protocolo])).get(protocolo.toUpperCase()), faltam = hiFaltam(dr);
+    for (const { k, docs, relatorio, relAnterior } of analises.filter(a => faltam.includes(a.k)).sort((a, b) => a.k - b.k)) {
+      if (parar()) break;
+      const nomeSub = tNomeAnalise(k), sub = dr.pastas.get(k)?.id || await aPasta(nomeSub, dr.prot);
+      const reg = { formato: 'historico-pscip/1', protocolo, analise_n: k, estado: 'enviando', enviado_em: agora(), por: kQuem(),
+        nota: 'Análise anterior, copiada do SIAPI só para consulta e comparação. Já foi respondida pelo relatório abaixo: não analisar de novo.',
+        relatorio: { tipo: relatorio.tipo, data: tDataIso(relatorio.data) }, arquivos: [], faltou: [] };
+      const gravar = async () => { const ex = (await G.listar(`'${sub}' in parents and name='${HI_ARQ}' and trashed=false`, 'id'))[0]; const t = JSON.stringify(reg, null, 2), pr = { estado: reg.estado }; return ex ? G.atualizar(ex.id, t, pr) : G.criar(HI_ARQ, sub, t, pr); };
+      await gravar();
+      const ent = await aPasta(A_ENTRADA, sub), tem = new Set((await G.filhosDeVarios([sub, ent], '', 'id,name')).map(f => f.name));
+      const por = async (nome, pai, anexo, de, obter) => {
+        const ja = tem.has(nome);
+        if (!ja) { passo(`${nomeSub}: ${nome}`); await aSubir(nome, pai, await obter(anexo), aTipo(nome)); res.arquivos++; }
+        reg.arquivos.push({ nome, siapi: { tipo: anexo.tipo, data: tDataIso(anexo.data), bloco: anexo.bloco }, enviado_na_analise: de, ...(hiReprovado(anexo, de, k) ? { situacao: HI_REPROVADO } : {}), ...(ja ? { ja_estava_na_pasta: true } : {}) });
+      };
+      // documento que o SIAPI não entrega não segura os outros; a pasta fica "incompleto" e entra na próxima vez
+      const tentar = async (nome, f) => { try { await f(); } catch (e) { if (HI_PARA.test(e.message)) throw e; reg.faltou.push(`${nome}: ${e.message}`); } };
+      for (const { nome, anexo, de } of docs) {
+        await tentar(nome, () => por(`${nome}.${anexo.ext}`, ent, anexo, de, baixar));
+        if (!/^dwfx?$/.test(anexo.ext) || reg.faltou.some(x => x.startsWith(nome + ':'))) continue;
+        // DWF que não vira PDF fica só em DWF: tentar de novo daria o mesmo erro
+        if (!tem.has(nome + '.pdf')) try { passo(`${nomeSub}: gerando ${nome}.pdf`); await gerar(anexo); } catch (e) { (reg.sem_pdf ||= []).push(`${nome}: ${e.message}`); continue; }
+        await tentar(nome + '.pdf', () => por(`${nome}.pdf`, ent, anexo, de, gerar));
+      }
+      if (relAnterior) await tentar(T_REL_ANTERIOR, () => por(`${T_REL_ANTERIOR}.${relAnterior.ext || 'pdf'}`, ent, relAnterior, k - 1, baixar));
+      // o relatório desta análise fica fora da "entrada", como na pasta da rede
+      await tentar('Relatório', () => por(`Relatorio ${nomeSub.replace('á', 'a')}.${relatorio.ext || 'pdf'}`, sub, relatorio, k, baixar));
+      reg.estado = reg.faltou.length ? 'incompleto' : 'completo'; await gravar();
+      res.feitas.push(k); res.faltou.push(...reg.faltou.map(x => `${nomeSub}, ${x}`));
+    }
+  } finally { hiHist(id, res); }   // se cair no meio, o que já foi fica no histórico do cartão
+  return res;
+}
+// a análise atual de um processo: { n, vai, rel, avisos }
+function hiPlanoAtual(proc, n) {
+  const avisos = [];
+  if (!proc.anexos.some(tEmAnalise)) avisos.push('Nenhum documento está "Em análise" no SIAPI: vai a versão mais recente de cada um.');
+  return { n, ...anPlanoSiapi(proc, n, avisos), avisos };
+}
+const HI_MINUTOS = 30;   // envio "enviando" há menos tempo que isso pode estar em andamento em outro computador
+const hiAndando = (dr, c) => dr?.parada != null && c.analise_auto?.estado !== 'erro' && Date.now() - new Date(dr.parada) < HI_MINUTOS * 60000;
+const hiSemAtual = (dr, n) => !dr?.max || n > dr.max || (dr.parada != null && n === dr.max);
+// manda a atual, sem iniciar análise. true = foi agora; false = já estava no Drive
+async function hiEnviarAtual(id, proc, atual, passo) {
+  const c = kCartao(K.q, id), { n } = atual;
+  if (!c || c.coluna !== 'analise' || (c.analise_n || n) !== n) throw new Error('o cartão mudou de coluna ou de análise. Abra esta janela de novo.');
+  const dr = (await hiNoDrive([c.protocolo])).get(c.protocolo.toUpperCase());
+  if (!hiSemAtual(dr, n)) return false;
+  if (hiAndando(dr, c)) throw new Error('a análise atual está sendo enviada em outro computador.');
+  const envio = await anEnvioSiapi(c, proc, n, { ...atual, avisos: [...atual.avisos] }, t => passo(`${tNomeAnalise(n)}: ${t}`), 'Completar processos no Drive');
+  passo(`${tNomeAnalise(n)}: enviando ${envio.length} arquivos`);
+  if (!await aAnalisar(c, envio, n, true)) throw new Error(`a ${n}ª análise não foi ao Drive: ${kCartao(K.q, id)?.analise_auto?.motivo || 'falhou'}`);
+  return true;
+}
+// um envio por vez nesta aba: a janela e o envio que vem depois da triagem não podem criar a mesma pasta duas vezes
+const hiNaVez = f => { const p = HI.fila.then(f); HI.fila = p.catch(() => {}); return p; };
+const hiLista = ks => ks.map(k => k + 'ª').join(', ').replace(/, ([^,]+)$/, ' e $1');
+function hiHist(id, r) {
+  if (r.feitas.length) kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, `Análises anteriores no Drive: ${hiLista(r.feitas)} (${r.arquivos} arquivos)` + (r.faltou.length ? `. Faltou: ${r.faltou.join('; ')}` : '')); });
+}
+
+// depois que um retorno foi ao Drive pelo SIAPI (triagem ou botão do cartão). Sem atrapalhar o envio principal: se der erro, só avisa.
+function hiCompletar(c, proc) {
+  return hiNaVez(async () => {
+    try {
+      const dr = (await hiNoDrive([c.protocolo])).get(c.protocolo.toUpperCase()), faltam = hiFaltam(dr), n = Math.max(c.analise_n || 1, dr?.max || 0); if (!faltam.length) return;
+      const l = faltam.map(k => ({ k, ...hiDaAnalise(proc, k, n) })), vai = l.filter(x => x.docs), fora = l.filter(x => !x.docs);
+      const r = vai.length ? await hiEnviar(c, vai, t => aviso(`Análises anteriores de ${c.protocolo} ao Drive: ${t}…`, 'info', 4000)) : { feitas: [], faltou: [] };
+      const nota = [...r.faltou, ...fora.map(x => `${x.k}ª análise não foi: ${x.motivo}`)];
+      if (r.feitas.length || nota.length) aviso(`${c.protocolo}: ` + (r.feitas.length ? `${hiLista(r.feitas)} análise também ${r.feitas.length > 1 ? 'estão' : 'está'} no Drive.` : 'as análises anteriores não foram ao Drive.') + (nota.length ? ' ' + nota.join('. ') + '.' : ''), nota.length ? 'erro' : 'ok', 12000);
+    } catch (e) { aviso(`Análises anteriores de ${c.protocolo} não foram todas ao Drive: ${e.message} Dá para completar em Ferramentas ▾ › "Completar processos no Drive".`, 'erro', 15000); }
+  });
+}
+
+// ---------- 4) janela com todos os de "Em análise" ----------
+const hiStatus = t => { $('#hi-status').textContent = t; };
+async function hiMontarPlano() {
+  const cartoes = K.q.cartoes.filter(c => c.coluna === 'analise' && c.tipo !== 'fat' && c.protocolo).sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999'));
+  hiStatus('Conferindo o Drive…');
+  const drive = await hiNoDrive(cartoes.map(c => c.protocolo)), plano = [];
+  let i = 0;
+  for (const c of cartoes) {
+    hiStatus(`Conferindo ${++i}/${cartoes.length}: ${c.protocolo}…`);
+    const dr = drive.get(c.protocolo.toUpperCase()), item = { id: c.id, protocolo: c.protocolo, atual: null, vai: [], fora: [], motivo: '', marcado: true, res: '' };
+    const semAtual = hiSemAtual(dr, c.analise_n || dr?.max || 0);
+    if (!semAtual && !hiFaltam(dr).length) continue;   // já completo
+    plano.push(item);
+    if (!c.siapi_url && !/^AP\d/i.test(c.protocolo)) { item.motivo = 'protocolo antigo, fora do SIAPI.'; continue; }
+    if (semAtual && hiAndando(dr, c)) { item.motivo = 'a análise atual está sendo enviada agora. Volte aqui daqui a pouco.'; continue; }
+    try {
+      const proc = await tProcessoSiapi(c), n = Math.max(c.analise_n || (dr?.max || proc.blocos), dr?.max || 0);
+      // o cartão e o SIAPI têm de concordar no número, senão a pasta sairia errada
+      if (semAtual && proc.blocos !== n) { item.motivo = `o cartão diz ${n}ª análise e o SIAPI tem ${proc.blocos}. Confira e mande pelo cartão ("Mandar ao Drive a partir do SIAPI").`; continue; }
+      if (semAtual) { item.atual = hiPlanoAtual(proc, n); item.proc = proc; }
+      for (const k of hiFaltam(dr, n)) { const d = hiDaAnalise(proc, k, n); (d.docs ? item.vai : item.fora).push({ k, ...d }); }
+    } catch (e) {
+      if (HI_PARA.test(e.message)) throw e;   // sem SIAPI, os outros dariam o mesmo erro
+      item.motivo = e.message;
+    }
+  }
+  return plano;
+}
+function hiDesenhar() {
+  const corpo = $('#hi-corpo'), p = HI.plano || [], vai = p.filter(hiTem), pula = p.filter(x => x.motivo || x.fora.length);
+  corpo.innerHTML = '';
+  const docs = a => h('details', { class: 'small' }, h('summary', {}, h('b', {}, tNomeAnalise(a.k)), ` · ${a.docs.length} documentos · respondida em ${hiDia(a.relatorio.data)}` + (a.numero === a.k ? '' : ` (no SIAPI, o relatório se chama "${a.relatorio.tipo}")`)),
+    h('ul', {}, a.docs.map(d => h('li', {}, `${d.nome}.${d.anexo.ext}, enviado em ${hiDia(d.anexo.data)}` + (d.de < a.k && !hiReprovado(d.anexo, d.de, a.k) ? ` (não foi reenviado: vale o da ${d.de}ª)` : ''), hiReprovado(d.anexo, d.de, a.k) && h('b', { style: 'color:var(--er)' }, ` ${HI_REPROVADO} (é o da ${d.de}ª)`)))));
+  const atual = a => h('details', { class: 'small' }, h('summary', {}, h('b', {}, tNomeAnalise(a.n)), ` · a atual · ${a.vai.length} documentos` + (a.avisos.length ? ` · ${a.avisos.length} aviso${a.avisos.length > 1 ? 's' : ''}` : '')),
+    h('ul', {}, a.vai.map(x => h('li', {}, `${x.doc.nome}.${x.anexo.ext}, enviado em ${hiDia(x.anexo.data)}`)), a.avisos.map(t => h('li', { style: 'color:var(--er)' }, t))));
+  const cx = x => h('input', { type: 'checkbox', checked: x.marcado, disabled: HI.enviando || !!x.res, 'aria-label': `Enviar ${x.protocolo}`, onchange: e => { x.marcado = e.target.checked; hiBotao(); } });
+  const todos = h('input', { type: 'checkbox', id: 'hi-todos', disabled: HI.enviando, title: 'Marcar ou desmarcar todos', 'aria-label': 'Marcar ou desmarcar todos',
+    onchange: e => { for (const x of hiPodem()) x.marcado = e.target.checked; hiDesenhar(); $('#hi-todos')?.focus(); } });
+  corpo.append(h('h3', {}, `Vai enviar (${vai.length})`),
+    vai.length ? h('table', { class: 'tg-tab' }, h('tr', {}, h('th', {}, todos), ['Protocolo', 'Análises que faltam', ''].map(t => h('th', {}, t))), vai.map(x => h('tr', {}, h('td', {}, cx(x)), h('td', {}, x.protocolo), h('td', {}, x.atual && atual(x.atual), x.vai.map(docs)), h('td', {}, x.res))))
+      : h('p', { class: 'muted small' }, 'Nenhum processo para completar.'));
+  if (pula.length) corpo.append(h('h3', {}, `Não vai, confira (${pula.length})`), h('table', { class: 'tg-tab' }, h('tr', {}, ['Protocolo', 'Motivo'].map(t => h('th', {}, t))),
+    pula.map(x => h('tr', {}, h('td', {}, x.protocolo), h('td', {}, x.motivo, x.fora.map(f => h('div', {}, `${f.k}ª análise: ${f.motivo}.`)))))));
+  hiBotao();
+}
+const hiTem = x => !!x.atual || x.vai.length > 0;
+const hiPodem = () => (HI.plano || []).filter(x => hiTem(x) && !x.res);
+const hiMarcados = () => hiPodem().filter(x => x.marcado);
+function hiBotao() {
+  const n = hiMarcados().length, b = $('#hi-enviar'), t = $('#hi-todos'), total = hiPodem().length;
+  if (t) { t.checked = !!total && n === total; t.indeterminate = n > 0 && n < total; t.disabled = HI.enviando || !total; }
+  b.disabled = !HI.enviando && !n; b.textContent = HI.enviando ? (HI.parar ? 'Parando…' : 'Parar') : `Enviar ${n} processo${n === 1 ? '' : 's'} ao Drive`;
+}
+async function hiAbrir() {
+  const d = $('#dlg-historico');
+  if (HI.enviando) { if (!d.open) d.showModal(); return; }
+  if (!kModoDrive()) return aviso('Para enviar ao Drive, o app precisa estar conectado ao Drive.', 'erro', 8000);
+  if (!K.q) return aviso('A fila ainda não carregou.', 'erro');
+  if (!kTemExtensao()) return aviso('A extensão "PSCIP – Ponte SIAPI" não está instalada neste navegador (Ferramentas ▾ › Extensão).', 'erro', 10000);
+  HI.plano = null; hiDesenhar(); $('#hi-corpo').innerHTML = '';
+  if (!d.open) d.showModal();
+  try {
+    HI.plano = await hiMontarPlano();
+    let livre = ''; try { const q = (await (await G.api('https://www.googleapis.com/drive/v3/about?fields=storageQuota')).json()).storageQuota; if (q?.limit) livre = ` Espaço livre no Drive: ${((q.limit - q.usage) / 1073741824).toFixed(1).replace('.', ',')} GB.`; } catch (e) { /* só informativo */ }
+    hiStatus('Confira a lista. Nada foi enviado ainda.' + livre); hiDesenhar();
+  } catch (e) { hiStatus('Não conferiu: ' + e.message); }
+}
+async function hiEnviarTodos() {
+  if (HI.enviando) { HI.parar = true; hiBotao(); return; }
+  const vai = hiMarcados();
+  if (!vai.length || !confirm(`Enviar ao Drive as análises que faltam de ${vai.length} processo(s)?\n\n` + vai.map(x => `• ${x.protocolo}: ` + [x.atual && `${x.atual.n}ª (atual)`, x.vai.length && hiLista(x.vai.map(a => a.k))].filter(Boolean).join(' + ')).join('\n') + '\n\nAs análises que já estão no Drive não são alteradas e nenhuma análise é iniciada.')) return;
+  HI.enviando = true; HI.parar = false; hiDesenhar();
+  let ok = 0, i = 0;
+  for (const x of vai) {
+    if (HI.parar) break;
+    const onde = `${++i}/${vai.length}, ${x.protocolo}`;
+    try {
+      const passo = t => hiStatus(`Enviando ${onde}, ${t.replace(/…$/, '')}…`);
+      const r = await hiNaVez(async () => {
+        const foi = x.atual && await hiEnviarAtual(x.id, x.proc, x.atual, passo), a = x.vai.length ? await hiEnviar(x, x.vai, passo, () => HI.parar) : { feitas: [], faltou: [] };
+        return { ...a, feitas: [...a.feitas, ...(foi ? [x.atual.n] : [])] };
+      });
+      x.res = r.faltou.length ? `✗ faltou ${r.faltou.join('; ')}` : r.feitas.length ? `✓ ${hiLista(r.feitas)} no Drive` : HI.parar ? '' : 'já estava no Drive';
+      if (r.feitas.length && !r.faltou.length) ok++;
+    } catch (e) {
+      x.res = '✗ ' + e.message;
+      if (HI_PARA.test(e.message)) { HI.enviando = false; hiDesenhar(); hiStatus(`Parou em ${x.protocolo}: ${e.message}`); return; }
+    }
+    hiDesenhar();
+  }
+  const parou = HI.parar; HI.enviando = HI.parar = false; hiDesenhar();
+  hiStatus(`${parou ? 'Parado' : 'Pronto'}: ${ok} de ${vai.length} processo(s) completos. Nenhuma análise foi iniciada.` + (parou || ok < vai.length ? ' Para continuar o que faltou, abra esta janela de novo.' : ''));
+}
+document.addEventListener('DOMContentLoaded', () => {
+  if (!$('#k-historico')) return;
+  $('#k-historico').onclick = hiAbrir;
+  $('#hi-enviar').onclick = hiEnviarTodos;
+  $('#hi-fechar').onclick = () => $('#dlg-historico').close();
+});
 
 </script>
 <script>
@@ -9639,11 +10033,8 @@ const Comparar = (() => {
     const todos = proc.anexos.filter(a => a.chave.startsWith('anexo b') && a.ext === 'pdf' && !vistos.has(a.caminho) && vistos.add(a.caminho))
       .sort((x, y) => data(y).localeCompare(data(x)));
     // o que o analista leu na análise anterior foi enviado antes do relatório dela
-    const rels = (proc.relatorios || []).concat(proc.anexos).filter(a => +(T_RE_REL.exec(a.chave) || [])[1] === n - 1 && a.data).map(data).sort();
-    if (rels.length) {
-      const dia = rels[rels.length - 1], corte = /\d{2}:\d{2}/.test(dia) && !/ 00:00$/.test(dia) ? dia : dia.slice(0, 10) + ' 23:59:59';
-      const a = todos.find(x => data(x) <= corte); if (a) return { anexo: a, certo: true };
-    }
+    const corte = hiRelatorios(proc, n).get(n - 1)?.em, lido = corte && todos.find(x => data(x) <= corte);
+    if (lido) return { anexo: lido, certo: true };
     // sem relatório: tira o deste retorno (os "Em análise" ou, sem esse status, o mais novo) e fica com o seguinte
     const atual = todos.find(tEmAnalise) || (todos.length > 1 ? todos[0] : null);
     const antes = atual ? todos.filter(x => !tEmAnalise(x) && data(x) < data(atual)) : todos;
