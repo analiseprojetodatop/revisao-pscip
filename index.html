@@ -29,6 +29,7 @@ textarea{width:100%;resize:vertical}
 .secao{margin:22px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mu)}
 .card{background:var(--card);border:1px solid var(--bd);border-left:4px solid var(--ok);border-radius:10px;padding:12px 14px;margin-bottom:10px}
 .card.recusada{border-left-color:var(--er);background:#fffbfa}.card.recusada .txt{opacity:.6;text-decoration:line-through}
+.card.naocobrada{border-left-color:var(--wa)}.card.naocobrada .txt{opacity:.6}.nc-linha{display:block;width:fit-content;margin-bottom:6px;font-size:14px;cursor:pointer}
 .card-top,.obs-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .num{font-family:ui-monospace,monospace;font-size:12px;color:var(--mu)}.local{font-size:13px;color:#475467}
 .segs{display:inline-flex}.seg{border-radius:0;padding:4px 12px}.seg:first-child{border-radius:8px 0 0 8px}.seg:last-child{border-radius:0 8px 8px 0}.seg+.seg{border-left:0}
@@ -425,6 +426,22 @@ html[data-tema=escuro] .m-nota.azul{color:#84adff}html[data-tema=escuro] .m-nota
 html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#344054}
 .chip.novo1,html[data-tema=escuro] .chip.novo1{background:#f5cd47;color:#533f04;font-weight:600}
 #sb-lista{list-style:none;padding:0}#sb-lista li{margin:8px 0}.sb-alerta{color:var(--er);margin-left:22px}
+/* v84: painel de acertos do LEO */
+:root{--ac-usada:#257de0;--ac-naocobrada:#0f9d8a;--ac-editada:#f2a600;--ac-recusada:#ec4647;--ac-cobertura:#f47230}
+html[data-tema=escuro]{--ac-usada:#338ced;--ac-naocobrada:#0f9d8a;--ac-editada:#d28e05;--ac-recusada:#d9434f;--ac-cobertura:#e76624}
+.ac-filtro{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.ac-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.ac-num{padding:12px 16px}.ac-valor{font-size:30px;font-weight:600;line-height:1.25}
+.ac-box{margin-top:14px}.ac-box h3{margin:0 0 8px;font-size:16px}.ac-box p{margin:6px 0}.ac-box ol{margin:0;padding-left:22px}.ac-box ol li{margin:4px 0}
+.ac-legenda{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0}.ac-legenda i,.ac-dica i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.ac-c-usada,.ac-c-acerto{background:var(--ac-usada)}.ac-c-naocobrada{background:var(--ac-naocobrada)}.ac-c-editada{background:var(--ac-editada)}.ac-c-recusada{background:var(--ac-recusada)}.ac-c-cobertura{background:var(--ac-cobertura)}
+.ac-rola{overflow-x:auto}.ac-tab{width:100%;border-collapse:collapse;font-size:14px}.ac-tab th,.ac-tab td{border-bottom:1px solid var(--bd);padding:7px 8px;text-align:left}.ac-tab th{font-size:12px;color:var(--mu);font-weight:600}
+.ac-tab .n{text-align:right;font-variant-numeric:tabular-nums}.ac-tab button.link{font-size:14px;text-align:left;padding:0}.ac-tab button.link::before{content:"▸ "}.ac-tab button.link[aria-expanded=true]::before{content:"▾ "}
+.ac-barra{width:34%;min-width:140px}.ac-barra>div{display:flex;gap:2px;height:14px}.ac-barra i{flex:1 1 0;min-width:2px}.ac-barra i:last-child{border-radius:0 4px 4px 0}
+.ac-det td{background:var(--bg)}.ac-det h4{margin:8px 0 4px}.ac-det ul{margin:0;padding-left:20px}.ac-det li{margin-bottom:8px;overflow-wrap:anywhere}
+.ac-graf{position:relative}.ac-graf svg{display:block;max-width:100%}.ac-graf text{font-size:12px;fill:var(--mu)}.ac-grade{stroke:var(--bd);stroke-width:1}.ac-mira{stroke:var(--mu);stroke-width:1}
+.ac-linha{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.ac-linha.ac-l-acerto{stroke:var(--ac-usada)}.ac-linha.ac-l-cobertura{stroke:var(--ac-cobertura)}
+.ac-ponto{stroke:var(--card);stroke-width:2}.ac-ponto.ac-l-acerto{fill:var(--ac-usada)}.ac-ponto.ac-l-cobertura{fill:var(--ac-cobertura)}
+.ac-dica{position:absolute;top:8px;pointer-events:none;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;box-shadow:0 4px 16px #0002;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -501,10 +518,18 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
     <div class="barra">
       <h2 style="margin:0">Análises</h2><span id="conta-lista" class="muted small"></span><span class="grow"></span>
       <input id="busca" placeholder="Buscar protocolo">
+      <button id="b-acertos" title="Por norma: o que a equipe usou, editou e recusou do LEO, e a evolução no tempo">📊 Acertos do LEO</button>
       <button id="b-atualizar">Atualizar</button>
       <label class="filelbl small" title="Teste sem Drive: abre um pendencias.json do computador">Abrir arquivo do computador<input type="file" id="arq-local" accept=".json"></label>
     </div>
     <div id="lista"><p class="muted">Entre com a conta Google do sistema para ver os protocolos.</p></div>
+  </section>
+
+  <section id="t-acertos" hidden>
+    <div class="barra"><button id="ac-voltar" class="voltar">← Voltar à lista</button><div><h2 style="margin:0">Acertos do LEO</h2>
+      <div class="muted small">Mede só o LEO, com as revisões finalizadas. Não compara analistas.</div></div>
+      <span class="grow"></span><button id="ac-atualizar">Atualizar</button></div>
+    <div id="ac-corpo"></div>
   </section>
 
   <section id="t-revisao" hidden>
@@ -1340,7 +1365,7 @@ function novoEstado(arq1, pasta) {
       chave: String(p.chave || '').trim(), origem: String(p.origem || ''), local: String(p.local || ''),
       item_nt_original: String(p.item_nt || ''), item_nt: String(p.item_nt || ''),
       texto_original: String(p.texto || '').trim(), texto: String(p.texto || '').trim(),
-      usar: null, motivo: '', obs: '', manual: false, // null = não verificada (botão do meio)
+      usar: null, nao_cobrar: false, motivo: '', obs: '', manual: false, // null = não verificada (botão do meio)
     })),
     observacoes: (arq1.observacoes || []).map((o, i) => typeof o === 'string'
       ? { id: `O${String(i + 1).padStart(3, '0')}`, texto: o, local: '', origem: '', conferida: false }
@@ -1377,8 +1402,8 @@ function agruparObs(obs) {
 
 // ---------- telas ----------
 function tela(nome) {
-  for (const id of ['#t-config', '#t-lista', '#t-revisao', '#t-kanban']) $(id).hidden = id !== '#t-' + nome;
-  $('#nav-fila').classList.toggle('on', nome === 'kanban'); $('#nav-revisao').classList.toggle('on', nome === 'lista' || nome === 'revisao');
+  for (const id of ['#t-config', '#t-lista', '#t-revisao', '#t-kanban', '#t-acertos']) $(id).hidden = id !== '#t-' + nome;
+  $('#nav-fila').classList.toggle('on', nome === 'kanban'); $('#nav-revisao').classList.toggle('on', nome === 'lista' || nome === 'revisao' || nome === 'acertos');
   document.querySelector('main').classList.toggle('largo', nome === 'kanban');
   $('#barra-rev').hidden = nome !== 'revisao';
   if (nome !== 'revisao' && window.Norma) Norma.fechar(); // o memorial de um processo não pode ficar aberto ao lado de outro
@@ -1397,7 +1422,7 @@ function montarCabecalho() {
 // v39: guarda a tela de onde a ⚙ foi aberta, para o Esc e o Voltar voltarem para ela
 let CFG_VOLTA = null;
 function telaConfig() {
-  if ($('#t-config').hidden) { const vis = ['lista', 'revisao', 'kanban'].find(n => !$('#t-' + n).hidden); CFG_VOLTA = { tela: vis || 'lista', rolagem: window.scrollY }; }
+  if ($('#t-config').hidden) { const vis = ['lista', 'revisao', 'kanban', 'acertos'].find(n => !$('#t-' + n).hidden); CFG_VOLTA = { tela: vis || 'lista', rolagem: window.scrollY }; }
   const c = cfg();
   $('#cfg-ponte').value = c.ponte || ''; $('#cfg-client').value = c.clientId; $('#cfg-raiz').value = c.pastaRaiz; $('#cfg-modelos').value = c.modelos;
   $('#cfg-origem').textContent = location.origin;
@@ -1435,6 +1460,7 @@ function fecharConfig() {
   const v = CFG_VOLTA || { tela: temK && K.ativo ? 'kanban' : 'lista', rolagem: 0 }; CFG_VOLTA = null;
   if (v.tela === 'kanban' && temK) { K.ativo = true; tela('kanban'); }
   else if (v.tela === 'revisao' && S) tela('revisao');
+  else if (v.tela === 'acertos') Acertos.abrir();
   else telaLista();
   setTimeout(() => window.scrollTo(0, v.rolagem || 0), 0);
 }
@@ -1469,7 +1495,8 @@ async function aposConectar() {
   Anterior.preparar();
   if (V.aberto && V.semConexao) vListarDrive(V.ctx.doc);   // o LEO Review estava esperando o login
   if (vGuia()) return;   // guia só do LEO Review: não carrega a Fila nem a lista
-  if (typeof K !== 'undefined' && K.ativo) await kCarregar(); else await carregarLista();
+  if (Acertos.visivel()) await Acertos.carregar();
+  else if (typeof K !== 'undefined' && K.ativo) await kCarregar(); else await carregarLista();
 }
 async function entrar() {
   const conectado = G.token && Date.now() < G.exp;
@@ -1781,12 +1808,18 @@ async function salvarRascunho() {
   salvando = false;
 }
 
+// "Não usar" tem dois sentidos: recusada (o LEO errou, exige motivo) e correta, só não cobrada agora (o LEO acertou)
+const naoCobrada = p => !p.manual && p.usar === false && !!p.nao_cobrar;
+const recusada = p => !p.manual && p.usar === false && !p.nao_cobrar;
+const semMotivo = p => recusada(p) && !p.motivo.trim();
+const txtNaoCobradas = n => `${n} ${n === 1 ? 'correta, não cobrada' : 'corretas, não cobradas'}`;
+
 function atualizarContadores() {
   const P = S.pendencias, ag = P.filter(p => !p.manual);
-  const usadas = P.filter(p => p.usar === true).length, recus = ag.filter(p => p.usar === false).length, naoVer = ag.filter(p => p.usar == null).length;
+  const usadas = P.filter(p => p.usar === true).length, recus = ag.filter(recusada).length, naoCob = ag.filter(naoCobrada).length, naoVer = ag.filter(p => p.usar == null).length;
   const ed = ag.filter(p => p.texto !== p.texto_original || p.item_nt !== p.item_nt_original).length, man = P.filter(p => p.manual).length;
-  const semMotivo = ag.filter(p => p.usar === false && !p.motivo.trim()).length;
-  const t = `${ag.length} propostas · ${naoVer ? naoVer + ' não verificadas · ' : ''}${usadas} usadas · ${recus} recusadas${semMotivo ? ` (${semMotivo} sem motivo)` : ''} · ${ed} editadas · ${man} acrescentadas`;
+  const semMot = ag.filter(semMotivo).length;
+  const t = `${ag.length} propostas · ${naoVer ? naoVer + ' não verificadas · ' : ''}${usadas} usadas · ${recus} recusadas${semMot ? ` (${semMot} sem motivo)` : ''}${naoCob ? ' · ' + txtNaoCobradas(naoCob) : ''} · ${ed} editadas · ${man} acrescentadas`;
   for (const v of VISTAS) $(v.conta).textContent = t;
 }
 function estadoSalvo(t) { for (const v of VISTAS) $(v.salvo).textContent = t; }
@@ -1805,7 +1838,7 @@ function cartao(p, v) {
   const [base, suf] = p.chave.split('#');
   const txt = h('textarea', { class: 'txt', rows: 3, disabled: ro, value: p.texto });
   const item = h('input', { class: 'item', disabled: ro, value: p.item_nt, placeholder: 'Item da NT' });
-  const motivo = h('textarea', { class: 'motivo', rows: 2, disabled: ro, value: p.motivo, placeholder: 'Motivo (obrigatório ao não usar)' });
+  const motivo = h('textarea', { class: 'motivo', rows: 2, disabled: ro, value: p.motivo });
   const obs = h('textarea', { class: 'obs', rows: 1, disabled: ro, value: p.obs, placeholder: 'Observações do analista (para a equipe; não vão ao relatório)' });
   const editado = h('span', { class: 'chip warn' }, 'editada');
   const desfazer = h('button', { class: 'link', disabled: ro, onclick: () => { p.texto = p.texto_original; p.item_nt = p.item_nt_original; txt.value = p.texto; item.value = p.item_nt; autoAltura(txt); mudou(); } }, 'desfazer edição');
@@ -1817,7 +1850,10 @@ function cartao(p, v) {
   const local = p.manual ? h('input', { class: 'item', value: p.local, disabled: ro, oninput: () => { p.local = local.value; mudou(); } }) : null;
   const chaveVista = () => p.chave.startsWith('MANUAL-') ? '' : p.chave;
   const chv = p.manual ? h('input', { class: 'chv', value: chaveVista(), disabled: ro, placeholder: 'ex.: B-10', oninput: () => { p.chave = chv.value.trim() || 'MANUAL-' + p.id; mudou(); } }) : null;
-  const caixaMotivo = h('div', { class: 'motivo-box' }, motivo);
+  // só da 2ª análise em diante: na 1ª, o que está correto é cobrado
+  const marcaNC = h('input', { type: 'checkbox', class: 'nao-cobrar', disabled: ro, onchange: () => { p.nao_cobrar = marcaNC.checked; mudou(); } });
+  const linhaNC = h('label', { class: 'nc-linha', title: 'O LEO acertou, mas não vamos cobrar neste processo. Não vai ao relatório, conta como acerto do LEO e ele continua apontando nos próximos processos.' }, marcaNC, ' Está correta, só não vamos cobrar agora');
+  const caixaMotivo = h('div', { class: 'motivo-box' }, linhaNC, motivo);
   const ant = Anterior.noCartao(p, original => {
     if (p.texto !== p.texto_original && !confirm('Trocar o texto que você ajustou pelo texto do relatório anterior?')) return;
     p.texto = original; p.item_nt = Anterior.citacao(original) || p.item_nt; txt.value = p.texto; item.value = p.item_nt; autoAltura(txt); mudou();
@@ -1835,12 +1871,14 @@ function cartao(p, v) {
       p.manual ? h('label', {}, 'Chave (opcional) ', chv) : null),
     ant.painel, p.manual ? null : caixaMotivo, obs);
   function refrescar() {
-    el.classList.toggle('recusada', p.usar === false); el.classList.toggle('naover', p.usar == null);
+    el.classList.toggle('recusada', p.usar === false && !naoCobrada(p)); el.classList.toggle('naocobrada', naoCobrada(p)); el.classList.toggle('naover', p.usar == null);
     bUsar.classList.toggle('on', p.usar === true); bNao.classList.toggle('on', p.usar === false); if (bNeu) bNeu.classList.toggle('on', p.usar == null);
     const ed = !p.manual && (p.texto !== p.texto_original || p.item_nt !== p.item_nt_original);
     editado.hidden = !ed; desfazer.hidden = !ed;
     caixaMotivo.hidden = p.usar !== false; bMem.hidden = !Memorial.eDoMemorial(p);
-    motivo.classList.toggle('falta', p.usar === false && !p.motivo.trim()); ant.atualizar();
+    marcaNC.checked = !!p.nao_cobrar; linhaNC.hidden = !(S.analise_n > 1 || p.nao_cobrar);
+    motivo.placeholder = p.nao_cobrar ? 'Motivo (opcional), ex.: não foi cobrada na 1ª análise' : 'Motivo (obrigatório ao não usar)';
+    motivo.classList.toggle('falta', semMotivo(p)); ant.atualizar();
   }
   function mudou() { refrescar(); espelhar(p, el); marcarSujo(); }
   // outra vista (ou outra janela) mudou esta pendência
@@ -1982,7 +2020,7 @@ function validar() {
   if (!analistaPorId(S.analista_id)) erros.push(['', 'Escolha o analista no alto da página.']);
   for (const p of S.pendencias) {
     if (p.manual && p.usar && !p.texto.trim()) erros.push([p.id, `${p.id}: pendência acrescentada sem texto (preencha ou remova).`]);
-    if (!p.manual && p.usar === false && !p.motivo.trim()) erros.push([p.id, `${p.id}: falta o motivo de não usar.`]);
+    if (semMotivo(p)) erros.push([p.id, `${p.id}: falta o motivo de não usar.`]);
     if (!p.manual && p.usar === true && !p.texto.trim()) erros.push([p.id, `${p.id}: texto vazio (use "Não usar" para retirar).`]);
   }
   return erros;
@@ -2016,8 +2054,8 @@ function previa() {
   if (naoVer.length && !pularNaoVer) { avisoNaoVerificadas(naoVer); return; }
   pularNaoVer = false;
   const fin = pendenciasFinais();
-  const P = S.pendencias;
-  $('#prev-resumo').textContent = `${P.filter(p => !p.manual).length} propostas pelo LEO, ${P.filter(p => !p.manual && p.usar === false).length} recusadas, ${P.filter(p => p.manual && p.usar).length} acrescentadas${naoVer.length ? `, ${naoVer.length} não verificadas (ficam fora do relatório)` : ''} → ${fin.length} pendências no relatório (pendências de mesma chave juntadas em subitens).`;
+  const P = S.pendencias, naoCob = P.filter(naoCobrada).length;
+  $('#prev-resumo').textContent = `${P.filter(p => !p.manual).length} propostas pelo LEO, ${P.filter(recusada).length} recusadas, ${naoCob ? txtNaoCobradas(naoCob) + ', ' : ''}${P.filter(p => p.manual && p.usar).length} acrescentadas${naoVer.length ? `, ${naoVer.length} não verificadas (ficam fora do relatório)` : ''} → ${fin.length} pendências no relatório (pendências de mesma chave juntadas em subitens).`;
   const ol = $('#prev-lista'); ol.innerHTML = '';
   fin.forEach(f => ol.append(h('li', {}, f.n > 1 ? h('span', { class: 'chip warn' }, `${f.n} juntadas`) : null, ' ', f.texto)));
   $('#prev-analista').textContent = nomeAnalista(analistaPorId(S.analista_id));
@@ -2031,9 +2069,9 @@ function previa() {
 function abrirPrevia() {
   if (!analistaPorId(S.analista_id)) { aviso('Escolha o analista no alto da página antes da prévia.', 'erro'); $('#sel-analista').focus(); return; }
   const fin = pendenciasFinais();
-  const semMotivo = S.pendencias.filter(p => !p.manual && p.usar === false && !p.motivo.trim()).length;
+  const semMot = S.pendencias.filter(semMotivo).length;
   const naoVer = S.pendencias.filter(p => !p.manual && p.usar == null).length;
-  $('#pv-resumo').textContent = `${fin.length} pendências no relatório, do jeito que estão agora.` + (naoVer ? ` ${naoVer} ainda não verificadas (no meio, com ?) ficam fora da prévia.` : '') + (semMotivo ? ` (${semMotivo} recusadas ainda sem motivo: isso só é exigido no Finalizar.)` : '');
+  $('#pv-resumo').textContent = `${fin.length} pendências no relatório, do jeito que estão agora.` + (naoVer ? ` ${naoVer} ainda não verificadas (no meio, com ?) ficam fora da prévia.` : '') + (semMot ? ` (${semMot} recusadas ainda sem motivo: isso só é exigido no Finalizar.)` : '');
   const f = formatosRel(); $('#pv-docx').checked = !!f.docx; $('#pv-pdf').checked = !!f.pdf;
   $('#dlg-previa').showModal();
 }
@@ -2073,10 +2111,10 @@ function arquivo2(fin, modeloNome) {
     analista: { id: a.id, nome: nomeAnalista(a) },
     revisao_iniciada_em: S.iniciado_em, finalizada_em: agora(), data_relatorio: hoje(),
     modelo_docx: modeloNome || '',
-    resumo: { propostas: P.filter(p => !p.manual).length, usadas: P.filter(p => !p.manual && p.usar === true).length, recusadas: P.filter(p => !p.manual && p.usar === false).length, nao_verificadas: P.filter(p => !p.manual && p.usar == null).length,
+    resumo: { propostas: P.filter(p => !p.manual).length, usadas: P.filter(p => !p.manual && p.usar === true).length, recusadas: P.filter(recusada).length, nao_cobradas: P.filter(naoCobrada).length, nao_verificadas: P.filter(p => !p.manual && p.usar == null).length,
       editadas: P.filter(editada).length, acrescentadas: P.filter(p => p.manual && p.usar).length, no_relatorio: fin.length },
     decisoes: P.filter(p => !p.manual).map(p => ({ id: p.id, chave: p.chave, origem: p.origem, item_nt_original: p.item_nt_original, local: p.local,
-      decisao: p.usar === true ? (editada(p) ? 'usada_editada' : 'usada') : p.usar === false ? 'recusada' : 'nao_verificada', motivo_recusa: p.usar === false ? p.motivo.trim() : '',
+      decisao: p.usar === true ? (editada(p) ? 'usada_editada' : 'usada') : naoCobrada(p) ? 'correta_nao_cobrada' : p.usar === false ? 'recusada' : 'nao_verificada', motivo_recusa: p.usar === false ? p.motivo.trim() : '',
       texto_original: p.texto_original, texto_final: p.usar === true ? p.texto.trim() : '', item_nt_final: p.item_nt, observacao_analista: p.obs.trim() })),
     acrescentadas: P.filter(p => p.manual && p.usar).map(p => Object.assign({ id: p.id, chave: p.chave.startsWith('MANUAL-') ? '' : p.chave, item_nt: p.item_nt, local: p.local, texto: p.texto.trim(), observacao_analista: p.obs.trim() },
       p.de_observacoes ? { de_observacoes: p.de_observacoes } : {})),
@@ -2132,6 +2170,7 @@ function telaAtual() {
   if (!$('#t-kanban').hidden) return 'Fila de processos';
   if (!$('#t-revisao').hidden) return 'Revisão de pendências' + (S?.protocolo ? ' – ' + S.protocolo : '');
   if (!$('#t-config').hidden) return 'Configuração';
+  if (Acertos.visivel()) return 'Acertos do LEO';
   return 'Revisão de pendências – lista';
 }
 async function abrirSugestao() {
@@ -2202,6 +2241,7 @@ document.addEventListener('DOMContentLoaded', () => {
   tela('lista');
   if (telaAnt === 'revisao') restaurarAberta();
   else if (telaAnt === 'config') telaConfig();
+  else if (telaAnt === 'acertos') Acertos.abrir();
   else if (abrirFila) { K.ativo = true; tela('kanban'); }
   let login = null;
   if (cfg().ponte) {
@@ -10883,6 +10923,261 @@ async function mCargaInicial() {
   } catch (e) { console.error('mural inicial', e); M.cargaFeita = false; }
 }
 setInterval(() => { if (K.ativo && K.arqId && !M.cargaFeita) mCargaInicial(); }, 3000);
+
+</script>
+<script>
+// ---------- v84: painel de acertos do LEO ----------
+// Lê os revisao_analista.json das revisões finalizadas e mostra, por norma, o que a equipe usou, editou, recusou e
+// acrescentou, qual skill melhorar primeiro e a evolução no tempo. Só leitura: não grava nada no Drive.
+// Não guarda nem mostra quem revisou (o painel mede o LEO, não os analistas).
+const Acertos = (() => {
+  // norma (assunto) → nome e a skill que cuida dela
+  const NORMAS = {
+    DOC: ['Documental (NT-01)', 'analise-documental-pscip'], ENQ: ['Enquadramento', 'enquadramento-pscip'],
+    '06': ['NT-06 Acesso de viatura', 'preventivo-acesso-viatura'], '09': ['NT-08/09 Estrutura e compartimentação', 'preventivo-compartimentacao-estrutura'],
+    10: ['NT-10 Acabamento', 'preventivo-acabamento'], 11: ['NT-11 Saídas de emergência', 'preventivo-saidas'], 15: ['NT-15 Controle de fumaça', 'preventivo-controle-fumaca'],
+    17: ['NT-17 Brigada', 'preventivo-brigada'], 18: ['NT-18 Iluminação', 'preventivo-iluminacao'], 19: ['NT-19 Alarme e detecção', 'preventivo-alarme'],
+    20: ['NT-20 Sinalização', 'preventivo-sinalizacao'], 21: ['NT-21 Extintores', 'preventivo-extintores'], 22: ['NT-22 Hidrantes', 'preventivo-hidrantes'],
+    23: ['NT-23 Chuveiros automáticos', 'preventivo-chuveiros'], 28: ['NT-28 GLP', 'preventivo-glp'], 37: ['NT-37 Subestação', 'preventivo-subestacao'],
+    SUB: ['Projeto aprovado × substituição', 'comparacao-projeto-aprovado'], OUT: ['Sem norma identificada', ''],
+  };
+  const DA_SKILL = { 'calculo-hidrantes': '22', 'calculo-hidrantes-nt41': '22', 'planilha-comparacao-nt41': '22', 'calculo-chuveiros': '23', 'revenda-glp-nt28p2': '28' };
+  for (const n in NORMAS) if (NORMAS[n][1]) DA_SKILL[NORMAS[n][1]] = n;
+  // item do Anexo B e subitem do Anexo K (2.5 III) → norma, para o que não diz a NT
+  const ANEXO_B = { 7: '28', 9: '21', 10: '18', 11: '20', 12: '11', 13: '11', 14: '22', 15: '19', 16: '19', 17: '06', 18: '10', 19: '09', 21: '09', 23: '28', 24: '23', 25: '15', 26: '17', 31: '09' };
+  const ANEXO_K = { 5: '10', 6: '11', 10: '15', 12: '17', 13: '18', 15: '20', 16: '21', 23: '28', 24: '28', 33: '37' };
+  // assunto do texto → norma (só para o que o analista escreveu sem citar a norma); na ordem, vale o primeiro
+  const ASSUNTOS = [['DOC', /projetos? arquitet|nome d[ao]s? ruas?|carimbo|chancela/], ['SUB', /anexo l\b|projeto aprovado/], ['23', /chuveiro|sprinkler|\bspk\b/], ['22', /hidrante|mangotinho|recalque|\brti\b|bomba de incendio|isometric/],
+    ['19', /alarme|detec[cç]ao|detector|acionador|avisador|sirene/], ['18', /iluminacao|luminaria/], ['20', /sinalizacao|\bplacas?\b|fotoluminescente/], ['21', /extintor/], ['17', /brigad/], ['28', /\bglp\b|botij|central de gas/],
+    ['37', /subestacao|transformador/], ['15', /fumaca|exaustao/], ['10', /acabamento|revestimento|\bcmar\b/], ['09', /compartimenta|corta-fogo|\btrrf\b|resistencia ao fogo/], ['06', /viatura|meio-fio/],
+    ['11', /saidas?\b|escada|rampa|corrimao|guarda-corpo|populacao|rotas? de fuga|\bportas?\b|unidades? de passagem|distancia a percorrer/], ['ENQ', /\bcnae\b|carga de incendio|enquadramento/],
+    ['DOC', /anexo [bik]\b|memorial|\barts?\b|\brrts?\b|declaracao|escala|\bcotas?\b|\btaxa\b|simbolo|simbologia|legenda|prancha|folhas?\b/]];
+  const sa = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const skillDe = origem => (/^[\w-]+/.exec(sa(origem).trim()) || [''])[0];
+  const daNT = n => ({ '08': '09', '14': 'ENQ' })[n] || (NORMAS[n] ? n : '');
+
+  function normaDoItem(chave, item) {
+    const c = /^(\d{2})(?:p\d)?-/.exec(sa(chave)); const daChave = c && (c[1] === '01' ? 'DOC' : daNT(c[1])); if (daChave) return daChave;
+    const i = sa(item);
+    // a NT-01 e a NT-04 (símbolos) acompanham quase tudo, e a NT-41 vale para qualquer medida: não dizem o assunto
+    for (const m of i.matchAll(/nt[\s-–]*0?(\d{1,2})\b/g)) { const n = daNT(m[1].padStart(2, '0')); if (n) return n; }
+    const b = /anexo b\s*\(?\s*ite(?:m|ns)\s*(\d+)/.exec(i) || /ite(?:m|ns)\s*(\d+)[\d.]*\s*do anexo b\b/.exec(i); if (b && ANEXO_B[b[1]]) return ANEXO_B[b[1]];
+    const k = /\biii\s*,?\s*(\d+)/.exec(i); if (k && ANEXO_K[k[1]]) return ANEXO_K[k[1]];
+    return '';
+  }
+  // pendência do LEO: vale a skill de origem; no retorno (qualquer assunto), a skill citada na origem, a chave ou o item
+  function normaDaProposta(d) {
+    const s = skillDe(d.origem); if (DA_SKILL[s]) return DA_SKILL[s];
+    for (const x of sa(d.origem).match(/[a-z]+(?:-[a-z0-9]+)+/g) || []) if (DA_SKILL[x]) return DA_SKILL[x];
+    return normaDoItem(d.chave, d.item) || (/^enq/i.test(d.chave) ? 'ENQ' : /^[bck]-/i.test(d.chave) || /nt-?\s*01/i.test(d.item) ? 'DOC' : 'OUT');
+  }
+  function normaDaAcrescentada(a) {
+    const t = sa(a.texto);
+    return normaDoItem(a.chave, a.item) || normaDoItem('', t) || (ASSUNTOS.find(([, r]) => r.test(t)) || [])[0] || DA_SKILL[skillDe(a.origem)] || (/nt-?\s*01/i.test(a.item) ? 'DOC' : 'OUT');
+  }
+
+  // ---------- leitura (o resumo de cada revisão fica neste navegador; só baixa de novo a que mudou) ----------
+  const VERSAO = 2;   // aumentar quando o resumo abaixo mudar
+  const corta = (t, n = 400) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
+  function resumir(r) {
+    const conv = {}; for (const c of r.observacoes_convertidas || []) conv[c.pendencia_id] = c.origem || '';
+    return {
+      protocolo: String(r.protocolo || ''), n: Number(r.analise_n) || 1, teste: !!r.teste,
+      // a 1ª finalização: reabrir depois não muda o mês em que o LEO acertou ou errou
+      em: r.estado_revisao?.finalizacoes?.[0]?.em || r.finalizada_em || '',
+      itens: (r.decisoes || []).map(d => ({ tipo: { usada: 'usada', usada_editada: 'editada', correta_nao_cobrada: 'naocobrada', recusada: 'recusada' }[d.decisao] || 'naover', origem: d.origem || '', chave: d.chave || '', item: d.item_nt_original || '',
+        texto: corta(d.texto_original), motivo: /^(recusada|correta_nao_cobrada)$/.test(d.decisao) ? corta(d.motivo_recusa) : '', final: d.decisao === 'usada_editada' ? corta(d.texto_final) : '' }))
+        .concat((r.acrescentadas || []).map(a => ({ tipo: 'faltou', origem: conv[a.id] || '', chave: a.chave || '', item: a.item_nt || '', texto: corta(a.texto), eraObs: !!(a.de_observacoes || []).length }))),
+    };
+  }
+  let db = null;
+  const bd = () => db ||= new Promise((ok, erro) => {
+    const r = indexedDB.open('rev-acertos', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('rev');
+    r.onsuccess = () => ok(r.result); r.onerror = () => erro(r.error);
+  });
+  async function bdLer(id) { try { const d = await bd(); return await new Promise(ok => { const q = d.transaction('rev').objectStore('rev').get(id); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); } catch (e) { return null; } }
+  async function bdGravar(id, v) { try { (await bd()).transaction('rev', 'readwrite').objectStore('rev').put(v, id); } catch (e) {} }
+  async function lerRevisao(f) {
+    const g = await bdLer(f.id);
+    if (g && g.versao === VERSAO && g.modificado === f.modifiedTime) return g.r;
+    const r = resumir(JSON.parse(await G.texto(f.id)));
+    bdGravar(f.id, { versao: VERSAO, modificado: f.modifiedTime, r });
+    return r;
+  }
+  async function lerTudo(progresso) {
+    // só as "Nª Análise" dos protocolos da pasta raiz (cópias em outras pastas e nas que começam com "_" não contam)
+    const [pastas, achados] = await Promise.all([G.listar(`'${cfg().pastaRaiz}' in parents and mimeType='${PASTA}' and trashed=false`),
+      G.listar(`(name='${ARQ.p2}' or name='${ARQ.status}') and trashed=false`)]);
+    const prots = pastas.filter(p => !p.name.startsWith('_'));
+    const subs = new Set((await G.filhosDeVarios(prots.map(p => p.id), `mimeType='${PASTA}'`)).filter(s => RE_ANALISE.test(s.name.trim())).map(s => s.id));
+    const arqs = achados.filter(a => subs.has(a.parents?.[0]));
+    const reab = new Set(arqs.filter(a => a.name === ARQ.status && a.properties?.estado === 'reaberta').map(a => a.parents?.[0]));
+    const p2 = arqs.filter(a => a.name === ARQ.p2), fila = p2.filter(a => !reab.has(a.parents?.[0])), total = fila.length;
+    const unicas = {}, falhas = []; let feitas = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      for (let f; (f = fila.shift());) {
+        try {
+          const r = await lerRevisao(f), k = r.protocolo + '|' + r.n;
+          if (!r.teste && !/^teste/i.test(r.protocolo) && r.em && (!unicas[k] || unicas[k].em < r.em)) unicas[k] = r;
+        } catch (e) { falhas.push(e.message); }
+        progresso(++feitas, total);
+      }
+    }));
+    if (total && falhas.length === total) throw new Error(falhas[0]);
+    return { revisoes: Object.values(unicas).sort((a, b) => a.em.localeCompare(b.em)), reabertas: p2.length - total, falhas: falhas.length };
+  }
+
+  // ---------- contas ----------
+  const novo = () => ({ usada: 0, naocobrada: 0, editada: 0, recusada: 0, faltou: 0, naover: 0, itens: [] });
+  const soma = (c, x) => { c[x.tipo]++; c.itens.push(x); return c; };
+  const pct = (a, b) => b ? Math.round(100 * a / b) : null;
+  const certas = c => c.usada + c.editada + c.naocobrada;   // correta e não cobrada é acerto do LEO: só não foi ao relatório
+  const avaliadas = c => certas(c) + c.recusada;
+  const acerto = c => pct(certas(c), avaliadas(c));                                 // do que o LEO apontou, quanto estava certo
+  const cobertura = c => pct(c.usada + c.editada, c.usada + c.editada + c.faltou);  // do que foi ao relatório, quanto veio do LEO
+  // o que corrigir pesa 1; texto editado e observação do LEO que virou pendência pesam metade (o LEO viu, só não acertou a forma)
+  const peso = x => x.tipo === 'recusada' ? 1 : x.tipo === 'editada' ? .5 : x.tipo === 'faltou' ? (x.eraObs ? .5 : 1) : 0;
+  const itensDe = revs => revs.flatMap(r => r.itens.map(i => Object.assign({ protocolo: r.protocolo, n: r.n, norma: i.tipo === 'faltou' ? normaDaAcrescentada(i) : normaDaProposta(i) }, i)));
+  function agrupar(itens, chave) { const g = {}; for (const x of itens) { const k = chave(x); if (k) soma(g[k] ||= novo(), x); } return Object.entries(g).map(([k, c]) => Object.assign(c, { k, peso: c.itens.reduce((s, x) => s + peso(x), 0) })); }
+  const porNorma = itens => agrupar(itens, x => x.norma).sort((a, b) => b.peso - a.peso || avaliadas(b) - avaliadas(a));
+  const porSkill = itens => agrupar(itens, x => x.tipo === 'faltou' ? NORMAS[x.norma][1] : skillDe(x.origem)).filter(c => c.peso > 0).sort((a, b) => b.peso - a.peso || acerto(a) - acerto(b));
+  const inicioDe = (iso, modo) => { const d = new Date(iso); return modo === 'mes' ? new Date(d.getFullYear(), d.getMonth(), 1) : new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7); };
+  const proximo = (d, modo) => modo === 'mes' ? new Date(d.getFullYear(), d.getMonth() + 1, 1) : new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7);
+  // um ponto por mês (ou semana, de segunda a domingo), inclusive os sem revisão
+  function periodos(revs, modo, norma) {
+    if (!revs.length) return [];
+    const l = [], fim = +inicioDe(revs[revs.length - 1].em, modo);
+    for (let d = inicioDe(revs[0].em, modo); +d <= fim; d = proximo(d, modo)) l.push({ d, revs: [] });
+    for (const r of revs) l.find(p => +p.d === +inicioDe(r.em, modo)).revs.push(r);
+    return l.map(p => { const c = itensDe(p.revs).filter(x => !norma || x.norma === norma).reduce(soma, novo()); return Object.assign(c, { d: p.d, revisoes: p.revs.length, acerto: acerto(c), cobertura: cobertura(c) }); });
+  }
+
+  // ---------- tela ----------
+  const E = { dados: null, dias: 90, modo: '', norma: '', abertas: new Set(), lendo: false };
+  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  const visivel = () => !$('#t-acertos').hidden;
+  const TIPOS = [['usada', 'Usada sem mudar'], ['naocobrada', 'Correta, não cobrada'], ['editada', 'Usada com edição'], ['recusada', 'Recusada']];
+
+  async function abrir() { tela('acertos'); await carregar(); }
+  async function carregar() {
+    const alvo = $('#ac-corpo');
+    if (!G.token) { alvo.replaceChildren(h('p', { class: 'muted' }, 'Entre com a conta do sistema para ver o painel.')); return; }
+    if (E.lendo) return; E.lendo = true;
+    const est = h('p', { class: 'muted' }, 'Lendo as revisões finalizadas…'); if (!E.dados) alvo.replaceChildren(est);
+    try { E.dados = await lerTudo((i, n) => { est.textContent = `Lendo as revisões finalizadas… ${i} de ${n}`; }); desenhar(); }
+    catch (e) { alvo.replaceChildren(h('p', { class: 'erro' }, 'Não consegui ler as revisões: ' + e.message + ' Clique em "Atualizar" para tentar de novo.')); }
+    E.lendo = false;
+  }
+  function desenhar() {
+    const { revisoes, reabertas, falhas } = E.dados, alvo = $('#ac-corpo');
+    const desde = E.dias ? new Date(Date.now() - E.dias * 864e5).toISOString() : '';
+    const revs = revisoes.filter(r => r.em >= desde), itens = itensDe(revs), tot = itens.reduce(soma, novo());
+    const fora = [reabertas && plural(reabertas, 'revisão reaberta fica de fora até ser finalizada de novo', 'revisões reabertas ficam de fora até serem finalizadas de novo'),
+      tot.naover && plural(tot.naover, 'pendência não verificada ("?") não conta', 'pendências não verificadas ("?") não contam'), falhas && plural(falhas, 'arquivo não pôde ser lido', 'arquivos não puderam ser lidos')].filter(Boolean);
+    const per = h('select', { id: 'ac-periodo', 'aria-label': 'Período', onchange: e => { E.dias = +e.target.value; desenhar(); } },
+      [[30, 'Últimos 30 dias'], [90, 'Últimos 90 dias'], [365, 'Último ano'], [0, 'Desde o início']].map(([v, t]) => h('option', { value: v }, t))); per.value = E.dias;
+    const y = window.scrollY;
+    alvo.replaceChildren(
+      h('div', { class: 'ac-filtro' }, per, h('span', { class: 'muted small' }, `${plural(revs.length, 'revisão finalizada', 'revisões finalizadas')}. ${fora.length ? fora.join('; ') + '.' : ''}`)),
+      ...(revs.length ? [numeros(tot), prioridades(itens), tabela(itens)] : [h('p', { class: 'muted' }, 'Nenhuma revisão finalizada neste período.')]));
+    if (revisoes.length) { const ev = h('div', { class: 'box ac-box', id: 'ac-evolucao' }); alvo.append(ev); evolucao(ev); }
+    window.scrollTo(0, y);
+  }
+  function numeros(c) {
+    const cartao = (rot, v, exp) => h('div', { class: 'box ac-num' }, h('div', { class: 'small' }, rot), h('div', { class: 'ac-valor' }, v), h('div', { class: 'muted small' }, exp));
+    const p = v => v == null ? '–' : v + '%', us = c.usada + c.editada;
+    return h('div', { class: 'ac-nums' },
+      cartao('Acerto', p(acerto(c)), `a equipe usou ${us} das ${avaliadas(c)} pendências que avaliou` + (c.naocobrada ? ` e considerou ${plural(c.naocobrada, 'correta, mas não cobrou', 'corretas, mas não cobrou')}` : '')),
+      cartao('Cobertura', p(cobertura(c)), `${us} das ${us + c.faltou} pendências dos relatórios vieram do LEO`),
+      cartao('Recusadas', c.recusada, 'o LEO apontou e a equipe não concordou'),
+      cartao('Faltaram', c.faltou, 'o analista precisou acrescentar'));
+  }
+  const conta = c => [c.recusada && plural(c.recusada, 'recusada', 'recusadas'), c.faltou && plural(c.faltou, 'que faltou', 'que faltaram'), c.editada && plural(c.editada, 'editada', 'editadas')].filter(Boolean).join(', ');
+  const nomeSkill = s => s === 'retorno-analise-pscip' ? 'Retorno de análise' : s === 'calculo-hidrantes' ? 'Cálculo de hidrantes' : DA_SKILL[s] ? NORMAS[DA_SKILL[s]][0] : s;
+  function prioridades(itens) {
+    const l = porSkill(itens).slice(0, 3);
+    return h('div', { class: 'box ac-box', id: 'ac-prioridade' }, h('h3', {}, 'Qual skill melhorar primeiro'),
+      l.length ? h('ol', {}, l.map(c => h('li', {}, h('b', {}, nomeSkill(c.k)), ` ${conta(c)} `, h('code', { class: 'muted small' }, c.k)))) : h('p', { class: 'muted' }, 'Nada a corrigir neste período.'),
+      h('p', { class: 'muted small' }, 'Na frente fica a skill com mais recusas e pendências que faltaram. Texto editado e observação do LEO que virou pendência pesam metade.'));
+  }
+  const legenda = l => h('div', { class: 'ac-legenda small' }, l.map(([cor, t]) => h('span', {}, h('i', { class: 'ac-c-' + cor }), t)));
+  function tabela(itens) {
+    const l = porNorma(itens).filter(c => avaliadas(c) + c.faltou), max = Math.max(1, ...l.map(avaliadas)), corpo = h('tbody');
+    for (const c of l) {
+      const nome = NORMAS[c.k][0], det = h('tr', { class: 'ac-det', hidden: !E.abertas.has(c.k) }, h('td', { colspan: 8 }));
+      const encher = () => { if (!det.hidden && !det.firstChild.firstChild) det.firstChild.append(...detalhe(c)); };
+      const bt = h('button', { class: 'link', 'aria-expanded': String(!det.hidden), onclick: () => {
+        det.hidden = !det.hidden; E.abertas[det.hidden ? 'delete' : 'add'](c.k); bt.setAttribute('aria-expanded', String(!det.hidden)); encher(); } }, nome);
+      encher();
+      const a = acerto(c);
+      corpo.append(h('tr', { 'data-norma': c.k }, h('td', {}, bt),
+        h('td', { class: 'ac-barra', title: TIPOS.map(([t, r]) => `${r}: ${c[t]}`).join('\n') }, h('div', { style: `width:${100 * avaliadas(c) / max}%` }, TIPOS.filter(([t]) => c[t]).map(([t]) => h('i', { class: 'ac-c-' + t, style: 'flex-grow:' + c[t] })))),
+        ['usada', 'naocobrada', 'editada', 'recusada', 'faltou'].map(t => h('td', { class: 'n' }, c[t])),
+        h('td', { class: 'n' }, a == null ? '–' : a + '%')), det);
+    }
+    return h('div', { class: 'box ac-box', id: 'ac-normas' }, h('h3', {}, 'Por norma'), h('p', { class: 'muted small' }, 'Clique na norma para ver os motivos das recusas e o que faltou.'), legenda(TIPOS),
+      h('div', { class: 'ac-rola' }, h('table', { class: 'ac-tab' }, h('thead', {}, h('tr', {}, h('th', {}, 'Norma'), h('th', {}, 'Pendências avaliadas'), ['Usadas', 'Não cobradas', 'Editadas', 'Recusadas', 'Faltaram', 'Acerto'].map(t => h('th', { class: 'n' }, t)))), corpo)));
+  }
+  function detalhe(c) {
+    const lista = (tit, tipo, corpo) => { const l = c.itens.filter(x => x.tipo === tipo); return l.length ? [h('h4', {}, `${tit} (${l.length})`), h('ul', {}, l.map(x => h('li', {}, corpo(x), h('span', { class: 'muted small' }, ` ${x.protocolo}, ${x.n}ª análise`))))] : []; };
+    const r = [...lista('Recusadas', 'recusada', x => [h('b', {}, x.motivo || 'Sem motivo escrito.'), h('br'), x.texto]),
+      ...lista('Faltaram', 'faltou', x => [x.eraObs ? h('span', { class: 'chip novo' }, 'estava nas observações do LEO') : null, ' ', x.texto]),
+      ...lista('Corretas, não cobradas', 'naocobrada', x => [...(x.motivo ? [h('b', {}, x.motivo), h('br')] : []), x.texto]),
+      ...lista('Editadas', 'editada', x => [h('b', {}, 'Ficou: '), x.final, h('br'), h('b', {}, 'Era: '), x.texto])];
+    return r.length ? r : [h('p', { class: 'muted' }, 'Tudo o que o LEO apontou aqui foi usado sem mudar.')];
+  }
+
+  // ---------- evolução ----------
+  const rotulo = (d, modo) => modo === 'mes' ? d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '/' + String(d.getFullYear()).slice(2) : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  const SERIES = [['acerto', 'Acerto'], ['cobertura', 'Cobertura']];
+  function evolucao(cx) {
+    const revs = E.dados.revisoes;
+    // com menos de 3 meses de dados, o mês daria um ou dois pontos: começa por semana
+    const modo = E.modo || (periodos(revs, 'mes').length < 3 ? 'semana' : 'mes'), ps = periodos(revs, modo, E.norma);
+    const normas = [...new Set(itensDe(revs).map(x => x.norma))].sort((a, b) => NORMAS[a][0].localeCompare(NORMAS[b][0]));
+    const sel = h('select', { id: 'ac-ev-norma', 'aria-label': 'Norma', onchange: e => { E.norma = e.target.value; evolucao(cx); } }, h('option', { value: '' }, 'Todas as normas'), normas.map(n => h('option', { value: n }, NORMAS[n][0]))); sel.value = E.norma;
+    const bot = (m, t) => h('button', { type: 'button', class: m === modo ? 'on' : null, 'aria-pressed': String(m === modo), onclick: () => { E.modo = m; evolucao(cx); } }, t);
+    const nomeP = p => modo === 'mes' ? rotulo(p.d, modo) : 'Semana de ' + rotulo(p.d, modo), v = x => x == null ? '–' : x + '%';
+    cx.replaceChildren(h('h3', {}, 'Evolução do LEO'),
+      h('div', { class: 'ac-filtro' }, sel, h('span', { class: 'nav' }, bot('semana', 'Por semana'), bot('mes', 'Por mês')), h('span', { class: 'muted small' }, 'Desde a primeira revisão, pela data em que ela foi finalizada.')),
+      legenda(SERIES), grafico(ps, modo, nomeP),
+      h('details', {}, h('summary', { class: 'small' }, 'Ver os números em tabela'), h('div', { class: 'ac-rola' }, h('table', { class: 'ac-tab' },
+        h('thead', {}, h('tr', {}, h('th', {}, modo === 'mes' ? 'Mês' : 'Semana'), ['Revisões', 'Avaliadas', 'Recusadas', 'Faltaram', 'Acerto', 'Cobertura'].map(t => h('th', { class: 'n' }, t)))),
+        h('tbody', {}, ps.map(p => h('tr', {}, h('td', {}, nomeP(p)), [p.revisoes, avaliadas(p), p.recusada, p.faltou, v(p.acerto), v(p.cobertura)].map(x => h('td', { class: 'n' }, x)))))))));
+  }
+  function grafico(ps, modo, nomeP) {
+    const s = (tag, at, t) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in at) e.setAttribute(k, at[k]); if (t != null) e.textContent = t; return e; };
+    const W = Math.max(320, $('#ac-corpo').clientWidth - 34), H = 240, E0 = 44, D = 16, T = 14, B = 28, faixa = (W - E0 - D) / ps.length;
+    const X = i => E0 + faixa * (i + .5), Y = v => T + (H - T - B) * (1 - v / 100);
+    const svg = s('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Acerto e cobertura do LEO ao longo do tempo; os números estão na tabela abaixo' });
+    for (const v of [0, 25, 50, 75, 100]) svg.append(s('line', { x1: E0, x2: W - D, y1: Y(v), y2: Y(v), class: 'ac-grade' }), s('text', { x: E0 - 8, y: Y(v) + 4, 'text-anchor': 'end' }, v + '%'));
+    const pulo = Math.ceil(56 / faixa);
+    ps.forEach((p, i) => { if ((ps.length - 1 - i) % pulo === 0) svg.append(s('text', { x: X(i), y: H - 8, 'text-anchor': 'middle' }, rotulo(p.d, modo))); });
+    const mira = s('line', { y1: T, y2: H - B, class: 'ac-mira', visibility: 'hidden' }); svg.append(mira);
+    for (const [k] of SERIES) {
+      const pt = ps.map((p, i) => p[k] == null ? null : [X(i), Y(p[k])]).filter(Boolean);
+      svg.append(s('polyline', { points: pt.map(q => q.join()).join(' '), class: 'ac-linha ac-l-' + k }));
+      for (const [x, y] of pt) svg.append(s('circle', { cx: x, cy: y, r: 5, class: 'ac-ponto ac-l-' + k }));
+    }
+    const dica = h('div', { class: 'ac-dica small', hidden: true }), cx = h('div', { class: 'ac-graf' }, svg, dica);
+    const mostrar = i => {
+      const p = ps[i]; mira.setAttribute('x1', X(i)); mira.setAttribute('x2', X(i)); mira.setAttribute('visibility', 'visible');
+      dica.replaceChildren(h('b', {}, nomeP(p)), ...(avaliadas(p) + p.faltou ? [...SERIES.filter(([k]) => p[k] != null).map(([k, t]) => h('div', {}, h('i', { class: 'ac-c-' + k }), `${t}: ${p[k]}%`)), h('div', { class: 'muted' }, `${plural(avaliadas(p), 'pendência avaliada', 'pendências avaliadas')}, ${plural(p.faltou, 'que faltou', 'que faltaram')}`)] : [h('div', { class: 'muted' }, 'Sem dados')]));
+      dica.hidden = false; const w = dica.offsetWidth; dica.style.left = (X(i) + 14 + w > W ? Math.max(0, X(i) - 14 - w) : X(i) + 14) + 'px';
+    };
+    const sair = () => { dica.hidden = true; mira.setAttribute('visibility', 'hidden'); };
+    ps.forEach((p, i) => { const z = s('rect', { x: E0 + faixa * i, y: 0, width: faixa, height: H, fill: 'transparent', class: 'ac-zona' }); z.addEventListener('pointerenter', () => mostrar(i)); svg.append(z); });
+    svg.addEventListener('pointerleave', sair);
+    return cx;
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    $('#b-acertos').onclick = abrir; $('#ac-voltar').onclick = telaLista; $('#ac-atualizar').onclick = () => G.token ? carregar() : entrar();
+    let t = 0; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { const ev = $('#ac-evolucao'); if (ev && visivel()) evolucao(ev); }, 200); });
+  });
+  return { abrir, carregar, visivel };
+})();
 
 </script>
 </body>
