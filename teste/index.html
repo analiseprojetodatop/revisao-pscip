@@ -755,6 +755,14 @@ html[data-tema=escuro] .m-ferr{background:#0d1117;color:#e4e7ec;border-color:#34
   <p class="small" id="sd-analisada" hidden>Esta análise já foi feita (tem o resultado no Drive), por isso o envio pelo SIAPI não vale para ela. Para analisar de novo, use antes "Só enviar ao Drive".</p>
   <p><button id="sd-siapi" class="prim">Mandar ao Drive a partir do SIAPI</button> <button id="sd-fechar">Fechar</button></p>
 </dialog>
+<dialog id="dlg-incompleto" style="max-width:620px">
+  <h2 style="margin-top:0">Faltam documentos neste retorno</h2>
+  <p class="small" id="ri-texto"></p>
+  <table class="tg-tab" id="ri-lista"></table>
+  <p class="muted small" id="ri-nota"></p>
+  <p class="small" id="ri-passo" role="status"></p>
+  <p><button id="ri-siapi" class="prim">Buscar no SIAPI</button> <button id="ri-enviar">Enviar assim mesmo</button> <button id="ri-cancelar">Cancelar</button></p>
+</dialog>
 <dialog id="dlg-substituir" style="max-width:620px">
   <h2 style="margin-top:0">Substituir na pasta</h2>
   <p class="small" id="sb-texto"></p>
@@ -4843,7 +4851,7 @@ async function tBaixar() {
 // analisar: true ou 'analisar' = move e dispara a análise; 'drive' (v19) = move e só envia ao Drive; false ou 'mover' = só move
 async function tMover(automatico, analisar) {
   const modo = analisar === true || analisar === 'analisar' ? 'analisar' : analisar === 'drive' ? 'drive' : 'mover';
-  const c = T.cartao, n = c.analise_n || T.proc.blocos;
+  const c = T.cartao, proc = T.proc, n = c.analise_n || proc.blocos;
   const tri = await tPermissao('triagem', false), dest = await tPermissao('destino', !automatico);
   if (!tri) return aviso('Sem acesso à pasta triagem.', 'erro');
   if (!dest) { aviso('A triagem passou. Clique em "Mover para o destino" para escolher a pasta de destino.', 'ok', 10000); tBotoes(); return; }
@@ -4858,7 +4866,12 @@ async function tMover(automatico, analisar) {
       if (modo !== 'mover') {
         const so = modo === 'drive';
         (async () => { // no retorno, completa com os documentos das análises anteriores (mesma montagem do Só enviar ao Drive)
-          try { if (typeof anMontar === 'function') { const m = await anMontar(c, dest); return aAnalisar(c, m.envio, m.atual.n, so); } } catch (e) { /* cai no envio só da pasta */ }
+          let m;
+          try { m = await anMontar(c, dest); } catch (e) {
+            // v78: retorno sem conferir as análises anteriores iria incompleto sem ninguém saber
+            if (n > 1) return aviso(`${c.protocolo} não foi enviado ao Drive: não consegui conferir as análises anteriores na pasta (${e.message}). Os arquivos da triagem já estão na pasta do processo. Com o cartão em "Em análise", use "Só enviar ao Drive".`, 'erro', 20000);
+          }
+          if (m) return await anConferirRetorno(c, m, proc, modo) && aAnalisar(c, m.envio, m.atual.n, so); // v78: retorno incompleto pergunta antes
           return aAnalisar(c, dir, n, so);
         })();
       }
@@ -6246,11 +6259,11 @@ async function anAnalises(dest, protocolo) {
 async function anArquivosDe(dir) { const m = new Map(); for await (const [nome, x] of dir.entries()) if (x.kind === 'file') m.set(nome, x); return m; }
 const anBase = nome => nome.replace(/\.[^.]+$/, '');
 
-// monta a lista do que vai ao Drive: [{ nome, f, de }]
+// monta a lista do que vai ao Drive: envio = [{ nome, f, de }]; faltam = nomes que não estão em nenhuma análise da pasta
 async function anMontar(c, dest) {
   const analises = await anAnalises(dest, c.protocolo);
   let atual = analises.find(a => a.n === (c.analise_n || 0)) || analises[0];
-  const avisos = [];
+  const avisos = [], faltam = [];
   if (c.analise_n && atual.n !== c.analise_n) avisos.push(`O cartão diz ${c.analise_n}ª análise, mas a pasta mais recente é "${atual.nome}". Vou usar essa.`);
   const arqAtual = await anArquivosDe(atual.dir);
   const envio = [], tem = new Set();
@@ -6277,6 +6290,7 @@ async function anMontar(c, dest) {
       for (const [nome, x] of achados) envio.push({ nome, f: await x.getFile(), de: a.nome });
       tem.add(doc); break;
     }
+    if (!tem.has(doc)) faltam.push(doc);
     if (!tem.has(doc) && doc !== 'ART ARQ') avisos.push(`Não achei "${doc}" em nenhuma análise do processo.`);
   }
   // relatório anterior (só retorno)
@@ -6291,7 +6305,7 @@ async function anMontar(c, dest) {
       if (pontos > melhor) { melhor = pontos; rel = [nome, x, a.nome]; }
     }
     if (rel) envio.push({ nome: T_REL_ANTERIOR + '.' + nExt(rel[0]), f: await rel[1].getFile(), de: `${rel[2]}/${rel[0]}` });
-    if (!rel) avisos.push(`Retorno sem o relatório da ${atual.n - 1}ª análise na pasta: o LEO vai procurar no Drive.`);
+    if (!rel) { faltam.push(T_REL_ANTERIOR); avisos.push(`Retorno sem o relatório da ${atual.n - 1}ª análise na pasta: o LEO vai procurar no Drive.`); }
   }
   // processo antigo sem triagem pelo app: triagem.json mínimo, para o Claude saber de onde veio
   if (!envio.some(x => x.nome === 'triagem.json')) {
@@ -6299,7 +6313,93 @@ async function anMontar(c, dest) {
       servico: c.servico || null, dados_siapi: null, avisos: [], nota: 'Processo sem triagem pelo app (pasta antiga normalizada). Não há dados do SIAPI nem leitura por regras.' };
     envio.push({ nome: 'triagem.json', f: new Blob([JSON.stringify(tj, null, 2)], { type: 'application/json' }), de: 'gerado agora' });
   }
-  return { atual, envio, avisos };
+  return { atual, envio, avisos, faltam };
+}
+
+// ===== Retorno incompleto na triagem (v78) =====
+// No retorno, o projetista costuma reenviar só o que corrigiu, e anMontar completa com as análises anteriores da pasta.
+// Se a pasta não as tem (processo antigo, outro computador), mostra o que falta e pergunta: buscar no SIAPI, enviar assim mesmo ou cancelar.
+// O que vem do SIAPI vai só ao Drive: a pasta da rede não é alterada.
+const AN_ROTULO = { 'Declaracao do Proprietario': 'Declaração do Proprietário', PSCIP: 'Pranchas do PSCIP', ARQ: 'Pranchas do Arquitetônico', 'ART PSCIP': 'ART/RRT do PSCIP', 'ART ARQ': 'ART/RRT do Projeto Arquitetônico' };
+// cada falta com o anexo mais recente do SIAPI (null = não há). A ART do arquitetônico é opcional: só conta se existir no SIAPI.
+function anFaltasRetorno(m, proc) {
+  const rec = Object.values(anRecentesSiapi(proc.anexos.filter(a => !T_RE_REL.test(a.chave))));
+  return m.faltam.map(nome => nome === T_REL_ANTERIOR
+    ? { nome, rotulo: `Relatório da ${m.atual.n - 1}ª análise`, anexo: tRelAnterior((proc.relatorios || []).concat(proc.anexos), m.atual.n) }
+    : { nome, rotulo: AN_ROTULO[nome] || nome, anexo: rec.find(a => tDocDe(a.chave)?.nome === nome) || null })
+    .filter(x => x.anexo || x.nome !== 'ART ARQ');
+}
+// baixa um anexo do SIAPI para a memória; se for DWF, gera também o PDF. arquivos = o que se anota no triagem.json
+async function anBaixarDoSiapi(nome, anexo, avisos, passo) {
+  const blob = await tBaixarAnexo(anexo), arq = nome + '.' + (anexo.ext || 'pdf');
+  const envio = [{ nome: arq, f: blob, de: 'SIAPI' }];
+  const arquivos = [{ nome: arq, tamanho: blob.size, de_siapi: { tipo: anexo.tipo, data: anexo.data, bloco: anexo.bloco, status: anexo.status } }];
+  if (/^dwfx?$/.test(anexo.ext)) {
+    passo(`Gerando ${nome}.pdf…`);
+    try {
+      const pdf = await DWF.paraPdf(await blob.arrayBuffer());
+      envio.push({ nome: nome + '.pdf', f: pdf.pdf, de: 'SIAPI' }); arquivos.push({ nome: nome + '.pdf', tamanho: pdf.pdf.size, paginas: pdf.paginas });
+      if (pdf.avisos.length) avisos.push(`${nome}.pdf gerado com ressalvas (${pdf.avisos.join('; ')}).`);
+    } catch (e) { avisos.push(`Não gerou ${nome}.pdf a partir do DWF (${e.message}): vai só o DWF.`); }
+  }
+  return { envio, arquivos };
+}
+// anota no triagem.json que vai ao Drive o que veio do SIAPI e o que ficou faltando (o LEO lê esse arquivo na análise)
+async function anAnotarTriagem(envio, arquivos, textos) {
+  const x = envio.find(e => e.nome === 'triagem.json'); if (!x || !(arquivos.length || textos.length)) return;
+  let j; try { j = JSON.parse(await x.f.text()); } catch (e) { return; }
+  (j.arquivos ||= []).push(...arquivos); (j.avisos ||= []).push(...textos.map(texto => ({ grave: false, texto })));
+  x.f = new Blob([JSON.stringify(j, null, 2)], { type: 'application/json' });
+}
+// Devolve true para seguir com o envio (m.envio já completado) ou false se o analista cancelou.
+async function anConferirRetorno(c, m, proc, modo) {
+  let faltas = m.atual.n > 1 ? anFaltasRetorno(m, proc) : [];
+  if (!faltas.length) return true;
+  const d = $('#dlg-incompleto'), bt = { siapi: $('#ri-siapi'), enviar: $('#ri-enviar'), cancelar: $('#ri-cancelar') };
+  while (d.open) await new Promise(ok => d.addEventListener('close', ok, { once: true })); // outra triagem ainda está perguntando
+  const hist = t => kAplicar(q => { const x = kCartao(q, c.id); if (x) kHist(x, t); });
+  const nomes = l => l.map(x => x.rotulo).join(', ');
+  const vieram = [], arquivos = [], avisos = [];
+  $('#ri-texto').textContent = `${c.protocolo} (${m.atual.nome}): estes documentos não vieram neste retorno e não estão nas análises anteriores da pasta do processo.`;
+  $('#ri-nota').textContent = `Os arquivos da triagem já estão na pasta do processo. "Enviar assim mesmo" ${modo === 'analisar' ? 'inicia a análise' : 'manda ao Drive'} sem os documentos da lista. "Cancelar" não manda nada ao Drive.`;
+  const passo = t => { $('#ri-passo').textContent = t; };
+  const desenhar = ocupado => {
+    $('#ri-lista').replaceChildren(h('tr', {}, h('th', {}, 'Documento'), h('th', {}, 'No SIAPI')), ...faltas.map(x => h('tr', {}, h('td', {}, x.rotulo),
+      h('td', { class: x.erro ? 'erro' : '' }, x.erro || (x.anexo ? 'enviado em ' + tDataIso(x.anexo.data).slice(0, 10).split('-').reverse().join('/') : 'não encontrado')))));
+    bt.siapi.hidden = !faltas.some(x => x.anexo);
+    for (const b of Object.values(bt)) b.disabled = ocupado;
+  };
+  passo(''); desenhar(false); d.showModal();
+  let r;
+  do {
+    r = await new Promise(ok => {
+      for (const k in bt) bt[k].onclick = () => ok(k);
+      d.onclose = () => ok('cancelar');
+    });
+    if (r !== 'siapi') break;
+    desenhar(true);
+    const resta = []; let i = 0; const total = faltas.filter(x => x.anexo).length;
+    for (const x of faltas) {
+      if (!d.open) break; // fechou com Esc no meio
+      if (!x.anexo) { resta.push(x); continue; }
+      passo(`Baixando ${++i}/${total} do SIAPI…`);
+      try { const b = await anBaixarDoSiapi(x.nome, x.anexo, avisos, passo); m.envio.push(...b.envio); arquivos.push(...b.arquivos); vieram.push(x); }
+      catch (e) { x.erro = e.message; resta.push(x); }
+    }
+    if (!d.open) { r = 'cancelar'; break; }
+    faltas = resta; passo(''); desenhar(false);
+  } while (faltas.length);
+  d.onclose = null; if (d.open) d.close();
+  if (r === 'cancelar') {
+    hist(`Retorno incompleto: envio ao Drive cancelado (faltava ${nomes(faltas)})`);
+    aviso(`Nada foi enviado ao Drive. Os arquivos de ${c.protocolo} estão na pasta do processo.`, 'info', 10000);
+    return false;
+  }
+  if (vieram.length) hist(`Retorno completado com documentos do SIAPI: ${nomes(vieram)}`);
+  if (faltas.length) hist(`Retorno enviado incompleto: sem ${nomes(faltas)}`);
+  await anAnotarTriagem(m.envio, arquivos, avisos.concat(faltas.map(x => `"${x.rotulo}" não foi incluído neste envio ao Drive`
+    + (x.anexo ? `, mas existe no SIAPI (enviado em ${x.anexo.data}).` : ' e não foi encontrado no SIAPI.'))));
+  return true;
 }
 
 // "Só enviar ao Drive": monta os arquivos da pasta do processo (rede/PC) e manda ao Drive, sem disparar a tarefa na nuvem
@@ -6664,17 +6764,8 @@ async function anDoSiapi(id) {
     let i = 0;
     for (const { doc, anexo } of vai) {
       passo(`Baixando ${++i}/${vai.length} do SIAPI…`);
-      const blob = await tBaixarAnexo(anexo).catch(e => { throw new Error(e.message + ' Nada foi enviado.'); });
-      const nome = doc.nome + '.' + anexo.ext;
-      envio.push({ nome, f: blob }); arquivos.push({ nome, tamanho: blob.size, de_siapi: { tipo: anexo.tipo, data: anexo.data, bloco: anexo.bloco, status: anexo.status } });
-      if (/^dwfx?$/.test(anexo.ext)) {
-        passo(`Gerando ${doc.nome}.pdf…`);
-        try {
-          const pdf = await DWF.paraPdf(await blob.arrayBuffer());
-          envio.push({ nome: doc.nome + '.pdf', f: pdf.pdf }); arquivos.push({ nome: doc.nome + '.pdf', tamanho: pdf.pdf.size, paginas: pdf.paginas });
-          if (pdf.avisos.length) avisos.push(`${doc.nome}.pdf gerado com ressalvas (${pdf.avisos.join('; ')}).`);
-        } catch (e) { avisos.push(`Não gerou ${doc.nome}.pdf a partir do DWF (${e.message}): vai só o DWF.`); }
-      }
+      const b = await anBaixarDoSiapi(doc.nome, anexo, avisos, passo).catch(e => { throw new Error(e.message + ' Nada foi enviado.'); });
+      envio.push(...b.envio); arquivos.push(...b.arquivos);
     }
     let relBaixado = null;
     if (rel) {
