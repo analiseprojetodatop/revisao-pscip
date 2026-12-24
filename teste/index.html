@@ -6877,6 +6877,10 @@ function hiDaAnalise(proc, k, n) {
   return { docs, relatorio: rels.get(k).anexo, numero: rels.get(k).numero, relAnterior: k > 1 ? rels.get(k - 1).anexo : null };
 }
 
+// reprovado numa análise anterior e não reenviado até a k: vai, porque era o que o analista tinha em mãos, mas identificado
+const HI_REPROVADO = 'reprovado, não reenviado';
+const hiReprovado = (anexo, de, k) => de < k && !T_RE_REL.test(anexo.chave) && /reprovad/.test(tNorm(anexo.status || ''));
+
 // ---------- 2) o que falta no Drive ----------
 // protocolos → Map(protocolo → { prot, max, pastas: Map(n → { id, nome, livre }) }). livre = dá para completar sem mexer em análise nem em documento
 async function hiNoDrive(protocolos) {
@@ -6925,7 +6929,7 @@ async function hiEnviar({ id, protocolo }, analises, passo, parar = () => false)
       const por = async (nome, pai, anexo, de, obter) => {
         const ja = tem.has(nome);
         if (!ja) { passo(`${nomeSub}: ${nome}`); await aSubir(nome, pai, await obter(anexo), aTipo(nome)); res.arquivos++; }
-        reg.arquivos.push({ nome, siapi: { tipo: anexo.tipo, data: tDataIso(anexo.data), bloco: anexo.bloco }, enviado_na_analise: de, ...(ja ? { ja_estava_na_pasta: true } : {}) });
+        reg.arquivos.push({ nome, siapi: { tipo: anexo.tipo, data: tDataIso(anexo.data), bloco: anexo.bloco }, enviado_na_analise: de, ...(hiReprovado(anexo, de, k) ? { situacao: HI_REPROVADO } : {}), ...(ja ? { ja_estava_na_pasta: true } : {}) });
       };
       // documento que o SIAPI não entrega não segura os outros; a pasta fica "incompleto" e entra na próxima vez
       const tentar = async (nome, f) => { try { await f(); } catch (e) { if (HI_PARA.test(e.message)) throw e; reg.faltou.push(`${nome}: ${e.message}`); } };
@@ -6992,7 +6996,7 @@ function hiDesenhar() {
   const corpo = $('#hi-corpo'), p = HI.plano || [], vai = p.filter(x => x.vai.length), pula = p.filter(x => x.motivo || x.fora.length);
   corpo.innerHTML = '';
   const docs = a => h('details', { class: 'small' }, h('summary', {}, h('b', {}, tNomeAnalise(a.k)), ` · ${a.docs.length} documentos · respondida em ${hiDia(a.relatorio.data)}` + (a.numero === a.k ? '' : ` (no SIAPI, o relatório se chama "${a.relatorio.tipo}")`)),
-    h('ul', {}, a.docs.map(d => h('li', {}, `${d.nome}.${d.anexo.ext}, enviado em ${hiDia(d.anexo.data)}` + (d.de < a.k ? ` (não foi reenviado: vale o da ${d.de}ª)` : '')))));
+    h('ul', {}, a.docs.map(d => h('li', {}, `${d.nome}.${d.anexo.ext}, enviado em ${hiDia(d.anexo.data)}` + (d.de < a.k && !hiReprovado(d.anexo, d.de, a.k) ? ` (não foi reenviado: vale o da ${d.de}ª)` : ''), hiReprovado(d.anexo, d.de, a.k) && h('b', { style: 'color:var(--er)' }, ` ${HI_REPROVADO} (é o da ${d.de}ª)`)))));
   const cx = x => h('input', { type: 'checkbox', checked: x.marcado, disabled: HI.enviando || !!x.res, 'aria-label': `Enviar ${x.protocolo}`, onchange: e => { x.marcado = e.target.checked; hiBotao(); } });
   corpo.append(h('h3', {}, `Vai enviar (${vai.length})`),
     vai.length ? h('table', { class: 'tg-tab' }, h('tr', {}, ['', 'Protocolo', 'Análises que faltam', ''].map(t => h('th', {}, t))), vai.map(x => h('tr', {}, h('td', {}, cx(x)), h('td', {}, x.protocolo), h('td', {}, x.vai.map(docs)), h('td', {}, x.res))))
