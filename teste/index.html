@@ -9470,8 +9470,8 @@ const Diferencas = (() => {
     const out = [], por = (txt, n, caixa) => {
       let cru = caixa ? caixa : Norma.sa(txt).toLowerCase().replace(/[‐-―−]/g, '-').replace(/[º°]/g, 'o').replace(/[“”"'‘’´`]/g, '').replace(/_{2,}|\.{4,}|…/g, '');
       // "NT -11" e "2 -A" = "NT-11" e "2-A"; "-5" sozinho continua número negativo
-      if (/^-\p{L}/u.test(cru) || /^-\d/.test(cru) && out.length && /^[a-z]{1,3}$/.test(out[out.length - 1].k)) cru = cru.slice(1);
-      const k = caixa || semPonto(cru); if (!/[\p{L}\p{N}%=+²³☐☑]/u.test(k)) return;
+      if (/^-\p{L}/u.test(cru) || /^-\d/.test(cru) && out.length && /^(nt|nbr|it|[a-z])$/.test(out[out.length - 1].k) && !/^[aeo]$/.test(out[out.length - 1].k)) cru = cru.slice(1);
+      const k = caixa || semPonto(cru); if (!/[\p{L}\p{N}%=+²³±<>≤≥☐☑]/u.test(k)) return;
       const x0 = x(n), ant = out[out.length - 1];
       out.push({ txt, k, cru, caixa: !!caixa, i, x0, x1: x(n + txt.length - 1, true), vao: !ant || /-$/.test(ant.txt) ? 9 : (x0 - ant.x1) / (l.h || 10) });
     };
@@ -9534,7 +9534,7 @@ const Diferencas = (() => {
   }
 
   // A = memorial anterior, B = novo. Devolve { mudancas, iguais: [[linha de A, linha de B]] }
-  // mudança = { item, a: linha de A, b: linha de B, trocas: [{ a: palavras, b: palavras }] }; a/b = -1 quando não há onde apontar
+  // mudança = { item, a: linha de A, b: linha de B, trocas: [{ a: palavras, b: palavras }] }; sem palavras de um lado, a linha é o lugar onde o texto estaria
   function comparar(A, B) {
     const ta = Memorial.topos(A), tb = Memorial.topos(B), ia = itens(A, ta), ib = itens(B, tb);
     const pa = A.map((l, i) => l.fora ? [] : palavras(l, i)), pb = B.map((l, i) => l.fora ? [] : palavras(l, i));
@@ -9544,8 +9544,8 @@ const Diferencas = (() => {
     let ua = -1, ub = -1;   // última linha igual, para saber onde o texto acrescentado ou retirado estaria no outro memorial
     const troca = (X, Y, ra, rb) => {
       const t = aparar(X, Y); if (!t) return;
-      const [x, y] = t, onde = (p, Q, cheio, r) => p.length ? p[0].i : cheio.length ? (cheio.find(z => z.i >= r) || cheio[cheio.length - 1]).i : r;
-      trocas.push({ a: x, b: y, la: onde(x, null, X, ra), lb: onde(y, null, Y, rb) });
+      const [x, y] = t, onde = (p, cheio, r) => p.length ? p[0].i : cheio.length ? (cheio.find(z => z.i >= r) || cheio[cheio.length - 1]).i : r;
+      trocas.push({ a: x, b: y, la: Math.max(0, onde(x, X, ra)), lb: Math.max(0, onde(y, Y, rb)) });   // antes da primeira linha igual = começo
     };
     for (let c = 1; c < cortes.length; c++) {
       const la = cheias(pa, cortes[c - 1][0], cortes[c][0]), lb = cheias(pb, cortes[c - 1][1], cortes[c][1]);
@@ -9571,15 +9571,16 @@ const Diferencas = (() => {
       for (; q < pl.length; q++) { ua = la[pl[q][0]]; ub = lb[pl[q][1]]; iguais.push([ua, ub]); }
     }
     // palavra partida em duas linhas da célula, ou texto que só trocou de ordem ("Tipo:" acima ou abaixo da opção). Nunca com número ou caixinha
+    const doItem = t => t.b.length ? ib[t.lb] : ia[t.la] || '';
     const letras = t => ![...t.a, ...t.b].some(p => p.caixa || /\d/.test(p.k)), dois = (t, u, l) => colado(t[l]) + colado(u[l]);
     for (let n = 1; n < trocas.length; n++) {
       const t = trocas[n - 1], u = trocas[n];
-      if (letras(t) && letras(u) && dois(t, u, 'a') === dois(t, u, 'b')) { trocas.splice(n - 1, 2); n = Math.max(0, n - 2); }
+      if (letras(t) && letras(u) && doItem(t) === doItem(u) && u.la - t.la <= 3 && u.lb - t.lb <= 3 && dois(t, u, 'a') === dois(t, u, 'b')) { trocas.splice(n - 1, 2); n = Math.max(0, n - 2); }
     }
     // mudanças vizinhas na mesma linha (dos dois lados) viram uma só
     const mudancas = [];
     for (const t of trocas) {
-      const u = mudancas[mudancas.length - 1], item = t.b.length ? ib[t.lb] : ia[t.la] || '';
+      const u = mudancas[mudancas.length - 1], item = doItem(t);
       if (u && u.a === t.la && u.b === t.lb && u.item === item) u.trocas.push(t); else mudancas.push({ item, a: t.la, b: t.lb, trocas: [t] });
     }
     return { mudancas: mudancas.map(m => Object.assign(m, { partes: m.trocas.map(t => descrever(t, pa, pb)) })), iguais };
@@ -9696,7 +9697,7 @@ const Comparar = (() => {
   // ---------- 2) rolar juntos ----------
   const corpo = p => p.el().querySelector('.nm-corpo');
   function altura(p, a, i) {   // posição da linha i do memorial dentro da área que rola
-    const l = a.linhas[i], pg = a.pags[l.p];
+    const l = a.linhas[i], pg = l && a.pags[l.p]; if (!pg) return 0;
     return pg.div.offsetTop - corpo(p).offsetTop + (pg.vp ? pg.vp.convertToViewportPoint(l.x, l.y + l.h)[1] : pg.div.offsetHeight - (l.y + l.h) * a.escala);
   }
   const pronto = p => { const a = p.aberto() && p.atual(); return a && a.linhas && a.pags && a.pags[1] && a.pags[1].div.isConnected ? a : null; };

@@ -380,6 +380,19 @@ body.nm-comp .card .linha2 label{max-width:100%;flex-wrap:wrap}body.nm-comp .car
 /* LEO Review: em tela estreita, os painéis das folhas e da contagem somem enquanto compara, para tudo caber */
 @media (max-width:1540px){#v-corpo:has(#va-painel.aberto) .v-lado{display:none}}
 @media (max-width:1820px){#v-corpo:has(#va-painel.aberto):has(#v-pend:not([hidden])) .v-lado{display:none}}
+/* o que mudou de um memorial para o outro: verde no novo, vermelho no anterior; traço fino = lugar do texto que só existe no outro */
+:root{--mud:rgba(18,183,106,.30);--mud-bd:#067647;--mud-ant:rgba(217,45,32,.26);--mud-ant-bd:#b42318}
+.nm-marca.dif{border:0;border-bottom:2px solid var(--mud-bd);background:var(--mud);mix-blend-mode:multiply;z-index:1}
+.nm-anterior .nm-marca.dif{border-color:var(--mud-ant-bd);background:var(--mud-ant)}
+.nm-marca.falta{border:0;border-left:4px solid var(--mud-bd);background:none}
+.nm-marca.atual{outline:2px solid var(--mud-bd);outline-offset:1px}.nm-anterior .nm-marca.atual{outline-color:var(--mud-ant-bd)}
+.nm-faixa .nm-passo{font-size:16px;line-height:1.1;padding:1px 9px}.nm-faixa .nm-conta{white-space:nowrap;font-weight:600}
+.nm-lista{position:absolute;left:0;right:0;z-index:3;max-height:55%;overflow:auto;background:var(--card);color:var(--tx);border-bottom:2px solid var(--ac);box-shadow:0 10px 18px rgba(0,0,0,.25);padding:8px 12px;font-size:13px}
+.nm-lista label{display:flex;align-items:center;gap:6px}.nm-lista h4{margin:10px 0 2px;font-size:13px;color:var(--mu)}
+.nm-lista-av{margin:6px 0;color:var(--wa);font-weight:600}
+.nm-mud{display:block;width:100%;height:auto;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:5px 8px;margin:3px 0;font-weight:400;line-height:1.45}
+.nm-mud.on{border-color:var(--ac);box-shadow:inset 3px 0 0 var(--ac)}.nm-mud-p{display:block}.nm-mud-r,.nm-mud em{color:var(--mu)}
+.nm-mud del{color:var(--er)}.nm-mud ins{color:var(--ok);text-decoration:none;font-weight:600}
 .nm-juntos{display:inline-flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap}
 @media (max-width:900px){body.nm-comp{--nm-w:100vw}.nm-painel.aberto{width:100vw}body.nm-aberto main{margin:0}}
 /* v42: Quadro de observações ao lado do kanban – um quadro branco grande, com textos soltos em qualquer lugar */
@@ -9175,11 +9188,11 @@ const Norma = (() => {
       desenharSobre(a, p);
       await page.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise.catch(() => {});
     }
-    // o que vai por cima da página: destaque do trecho (loc) e marcas da comparação (a.marcas: { p, x0, x1, y, h, tipo, rotulo })
+    // o que vai por cima da página: destaque do trecho (loc) e marcas da comparação (a.marcas = contagem × memorial; a.difs = o que mudou do memorial anterior: { p, x0, x1, y, h, tipo, rotulo })
     function desenharSobre(a, p) {
       const pg = a.pags[p], vp = pg.vp;
       pg.div.querySelectorAll('.nm-luz,.nm-marca').forEach(e => e.remove());
-      for (const m of a.marcas || []) {
+      for (const m of [...(a.marcas || []), ...(a.difs || [])]) {
         if (m.p !== p) continue;
         const r = vp.convertToViewportRectangle([m.x0 - 3, m.y - m.h * 0.35, m.x1 + 3, m.y + m.h]);
         pg.div.append(h('div', { class: 'nm-marca ' + m.tipo, style: `left:${Math.min(r[0], r[2])}px;top:${Math.min(r[1], r[3])}px;width:${Math.abs(r[2] - r[0])}px;height:${Math.abs(r[3] - r[1])}px` },
@@ -9433,6 +9446,183 @@ if (typeof globalThis !== 'undefined') globalThis.Memorial = Memorial;
 
 </script>
 <script>
+// ---------- O que mudou entre dois memoriais (v76) ----------
+// Só a conta, sem tela: recebe as linhas dos dois PDFs (Norma.linhasDoPdf, com os pedaços "it") e devolve as mudanças.
+// Compara campo a campo: primeiro casa as linhas iguais, depois as palavras do que sobrou. Não contam como mudança: espaço que o PDF
+// põe no meio da palavra, quebra de linha ou de página, maiúscula, acento e pontuação no fim da palavra.
+const Diferencas = (() => {
+  const RE_CAIXA = /\(\s*[xX✓✔]?\s*\)|[☐☑☒□■]/g, CAIXA_SIM = /[xX✓✔☑☒■]/;
+  const RE_PALAVRA = /\S+?-(?=\S)|\S*?(?:\p{L}{2}|\)):(?=\S)|\S+/gu;   // "Risco:Baixo" e "NT-11" são duas palavras (o PDF ora escreve "NT-11", ora "NT - 11")
+  const MAX = 3e7;   // células da tabela de comparação: acima disso o trecho inteiro conta como mudado
+  let tela;
+  const largura = s => { tela ||= document.createElement('canvas').getContext('2d'); tela.font = '100px Arial'; return tela.measureText(s).width; };
+  const semPonto = s => s.replace(/^[.,;:]+(?!\d)|[.,;:\-]+$/g, '');
+
+  // linha → palavras { txt, k (para comparar), cru (k com pontuação), caixa, i (linha), x0, x1, vao (espaço antes, em alturas de letra) }
+  function palavras(l, i) {
+    const it = l.it || [{ s: l.txt, x: l.x, w: l.x1 - l.x, h: l.h }];
+    let s = ''; const de = [];   // de[n] = pedaço e posição da letra n
+    it.forEach((t, q) => {
+      const a = it[q - 1]; if (a && t.x - (a.x + a.w) > 0.12 * Math.max(t.h || l.h, 4) && !/\s$/.test(s)) { s += ' '; de.push(null); }
+      for (let c = 0; c < t.s.length; c++) { s += t.s[c]; de.push([q, c]); }
+    });
+    const x = (n, fim) => { const [q, c] = de[n], t = it[q], tot = largura(t.s) || 1; return t.x + t.w * largura(t.s.slice(0, c + (fim ? 1 : 0))) / tot; };
+    const out = [], por = (txt, n, caixa) => {
+      let cru = caixa ? caixa : Norma.sa(txt).toLowerCase().replace(/[‐-―−]/g, '-').replace(/[º°]/g, 'o').replace(/[“”"'‘’´`]/g, '').replace(/_{2,}|\.{4,}|…/g, '');
+      // "NT -11" e "2 -A" = "NT-11" e "2-A"; "-5" sozinho continua número negativo
+      if (/^-\p{L}/u.test(cru) || /^-\d/.test(cru) && out.length && /^(nt|nbr|it|[a-z])$/.test(out[out.length - 1].k) && !/^[aeo]$/.test(out[out.length - 1].k)) cru = cru.slice(1);
+      const k = caixa || semPonto(cru); if (!/[\p{L}\p{N}%=+²³±<>≤≥☐☑]/u.test(k)) return;
+      const x0 = x(n), ant = out[out.length - 1];
+      out.push({ txt, k, cru, caixa: !!caixa, i, x0, x1: x(n + txt.length - 1, true), vao: !ant || /-$/.test(ant.txt) ? 9 : (x0 - ant.x1) / (l.h || 10) });
+    };
+    const resto = (a, b) => { for (const m of s.slice(a, b).matchAll(RE_PALAVRA)) por(m[0], a + m.index); };
+    let p = 0;
+    for (const m of s.matchAll(RE_CAIXA)) { resto(p, m.index); por(m[0], m.index, CAIXA_SIM.test(m[0]) ? '☑' : '☐'); p = m.index + m[0].length; }
+    resto(p, s.length);
+    return out;
+  }
+
+  // maior sequência comum com peso: devolve os pares [a, b] iguais, em ordem. null = grande demais
+  function casar(A, B, peso) {
+    const pares = []; let i0 = 0, n = A.length, m = B.length;
+    while (i0 < n && i0 < m && A[i0] === B[i0]) { pares.push([i0, i0]); i0++; }
+    const fim = []; while (n > i0 && m > i0 && A[n - 1] === B[m - 1]) fim.unshift([--n, --m]);
+    const w = m - i0 + 1, h = n - i0 + 1; if (w * h > MAX) return null;
+    if (w > 1 && h > 1) {
+      const t = new Uint32Array(w * h);
+      for (let i = h - 2; i >= 0; i--) for (let j = w - 2; j >= 0; j--) {
+        const o = i * w + j, r = Math.max(t[o + 1], t[o + w]);
+        t[o] = A[i0 + i] === B[i0 + j] ? Math.max(r, t[o + w + 1] + peso(A[i0 + i])) : r;
+      }
+      for (let i = 0, j = 0; i < h - 1 && j < w - 1;) {
+        const o = i * w + j;
+        if (A[i0 + i] === B[i0 + j] && t[o] === t[o + w + 1] + peso(A[i0 + i])) { pares.push([i0 + i, i0 + j]); i++; j++; }
+        else if (t[o + w] >= t[o + 1]) i++; else j++;
+      }
+    }
+    return pares.concat(fim);
+  }
+  // pares iguais → trechos diferentes [a0, a1, b0, b1]
+  function vaos(pares, n, m) {
+    const r = []; let a = 0, b = 0;
+    for (const [i, j] of [...pares, [n, m]]) { if (i > a || j > b) r.push([a, i, b, j]); a = i + 1; b = j + 1; }
+    return r;
+  }
+  // palavras coladas, para "0 9" = "09"; números de colunas diferentes não se juntam
+  const colado = ps => semPonto(ps.map((p, i) => (i && p.vao > 0.6 && /\d-?$/.test(ps[i - 1].cru) && /^\d/.test(p.cru) ? '|' : '') + p.cru.replace(/(.)-$/, '$1')).join(''));
+  // tira das pontas o que só difere no espaço; null = era só espaço
+  function aparar(A, B) {
+    if (colado(A) === colado(B)) return null;
+    for (let v = 0; v < 2; v++) {   // começo e fim
+      const parte = (X, n) => v ? X.slice(X.length - n) : X.slice(0, n), sobra = (X, n) => v ? X.slice(0, X.length - n) : X.slice(n);
+      let melhor = null;
+      for (let i = 1; i <= Math.min(A.length, 8); i++) for (let j = 1; j <= Math.min(B.length, 8); j++) if (colado(parte(A, i)) === colado(parte(B, j))) melhor = [i, j];
+      if (melhor) { A = sobra(A, melhor[0]); B = sobra(B, melhor[1]); }
+    }
+    return A.length || B.length ? [A, B] : null;
+  }
+
+  // campo de cada linha: "9", "12.4"…; '' = antes do Item 1
+  function itens(L, topos) {
+    const inicio = Object.fromEntries(Object.entries(topos).map(([n, i]) => [i, n])); let n = '', item = '';
+    return L.map((l, i) => {
+      if (inicio[i]) n = item = inicio[i];
+      const m = n && !l.fora && l.sx.match(/^(\d{1,2}(?:\s*\.\s*\d+)+)\s*\)/), v = m && m[1].replace(/\s/g, '');
+      if (v && v.startsWith(n + '.')) item = v;
+      return item;
+    });
+  }
+
+  // A = memorial anterior, B = novo. Devolve { mudancas, iguais: [[linha de A, linha de B]] }
+  // mudança = { item, a: linha de A, b: linha de B, trocas: [{ a: palavras, b: palavras }] }; sem palavras de um lado, a linha é o lugar onde o texto estaria
+  function comparar(A, B) {
+    const ta = Memorial.topos(A), tb = Memorial.topos(B), ia = itens(A, ta), ib = itens(B, tb);
+    const pa = A.map((l, i) => l.fora ? [] : palavras(l, i)), pb = B.map((l, i) => l.fora ? [] : palavras(l, i));
+    const cortes = [[0, 0], ...Object.keys(ta).filter(n => tb[n] != null).map(n => [ta[n], tb[n]]).sort((x, y) => x[0] - y[0]), [A.length, B.length]];
+    const iguais = [], trocas = [];
+    const cheias = (P, de, ate) => { const r = []; for (let i = de; i < ate; i++) if (P[i].length) r.push(i); return r; };
+    let ua = -1, ub = -1;   // última linha igual, para saber onde o texto acrescentado ou retirado estaria no outro memorial
+    const troca = (X, Y, ra, rb) => {
+      const t = aparar(X, Y); if (!t) return;
+      const [x, y] = t, onde = (p, cheio, r) => p.length ? p[0].i : cheio.length ? (cheio.find(z => z.i >= r) || cheio[cheio.length - 1]).i : r;
+      trocas.push({ a: x, b: y, la: Math.max(0, onde(x, X, ra)), lb: Math.max(0, onde(y, Y, rb)) });   // antes da primeira linha igual = começo
+    };
+    for (let c = 1; c < cortes.length; c++) {
+      const la = cheias(pa, cortes[c - 1][0], cortes[c][0]), lb = cheias(pb, cortes[c - 1][1], cortes[c][1]);
+      const ka = la.map(i => colado(pa[i])), kb = lb.map(i => colado(pb[i]));
+      const pl = casar(ka, kb, k => k.length) || [];
+      let q = 0;
+      for (const [a0, a1, b0, b1] of vaos(pl, la.length, lb.length)) {
+        while (q < pl.length && pl[q][0] < a0) { ua = la[pl[q][0]]; ub = lb[pl[q][1]]; iguais.push([ua, ub]); q++; }
+        const X = la.slice(a0, a1).flatMap(i => pa[i]), Y = lb.slice(b0, b1).flatMap(i => pb[i]);
+        const pw = casar(X.map(p => p.k), Y.map(p => p.k), k => k.length + 1) || [];
+        // "de", "a", "e" iguais no meio de texto trocado não separam duas mudanças
+        const vs = []; for (const v of vaos(pw, X.length, Y.length)) {
+          const u = vs[vs.length - 1], meio = u && X.slice(u[1], v[0]);
+          if (u && meio.length <= 2 && meio.every(p => /^[a-z]{1,3}$/.test(p.k)) && u[1] > u[0] && u[3] > u[2] && v[1] > v[0] && v[3] > v[2] && ![...X.slice(u[0], v[1]), ...Y.slice(u[2], v[3])].some(p => p.caixa)) { u[1] = v[1]; u[3] = v[3]; }
+          else vs.push(v);
+        }
+        for (const [i, j] of pw) iguais.push([X[i].i, Y[j].i]);
+        for (const [x0, x1, y0, y1] of vs) {
+          const viz = (P, n, r) => (P[n - 1] || P[n] || { i: r }).i;
+          troca(X.slice(x0, x1), Y.slice(y0, y1), viz(X, x0, ua), viz(Y, y0, ub));
+        }
+      }
+      for (; q < pl.length; q++) { ua = la[pl[q][0]]; ub = lb[pl[q][1]]; iguais.push([ua, ub]); }
+    }
+    // palavra partida em duas linhas da célula, ou texto que só trocou de ordem ("Tipo:" acima ou abaixo da opção). Nunca com número ou caixinha
+    const doItem = t => t.b.length ? ib[t.lb] : ia[t.la] || '';
+    const letras = t => ![...t.a, ...t.b].some(p => p.caixa || /\d/.test(p.k)), dois = (t, u, l) => colado(t[l]) + colado(u[l]);
+    for (let n = 1; n < trocas.length; n++) {
+      const t = trocas[n - 1], u = trocas[n];
+      if (letras(t) && letras(u) && doItem(t) === doItem(u) && u.la - t.la <= 3 && u.lb - t.lb <= 3 && dois(t, u, 'a') === dois(t, u, 'b')) { trocas.splice(n - 1, 2); n = Math.max(0, n - 2); }
+    }
+    // mudanças vizinhas na mesma linha (dos dois lados) viram uma só
+    const mudancas = [];
+    for (const t of trocas) {
+      const u = mudancas[mudancas.length - 1], item = doItem(t);
+      if (u && u.a === t.la && u.b === t.lb && u.item === item) u.trocas.push(t); else mudancas.push({ item, a: t.la, b: t.lb, trocas: [t] });
+    }
+    return { mudancas: mudancas.map(m => Object.assign(m, { partes: m.trocas.map(t => descrever(t, pa, pb)) })), iguais };
+  }
+
+  // para a lista: { rotulo, de, para }. Caixinha: o nome da opção com "marcado"/"desmarcado"
+  const curto = (s, n) => s.length > n ? s.slice(0, n).trimEnd() + '…' : s;
+  const junta = ps => ps.map(p => p.txt).join(' ').replace(/(\S)- (?=\S)/g, '$1-');
+  function descrever(t, pa, pb) {
+    const [X, Y] = [t.a, t.b], base = Y.length ? Y : X, linha = (Y.length ? pb : pa)[base[0].i], n = linha.indexOf(base[0]);
+    if (X.length <= 1 && Y.length <= 1 && base[0].caixa) {
+      const op = []; for (let i = n + 1; i < linha.length && !linha[i].caixa; i++) op.push(linha[i]);
+      const nome = p => !p ? 'sem a opção' : p.k === '☑' ? 'marcado' : 'desmarcado';
+      return { rotulo: curto(junta(op), 60), de: nome(X[0]), para: nome(Y[0]) };
+    }
+    // o que vem antes, na mesma linha, a partir da última caixinha
+    let k = n; while (k > 0 && n - k < 7 && !linha[k - 1].caixa) k--;
+    const caixas = ps => junta(ps.map(p => p.caixa ? { txt: p.k } : p));
+    return { rotulo: junta(linha.slice(k, n)).replace(/^[–\-:;,.\s]+/, ''), de: curto(caixas(X), 160), para: curto(caixas(Y), 160) };
+  }
+
+  // retângulos das palavras, um por linha e trecho seguido; sem palavras (acrescentado/retirado no outro) = um traço no lugar
+  function marcas(L, mudancas, lado) {
+    const r = [];
+    mudancas.forEach((m, n) => {
+      for (const t of m.trocas) {
+        const ps = t[lado]; let u = null;
+        for (const p of ps) { const l = L[p.i]; if (u && u.i === p.i) u.x1 = p.x1; else r.push(u = { i: p.i, p: l.p, y: l.y, h: l.h, x0: p.x0, x1: p.x1, n, tipo: 'dif' }); }
+        const l = !ps.length && L[lado === 'a' ? t.la : t.lb];
+        if (l) r.push({ i: l, p: l.p, y: l.y, h: l.h, x0: l.x - 7, x1: l.x - 7, n, tipo: 'dif falta' });
+      }
+    });
+    return r;
+  }
+  // páginas sem texto (escaneadas): não entram na comparação
+  const semTexto = (L, paginas) => { const tem = new Set(L.filter(l => !l.fora).map(l => l.p)); return Array.from({ length: paginas }, (_, i) => i + 1).filter(p => !tem.has(p)); };
+  return { comparar, marcas, semTexto };
+})();
+if (typeof globalThis !== 'undefined') globalThis.Diferencas = Diferencas;
+
+</script>
+<script>
 // ---------- Comparar com o memorial anterior (v74) ----------
 // Só no retorno: o memorial (Anexo B) da análise anterior, com a folha amarela e uma faixa fixa, ao lado do memorial novo.
 // Vale na revisão e no LEO Review. Os dois rolam juntos, campo a campo, e o campo citado na pendência é destacado nos dois.
@@ -9507,16 +9697,17 @@ const Comparar = (() => {
   // ---------- 2) rolar juntos ----------
   const corpo = p => p.el().querySelector('.nm-corpo');
   function altura(p, a, i) {   // posição da linha i do memorial dentro da área que rola
-    const l = a.linhas[i], pg = a.pags[l.p];
+    const l = a.linhas[i], pg = l && a.pags[l.p]; if (!pg) return 0;
     return pg.div.offsetTop - corpo(p).offsetTop + (pg.vp ? pg.vp.convertToViewportPoint(l.x, l.y + l.h)[1] : pg.div.offsetHeight - (l.y + l.h) * a.escala);
   }
   const pronto = p => { const a = p.aberto() && p.atual(); return a && a.linhas && a.pags && a.pags[1] && a.pags[1].div.isConnected ? a : null; };
-  const texto = a => a.texto ??= a.linhas.map(l => l.txt).join('\n').trim();
   const topos = a => a.topos || (a.topos = Memorial.topos(a.linhas));
   // pares de posições equivalentes: começo, cada campo que existe nos dois, o trecho destacado e o fim
   function pares(de, a, para, b) {
     const ta = topos(a), tb = topos(b), l = Object.keys(ta).filter(k => tb[k] != null).map(k => [altura(de, a, ta[k]), altura(para, b, tb[k])]);
     if (a.loc && b.loc && a.loc.campo === b.loc.campo && a.loc.achados === b.loc.achados) l.push([altura(de, a, a.loc.inicio), altura(para, b, b.loc.inicio)]);
+    // as linhas iguais nos dois também servem de guia: a rolagem fica certa mesmo onde o projetista acrescentou ou tirou texto
+    if (a.guias && a.guias.com === b.linhas) for (const [i, j] of a.guias.pares) l.push([altura(de, a, i), altura(para, b, j)]);
     l.sort((x, y) => x[0] - y[0]);
     const max = p => corpo(p).scrollHeight - corpo(p).clientHeight + REF, fim = [max(de), max(para)], r = [[0, 0]];
     for (const x of l) { const u = r[r.length - 1]; if (x[0] > u[0] && x[1] > u[1] && x[0] < fim[0] && x[1] < fim[1]) r.push(x); }
@@ -9533,7 +9724,7 @@ const Comparar = (() => {
 
   // ---------- 3) os dois painéis ----------
   const ehMemorial = a => !a.tipo || a.tipo === 'memorial';   // no LEO Review o mesmo painel mostra também ART, Declaração…
-  // L = { novo, ant: painéis; ctx(): processo aberto { protocolo, n }; base: o processo que está sendo comparado (o aberto pode mudar no meio da busca);
+  // L = { dif: o que mudou entre os dois (ver "4) o que mudou"); novo, ant: painéis; ctx(): processo aberto { protocolo, n }; base: o processo que está sendo comparado (o aberto pode mudar no meio da busca);
   // juntos: rolar juntos; lider: painel em que o analista mexeu por último. Só ele leva o outro, senão um empurra o outro de volta }
   function ligar(novo, pre, dentro, ctx) {
     const L = { novo, ctx, base: null, juntos: true, lider: novo, res: null };
@@ -9541,14 +9732,14 @@ const Comparar = (() => {
     L.ant = Norma.criarPainel(pre, 'Memorial da análise anterior', { dentro, soLado: true, ajustar: true,
       aoMontar: el => { el.classList.add('nm-anterior'); montarBarra(L, el); prepararPainel(L, L.ant, novo); },
       aoMostrar: () => { faixaAnterior(L); igualar(L); },
-      aoFechar: () => { L.res = L.base = null; aoMudar(L); if (!L.largo) novo.modoLargura(false); } });
+      aoFechar: () => { L.res = L.base = null; limparMudancas(L); aoMudar(L); if (!L.largo) novo.modoLargura(false); } });
     L.largo = !!op.ajustar;   // LEO Review: a folha já acompanha a largura do painel
     op.aoMontar = el => {
       L.botao = h('button', { class: 'nm-comparar', hidden: true, title: 'Mostra ao lado o memorial da análise anterior, com a folha amarela', onclick: () => abrir(L) }, '⇄ Comparar com o anterior');
       el.querySelector('.nm-barra .grow').after(L.botao);
       prepararPainel(L, novo, L.ant);
     };
-    op.aoMostrar = () => { L.lider = novo; aoMudar(L); igualar(L); };
+    op.aoMostrar = () => { L.lider = novo; fecharLista(L); aoMudar(L); igualar(L); };
     op.aoFechar = () => { L.ant.fechar(); fecharAntes && fecharAntes(); };
     return L;
   }
@@ -9568,7 +9759,7 @@ const Comparar = (() => {
     const comp = L.ant.aberto(), a = L.novo.atual(), { n } = L.base || L.ctx();
     if (L.botao) L.botao.hidden = comp || !(n > 1) || !a || !ehMemorial(a);
     if (L === REV) document.body.classList.toggle('nm-comp', comp);
-    if (L.novo.faixa) { L.novo.faixa.hidden = !comp || !a || !ehMemorial(a); L.novo.faixa.replaceChildren(h('b', {}, a && a.n < n ? `${a.n}ª Análise – não há memorial novo na ${n}ª` : `NOVO – ${n}ª Análise`)); }
+    if (L.novo.faixa) { L.novo.faixa.hidden = !comp || !a || !ehMemorial(a); L.novo.faixa.replaceChildren(h('b', {}, a && a.n < n ? `${a.n}ª Análise – não há memorial novo na ${n}ª` : `NOVO – ${n}ª Análise`), h('span', { class: 'grow' }), ...(comp ? botoesMudancas(L) : [])); }
   }
   function faixaAnterior(L) {
     const f = L.ant.faixa, r = L.res, n = L.base.n, a = L.ant.atual(), abriu = a && a.linhas;
@@ -9581,18 +9772,18 @@ const Comparar = (() => {
   // destaca no anterior o mesmo campo do novo e alinha os dois
   function igualar(L) {
     const a = pronto(L.novo), b = pronto(L.ant); if (!a || !b || !ehMemorial(a)) return;
+    mostrarMudancas(L, a, b);
     const campo = (a.loc && a.loc.campo) || a.passos[0] || null;
     if (b.campo !== campo) { b.campo = campo; b.loc = campo ? Memorial.localizar(b.linhas, campo) : null; L.ant.redesenhar(b); }
-    const t = texto(a);
     if (campo && !b.loc) L.ant.dizer(`Não achei o Item ${campo} no memorial anterior.`, 'warn');
-    else if (t.length > 200 && t === texto(b)) L.ant.dizer('Os dois memoriais têm o mesmo texto: o projetista pode não ter enviado um memorial novo neste retorno.', 'warn');
+    else if (L.dif && L.dif.texto && !L.dif.mudancas.length) L.ant.dizer('Os dois memoriais têm o mesmo texto: o projetista pode não ter enviado um memorial novo neste retorno.', 'warn');
     else L.ant.dizer('');
     if (b.loc && !a.loc) L.ant.irAoTrecho(false); else acompanhar(L, L.novo, L.ant);
   }
 
   async function mostrarAnterior(L, espera, acharRes) {
     const aba = { memorial: true, tipo: 'memorial', nomeDoc: 'o memorial anterior', passos: [], ref: { rotulo: 'Memorial anterior' } };
-    L.res = null; L.falhou = false;
+    L.res = null; L.falhou = false; limparMudancas(L);
     const abrindo = L.ant.abrirAbas([aba], null, espera, '', async () => {
       let r; try { r = await acharRes(); } catch (e) { if (L.ant.abas()[0] === aba) { L.falhou = true; faixaAnterior(L); } throw e; }
       aba.arq = r.arq; if (L.ant.abas()[0] === aba) { L.res = r; faixaAnterior(L); }
@@ -9629,7 +9820,75 @@ const Comparar = (() => {
     i.click();
   }
 
-  // ---------- 4) revisão e LEO Review ----------
+  // ---------- 4) o que mudou ----------
+  // L.dif = { de, com: linhas do anterior e do novo; mudancas, marcas dos dois lados, texto: dá para comparar, imagens: páginas sem texto }
+  function mostrarMudancas(L, a, b) {
+    if (!L.dif || L.dif.de !== b.linhas || L.dif.com !== a.linhas) {
+      const [ia, ib] = [b, a].map(x => Diferencas.semTexto(x.linhas, x.doc.numPages)), temTexto = x => x.linhas.filter(l => !l.fora).length >= 20;
+      const texto = temTexto(a) && temTexto(b), r = texto ? Diferencas.comparar(b.linhas, a.linhas) : { mudancas: [], iguais: [] };
+      L.dif = { de: b.linhas, com: a.linhas, texto, mudancas: r.mudancas, imagens: { ant: ia, novo: ib }, k: -1,
+        ant: Diferencas.marcas(b.linhas, r.mudancas, 'a'), novo: Diferencas.marcas(a.linhas, r.mudancas, 'b'),
+        guiaNovo: { com: b.linhas, pares: r.iguais.map(([i, j]) => [j, i]) }, guiaAnt: { com: a.linhas, pares: r.iguais } };
+      fecharLista(L); aoMudar(L);
+    }
+    const campo = a.passos[0] || ''; if (L.dif.campo !== campo) { L.dif.campo = campo; L.dif.k = -1; aoMudar(L); }   // aberto por outra pendência: recomeça do campo dela
+    a.guias = L.dif.guiaNovo; b.guias = L.dif.guiaAnt;
+    pintar(L);
+  }
+  function pintar(L) {
+    const d = L.dif, a = L.novo.atual(), b = L.ant.atual(); if (!d) return;
+    for (const [p, x, ms] of [[L.novo, a, d.novo], [L.ant, b, d.ant]]) {
+      if (!x || !ehMemorial(x) || x.linhas !== (p === L.novo ? d.com : d.de)) continue;
+      const difs = L.semMarcas ? null : ms.map(m => m.n === d.k ? { ...m, tipo: m.tipo + ' atual' } : m), sinal = L.semMarcas ? '' : d.k + '|' + ms.length;
+      if (x.difs && x.sinal === sinal || !x.difs && !difs) continue;
+      x.difs = difs; x.sinal = sinal; p.redesenhar(x);
+    }
+  }
+  function limparMudancas(L) {
+    fecharLista(L); L.dif = null;
+    for (const x of L.novo.abas()) if (x.difs || x.guias) { x.difs = x.guias = null; if (x === L.novo.atual()) L.novo.redesenhar(x); }
+  }
+  // na faixa do memorial novo: "‹ 3 de 12 mudanças ▾ ›"
+  function botoesMudancas(L) {
+    const d = L.dif, n = d ? d.mudancas.length : 0; if (!d) return [];
+    if (!d.texto) return [h('span', { class: 'nm-faixa-av' }, '⚠ Memorial em imagem: não dá para marcar o que mudou.')];
+    if (!n && !d.imagens.ant.length && !d.imagens.novo.length) return [h('span', {}, 'Nenhuma mudança no texto')];
+    const passo = (s, t, v) => h('button', { class: 'nm-passo', title: t, 'aria-label': t, disabled: !n, onclick: () => irMudanca(L, d.k < 0 ? primeira(L, v) : (d.k + v + n) % n) }, s);
+    return [passo('‹', 'Mudança anterior', -1),
+      h('button', { class: 'nm-conta', title: 'Mostra a lista do que mudou', 'aria-expanded': String(!!L.lista), onclick: () => L.lista ? fecharLista(L) : abrirLista(L) }, (d.k >= 0 ? `${d.k + 1} de ` : '') + (n === 1 ? '1 mudança' : `${n} mudanças`) + ' ▾'),
+      passo('›', 'Próxima mudança', 1)];
+  }
+  // sem mudança escolhida: começa pela que está à vista (ou pelo campo da pendência)
+  function primeira(L, v) {
+    const a = L.novo.atual(), ms = L.dif.mudancas, y = corpo(L.novo).scrollTop + 10; if (!ehMemorial(a)) return 0;
+    const i = ms.findIndex(m => a.loc ? m.b >= a.loc.inicio : altura(L.novo, a, m.b) >= y), k = i < 0 ? ms.length : i;
+    return v > 0 ? k % ms.length : (k - 1 + ms.length) % ms.length;
+  }
+  function irMudanca(L, k) {
+    const d = L.dif, m = d && d.mudancas[k], a = pronto(L.novo), b = pronto(L.ant); if (!m || !a || !b || a.linhas !== d.com) return;
+    const foco = document.activeElement && document.activeElement.title;
+    d.k = k; L.lider = L.novo; pintar(L); fecharLista(L); aoMudar(L);
+    const bt = [...L.novo.faixa.querySelectorAll('.nm-passo')].find(x => x.title === foco); if (bt) bt.focus({ preventScroll: true });   // Enter de novo segue para a próxima
+    for (const [p, x, i] of [[L.ant, b, m.a], [L.novo, a, m.b]]) corpo(p).scrollTop = Math.max(0, altura(p, x, i) - REF * 1.5);
+  }
+  function fecharLista(L) { if (L.lista) { L.lista.remove(); L.lista = null; const b = L.novo.faixa.querySelector('.nm-conta'); if (b) b.setAttribute('aria-expanded', 'false'); } }
+  function abrirLista(L) {
+    const d = L.dif, cx = h('input', { type: 'checkbox', onchange: () => { L.semMarcas = !cx.checked; pintar(L); } }); cx.checked = !L.semMarcas;
+    const img = (ps, qual) => ps.length ? h('p', { class: 'nm-lista-av' }, `⚠ Memorial ${qual}: ${ps.length === 1 ? `a página ${ps[0]} é imagem e não foi comparada` : `as páginas ${ps.join(', ')} são imagem e não foram comparadas`}. Confira no olho.`) : null;
+    let item = null; const linhas = [];
+    d.mudancas.forEach((m, k) => {
+      if (m.item !== item) { item = m.item; linhas.push(h('h4', {}, item ? 'Item ' + item : 'Primeira página')); }
+      linhas.push(h('button', { class: 'nm-mud' + (k === d.k ? ' on' : ''), onclick: () => irMudanca(L, k) }, ...m.partes.map(p => h('span', { class: 'nm-mud-p' },
+        p.rotulo ? h('span', { class: 'nm-mud-r' }, p.rotulo + ' ') : null, p.de ? h('del', {}, p.de) : h('em', {}, 'acrescentado'), ' → ', p.para ? h('ins', {}, p.para) : h('em', {}, 'retirado')))));
+    });
+    L.lista = h('div', { class: 'nm-lista', role: 'dialog', 'aria-label': 'O que mudou' }, h('label', {}, cx, 'Marcar as mudanças nas folhas'),
+      img(d.imagens.novo, 'novo'), img(d.imagens.ant, 'anterior'), ...linhas, h('p', { class: 'muted small' }, 'Compara só o texto. Figuras, desenhos e assinaturas não entram.'));
+    L.novo.faixa.after(L.lista); L.lista.style.top = L.novo.faixa.offsetTop + L.novo.faixa.offsetHeight + 'px';
+    const on = L.lista.querySelector('.on'); if (on) on.scrollIntoView({ block: 'center' });
+    const b = L.novo.faixa.querySelector('.nm-conta'); if (b) b.setAttribute('aria-expanded', 'true');
+  }
+
+  // ---------- 5) revisão e LEO Review ----------
   const REV = ligar(Norma.painelMemorial, 'ma', document.body, () => ({ protocolo: S ? S.protocolo : '', n: S ? S.analise_n : 0 }));
   function abrirRevisao() {
     if (!S || !(S.analise_n > 1)) return;
