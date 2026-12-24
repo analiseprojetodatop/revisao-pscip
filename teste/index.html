@@ -6819,9 +6819,9 @@ async function anDoSiapi(id) {
 // Dois caminhos: Ferramentas ▾ › "Análises anteriores ao Drive" (todos os de "Em análise", com lista e confirmação)
 // e, sozinho, depois que um retorno vai ao Drive pela triagem ou por "Mandar ao Drive a partir do SIAPI".
 //
-// Qual documento é de qual análise: só pelas DATAS. O número do bloco do SIAPI não é confiável (AP8229: o bloco 3 é mais antigo que o 2).
+// Qual documento é de qual análise: só pelas DATAS. O nome do relatório e o número do bloco do SIAPI não é confiável (AP8229: o bloco 3 é mais antigo que o 2).
 // O projetista envia, o analista responde com o "Nº Relatório de análise". Então a Nª análise é o que foi enviado depois do (N−1)º relatório
-// e até o Nº relatório. Sem os dois relatórios, ou com as datas fora de ordem, não adivinha: pula e diz o motivo.
+// e até o Nº relatório. Sem os dois relatórios, ou se a conta não bater, não adivinha: pula e diz o motivo.
 //
 // O que nunca acontece aqui: mexer em pasta que já tem análise ou documentos, criar pasta igual ou acima da análise mais recente do Drive,
 // trocar ou apagar arquivo, disparar análise. A pasta antiga leva historico_siapi.json (e não analise_auto.json nem pendencias.json,
@@ -6833,19 +6833,29 @@ const HI = { plano: null, enviando: false, parar: false, fila: Promise.resolve()
 
 // ---------- 1) o que valia em cada análise ----------
 const hiFimDoDia = iso => /\d{2}:\d{2}/.test(iso) && !/ 00:00(:00)?$/.test(iso) ? iso : iso.slice(0, 10) + ' 23:59:59';
-// nº do relatório → { anexo, em }. O mesmo número anexado duas vezes: vale o último.
-function hiRelatorios(proc) {
-  const por = new Map();
+// nº da análise → { anexo, em, numero } do relatório que a respondeu. n = análise atual do processo.
+// O nome também não é confiável (AP7963: os três relatórios chamam "1º Relatório de análise"). Então conta pela data: cada relatório que veio
+// depois de documento novo fecha uma análise; relatório reanexado sem documento novo é correção, e vale o último.
+// Só vale a contagem se der as n−1 análises anteriores. Se não der, falta relatório: vale o número do nome, se nenhum se repetir em análises diferentes.
+function hiRelatorios(proc, n) {
+  const vistos = new Set(), rels = [], envios = proc.anexos.filter(a => !T_RE_REL.test(a.chave)).map(a => tDataIso(a.data)).filter(Boolean);
   for (const a of (proc.relatorios || []).concat(proc.anexos)) {
-    const m = T_RE_REL.exec(a.chave), em = m && tDataIso(a.data); if (!em) continue;
-    const r = { anexo: a, em: hiFimDoDia(em) }, u = por.get(+m[1]);
-    if (!u || r.em > u.em) por.set(+m[1], r);
+    const m = T_RE_REL.exec(a.chave), em = tDataIso(a.data); if (!(m || a.deRelatorios) || !em || vistos.has(a.caminho || a)) continue;
+    vistos.add(a.caminho || a); rels.push({ anexo: a, em: hiFimDoDia(em), numero: m ? +m[1] : null });
   }
-  return por;
+  rels.sort((x, y) => x.em.localeCompare(y.em));
+  const fecha = [];   // um por análise, na ordem das datas
+  for (const r of rels) { const u = fecha.at(-1); if (u && !envios.some(d => d > u.em && d <= r.em)) fecha.pop(); fecha.push(r); }
+  if (fecha.length === n - 1) return new Map(fecha.map((r, i) => [i + 1, r]));
+  const nums = fecha.map(r => r.numero);
+  if (nums.includes(null) || new Set(nums).size < nums.length) return new Map();
+  return new Map(rels.filter(r => r.numero).map(r => [r.numero, r]));
 }
 // documentos da análise k: { docs: [{ nome, anexo, de }], relatorio, relAnterior } ou { motivo }. de = análise em que o documento foi enviado
-function hiDaAnalise(proc, k) {
-  const rels = hiRelatorios(proc), falta = [k - 1, k].filter(i => i > 0 && !rels.has(i));
+function hiDaAnalise(proc, k, n) {
+  const rels = hiRelatorios(proc, n);
+  if (!rels.size && (proc.relatorios || []).length) return { motivo: `os relatórios do SIAPI têm nomes repetidos ou sem número, e a quantidade não bate com as ${n - 1} análises anteriores` };
+  const falta = [k - 1, k].filter(i => i > 0 && !rels.has(i));
   if (falta.length) return { motivo: `o SIAPI não tem o ${falta.map(i => i + 'º').join(' nem o ')} relatório, e sem a data dele não dá para saber o que é da ${k}ª análise` };
   for (let i = 2; i <= k; i++) if (rels.has(i) && rels.has(i - 1) && rels.get(i).em <= rels.get(i - 1).em) return { motivo: `as datas do ${i - 1}º e do ${i}º relatório estão fora de ordem no SIAPI` };
   const data = a => tDataIso(a.data), ini = k > 1 ? rels.get(k - 1).em : '', fim = rels.get(k).em;
@@ -6864,7 +6874,7 @@ function hiDaAnalise(proc, k) {
   // os outros (carta, FAT, comprovantes): só os enviados nesta análise
   for (const a of novos) if (!tDocDe(a.chave)) por(tNomeArq(a), a);
   if (!docs.some(d => d.nome === 'PSCIP')) return { motivo: `não há pranchas do PSCIP enviadas até o ${k}º relatório` };
-  return { docs, relatorio: rels.get(k).anexo, relAnterior: k > 1 ? rels.get(k - 1).anexo : null };
+  return { docs, relatorio: rels.get(k).anexo, numero: rels.get(k).numero, relAnterior: k > 1 ? rels.get(k - 1).anexo : null };
 }
 
 // ---------- 2) o que falta no Drive ----------
@@ -6946,8 +6956,8 @@ function hiHist(id, r) {
 function hiCompletar(c, proc) {
   return hiNaVez(async () => {
     try {
-      const faltam = hiFaltam((await hiNoDrive([c.protocolo])).get(c.protocolo.toUpperCase())); if (!faltam.length) return;
-      const l = faltam.map(k => ({ k, ...hiDaAnalise(proc, k) })), vai = l.filter(x => x.docs), fora = l.filter(x => !x.docs);
+      const dr = (await hiNoDrive([c.protocolo])).get(c.protocolo.toUpperCase()), faltam = hiFaltam(dr), n = Math.max(c.analise_n || 1, dr?.max || 0); if (!faltam.length) return;
+      const l = faltam.map(k => ({ k, ...hiDaAnalise(proc, k, n) })), vai = l.filter(x => x.docs), fora = l.filter(x => !x.docs);
       const r = vai.length ? await hiEnviar(c, vai, t => aviso(`Análises anteriores de ${c.protocolo} ao Drive: ${t}…`, 'info', 4000)) : { feitas: [], faltou: [] };
       const nota = [...r.faltou, ...fora.map(x => `${x.k}ª análise não foi: ${x.motivo}`)];
       if (r.feitas.length || nota.length) aviso(`${c.protocolo}: ` + (r.feitas.length ? `${hiLista(r.feitas)} análise também ${r.feitas.length > 1 ? 'estão' : 'está'} no Drive.` : 'as análises anteriores não foram ao Drive.') + (nota.length ? ' ' + nota.join('. ') + '.' : ''), nota.length ? 'erro' : 'ok', 12000);
@@ -6970,7 +6980,7 @@ async function hiMontarPlano() {
     if (!faltam.length) continue;   // 1ª análise, já completo ou sem a atual
     try {
       const proc = await tProcessoSiapi(c);
-      for (const k of faltam) { const d = hiDaAnalise(proc, k); (d.docs ? item.vai : item.fora).push({ k, ...d }); }
+      for (const k of faltam) { const d = hiDaAnalise(proc, k, Math.max(c.analise_n || 1, dr.max)); (d.docs ? item.vai : item.fora).push({ k, ...d }); }
     } catch (e) {
       if (HI_PARA.test(e.message)) throw e;   // sem SIAPI, os outros dariam o mesmo erro
       item.motivo = e.message;
@@ -6981,7 +6991,7 @@ async function hiMontarPlano() {
 function hiDesenhar() {
   const corpo = $('#hi-corpo'), p = HI.plano || [], vai = p.filter(x => x.vai.length), pula = p.filter(x => x.motivo || x.fora.length);
   corpo.innerHTML = '';
-  const docs = a => h('details', { class: 'small' }, h('summary', {}, h('b', {}, tNomeAnalise(a.k)), ` · ${a.docs.length} documentos · respondida em ${hiDia(a.relatorio.data)}`),
+  const docs = a => h('details', { class: 'small' }, h('summary', {}, h('b', {}, tNomeAnalise(a.k)), ` · ${a.docs.length} documentos · respondida em ${hiDia(a.relatorio.data)}` + (a.numero === a.k ? '' : ` (no SIAPI, o relatório se chama "${a.relatorio.tipo}")`)),
     h('ul', {}, a.docs.map(d => h('li', {}, `${d.nome}.${d.anexo.ext}, enviado em ${hiDia(d.anexo.data)}` + (d.de < a.k ? ` (não foi reenviado: vale o da ${d.de}ª)` : '')))));
   const cx = x => h('input', { type: 'checkbox', checked: x.marcado, disabled: HI.enviando || !!x.res, 'aria-label': `Enviar ${x.protocolo}`, onchange: e => { x.marcado = e.target.checked; hiBotao(); } });
   corpo.append(h('h3', {}, `Vai enviar (${vai.length})`),
@@ -9968,11 +9978,8 @@ const Comparar = (() => {
     const todos = proc.anexos.filter(a => a.chave.startsWith('anexo b') && a.ext === 'pdf' && !vistos.has(a.caminho) && vistos.add(a.caminho))
       .sort((x, y) => data(y).localeCompare(data(x)));
     // o que o analista leu na análise anterior foi enviado antes do relatório dela
-    const rels = (proc.relatorios || []).concat(proc.anexos).filter(a => +(T_RE_REL.exec(a.chave) || [])[1] === n - 1 && a.data).map(data).sort();
-    if (rels.length) {
-      const dia = rels[rels.length - 1], corte = /\d{2}:\d{2}/.test(dia) && !/ 00:00$/.test(dia) ? dia : dia.slice(0, 10) + ' 23:59:59';
-      const a = todos.find(x => data(x) <= corte); if (a) return { anexo: a, certo: true };
-    }
+    const corte = hiRelatorios(proc, n).get(n - 1)?.em, lido = corte && todos.find(x => data(x) <= corte);
+    if (lido) return { anexo: lido, certo: true };
     // sem relatório: tira o deste retorno (os "Em análise" ou, sem esse status, o mais novo) e fica com o seguinte
     const atual = todos.find(tEmAnalise) || (todos.length > 1 ? todos[0] : null);
     const antes = atual ? todos.filter(x => !tEmAnalise(x) && data(x) < data(atual)) : todos;
