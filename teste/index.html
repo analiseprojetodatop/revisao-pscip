@@ -10819,7 +10819,7 @@ function mudFabrica() {
   }
   // traços e textos da prancha em mm de papel
   function extrair(p, tipo) {
-    const s = [], textos = [], imgs = [], branco = c => !!c && c[0] > 249 && c[1] > 249 && c[2] > 249;
+    const s = [], textos = [], ocultos = [], imgs = [], branco = c => !!c && c[0] > 249 && c[1] > 249 && c[2] > 249;
     // branco só se vê em cima de uma área pintada (letra e seta das placas); no papel, é máscara de texto e não conta
     const areas = new Map(), Q = 10, faixa = (a, b) => [Math.floor(a / Q), Math.floor(b / Q)];
     const pintar = (b, cor) => { if ((b[2] - b[0]) * (b[3] - b[1]) < 1) return; const [x0, x1] = faixa(b[0], b[2]), [y0, y1] = faixa(b[1], b[3]), a = { b, branca: branco(cor) }; if ((x1 - x0) * (y1 - y0) > 40000) return; for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = x * 100003 + y, l = areas.get(k); if (l) l.push(a); else areas.set(k, [a]); } };
@@ -10847,7 +10847,7 @@ function mudFabrica() {
       };
       for (const o of p.des) {
         cx = caixa(o.corte); const n0 = s.length;
-        if (o.t === 'x') { const m = o.m, k = K; const x = (o.x * m[0] + o.y * m[2] + m[4]) * k, y = (o.x * m[1] + o.y * m[3] + m[5]) * k; const w = o.larg * Math.hypot(m[0], m[1]) * k, r = Math.atan2(m[1], m[0]), xm = x + Math.cos(r) * w / 2, ym = y + Math.sin(r) * w / 2; if (o.s.trim() && vis(xm, ym) && (!branco(o.cor) || sobrePintado(xm, ym))) textos.push({ s: o.s.trim(), x, y, h: o.em * Math.hypot(m[2], m[3]) * k, w, r }); continue; }
+        if (o.t === 'x') { const m = o.m, k = K; const x = (o.x * m[0] + o.y * m[2] + m[4]) * k, y = (o.x * m[1] + o.y * m[3] + m[5]) * k; const w = o.larg * Math.hypot(m[0], m[1]) * k, r = Math.atan2(m[1], m[0]), xm = x + Math.cos(r) * w / 2, ym = y + Math.sin(r) * w / 2; if (o.s.trim() && vis(xm, ym)) (!branco(o.cor) || sobrePintado(xm, ym) ? textos : ocultos).push({ s: o.s.trim(), x, y, h: o.em * Math.hypot(m[2], m[3]) * k, w, r, br: branco(o.cor) }); continue; }
         if (!o.ops) continue;
         const m = o.m, n = []; let x = 0, y = 0, sx = 0, sy = 0; const X = i => (n[i] * m[0] + n[i + 1] * m[2] + m[4]) * K, Y = i => (n[i] * m[1] + n[i + 1] * m[3] + m[5]) * K;
         if (o.t === 'i') {
@@ -10875,8 +10875,8 @@ function mudFabrica() {
           const n = Math.max(3, Math.ceil((a1 - a0) / (Math.PI / 12))); let u = null;
           for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, q = [cx + ra * Math.cos(a) * Math.cos(rot) - rb * Math.sin(a) * Math.sin(rot), cy + ra * Math.cos(a) * Math.sin(rot) + rb * Math.sin(a) * Math.cos(rot)]; if (u) ad(u[0], u[1], q[0], q[1]); u = q; }
         } else if (o.t === 'X' && o.s && o.s.trim()) {
-          const h = Math.max(0.05, (o.f?.altura || 0) * k), t = { s: o.s.trim(), x: X(o.p), y: Y(o.p), h, w: o.largura > 0 ? o.largura * k : h * 0.5 * o.s.length, mini: o.f?.altura > 0, ws: o.largura > 0 ? 0 : (o.f?.larg || 1024) / 1024, r: (o.f?.rot || 0) / 65536 * 2 * Math.PI };
-          if (!branco(o.cor) || sobrePintado(t.x + Math.cos(t.r) * t.w / 2, t.y + Math.sin(t.r) * t.w / 2)) textos.push(t);
+          const h = Math.max(0.05, (o.f?.altura || 0) * k), t = { s: o.s.trim(), x: X(o.p), y: Y(o.p), h, w: o.largura > 0 ? o.largura * k : h * 0.5 * o.s.length, br: branco(o.cor), mini: o.f?.altura > 0, ws: o.largura > 0 ? 0 : (o.f?.larg || 1024) / 1024, r: (o.f?.rot || 0) / 65536 * 2 * Math.PI };
+          (!t.br || sobrePintado(t.x + Math.cos(t.r) * t.w / 2, t.y + Math.sin(t.r) * t.w / 2) ? textos : ocultos).push(t);
         }
         else if (o.t === 'I') imgs.push({ cx: [Math.min(X(o.a), X(o.b)), Math.min(Y(o.a), Y(o.b)), Math.max(X(o.a), X(o.b)), Math.max(Y(o.a), Y(o.b))], m: marca(o.dados || o.bits?.dados) });
         let tris; if (o.t === 'T') { tris = []; for (let j = 0; j + 2 < o.p.length; j++) { const [a, b, c] = [o.p[j], o.p[j + 1], o.p[j + 2]].map(q => [X(q), Y(q)]); tris.push([...a, ...b, ...b, ...c, ...c, ...a]); } }
@@ -10888,7 +10888,7 @@ function mudFabrica() {
     for (let i = textos.length - 1; i >= 0; i--) if (textos[i].h > 0.05 && textos[i].h < 0.4 || textos[i].h <= 0.05 && textos[i].mini) textos.splice(i, 1);
     // tira repetidos exatos
     const v = new Set(), r = []; for (let i = 0; i < s.length; i += 4) { let a = s[i], b = s[i + 1], c = s[i + 2], d = s[i + 3]; if (a > c || (a === c && b > d)) { [a, c] = [c, a];[b, d] = [d, b]; } const q = Math.round(a * 20) + ',' + Math.round(b * 20) + ',' + Math.round(c * 20) + ',' + Math.round(d * 20); if (!v.has(q)) { v.add(q); r.push(a, b, c, d); } }
-    return { w: p.w, h: p.h, s: Float64Array.from(r), textos, imgs, vps: (p.vps || []).map(x => x.esc * p.k), janelas: tipo === 'xps' ? [] : (p.vps || []).filter(v => v.pts.length > 2).map(v => { const x = v.pts.map(q => q[0] * p.k + p.ox), y = v.pts.map(q => q[1] * p.k + p.oy); return { r: v.esc * p.k, b: [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)] }; }) };
+    return { w: p.w, h: p.h, s: Float64Array.from(r), textos, ocultos, imgs, vps: (p.vps || []).map(x => x.esc * p.k), janelas: tipo === 'xps' ? [] : (p.vps || []).filter(v => v.pts.length > 2).map(v => { const x = v.pts.map(q => q[0] * p.k + p.ox), y = v.pts.map(q => q[1] * p.k + p.oy); return { r: v.esc * p.k, b: [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)] }; }) };
   }
   // grade de traços para perguntar "tem tinta aqui, nesta direção?"
   function grade(F) {
@@ -11155,7 +11155,8 @@ function mudFabrica() {
       const parte = (l, F, i, I, fs) => { const x = F.s[i] * I.e + I.x, y = F.s[i + 1] * I.e + I.y, dx = (F.s[i + 2] - F.s[i]) * I.e, dy = (F.s[i + 3] - F.s[i + 1]) * I.e; for (const [a, b] of fs) l.push(x + dx * a, y + dy * a, x + dx * b, y + dy * b); };
       const um = { e: 1, x: 0, y: 0 }, entrou = [], pS = [], onde = local(N, r.por, r.ps.map((_, i) => i)), tst = v => ({ T: r.ps[v].T, B: As[r.ps[v].ai] });
       for (let i = 0; i < r.por.length; i++) { const v = r.por[i], q = onde(...meioDe(N, i * 4))[0], fs = menosFaltas(N, i * 4, [...new Set(v >= 0 ? [v, ...q] : q)].map(tst)); if (fs.length) parte(entrou, N, i * 4, um, fs); }
-      const igual = (t, x, y, l) => { const k = nor(t.s), d = Math.max(1, t.h * 0.6); return l.some(o => Math.hypot(o.x - x, o.y - y) < d && nor(o.s) === k); };
+      // letra branca de placa ("20º"): se o fundo pintado mudou um pouco, ela conta como visível só numa das folhas, mas está nas duas
+      const igual = (t, x, y, F) => { const k = nor(t.s), d = Math.max(1, t.h * 0.6); return (t.br ? F.textos.concat(F.ocultos) : F.textos).some(o => Math.hypot(o.x - x, o.y - y) < d && nor(o.s) === k); };
       const saiu = [], tSai = [];
       // o que saiu junto de um pedaço que não fica ali na folha nova (detalhe tirado, carimbo que andou) só faz sentido na anterior
       const alheio = (q, x, y) => { if (x < 0 || y < 0 || x > N.w || y > N.h) return true; const [l, d] = onde(x, y); return d < 12 && !l.includes(q); };
@@ -11166,14 +11167,14 @@ function mudFabrica() {
           const [q, d] = acha(...meioDe(A, i * 4)); if (u[i] < 0 && d > 2 && (dono[ai] !== ni || res.some((o, j) => j !== ni && o.uso[ai][i] >= 0))) continue;
           const v = u[i], fs = menosFaltas(A, i * 4, [...new Set(v >= 0 ? [v, ...q] : q)].map(p => ({ T: inv[p], B: N, q: p }))); if (fs.length) { const n = saiu.length; parte(saiu, A, i * 4, inv[fs.q], fs); const f = alheio(fs.q, saiu[n], saiu[n + 1]) ? fs.q : -1; for (let j = n; j < saiu.length; j += 4) pS[j] = f; }
         }
-        A.textos.forEach((t, j) => { if (r.t.uso[ai][j]) return; const [q, d] = acha(t.x, t.y); if (d > 2 && (dono[ai] !== ni || res.some((o, z) => z !== ni && o.t.uso[ai][j]))) return; const I = inv[q[0]], x = t.x * I.e + I.x, y = t.y * I.e + I.y; if (!igual(t, x, y, N.textos)) tSai.push({ ...t, x, y, h: t.h * I.e, w: t.w * I.e, ai, so: alheio(q[0], x, y) ? q[0] : -1 }); });
+        A.textos.forEach((t, j) => { if (r.t.uso[ai][j]) return; const [q, d] = acha(t.x, t.y); if (d > 2 && (dono[ai] !== ni || res.some((o, z) => z !== ni && o.t.uso[ai][j]))) return; const I = inv[q[0]], x = t.x * I.e + I.x, y = t.y * I.e + I.y; if (!igual(t, x, y, N)) tSai.push({ ...t, x, y, h: t.h * I.e, w: t.w * I.e, ai, so: alheio(q[0], x, y) ? q[0] : -1 }); });
       }
       // imagens: mesmo arquivo no mesmo lugar (as de fora do desenho são comparadas só entre si)
       const iEnt = [], iSai = [], mesmo = (a, I, b) => a.cx.every((v, j) => Math.abs(v * I.e + (j % 2 ? I.y : I.x) - b.cx[j]) < 1.5) && a.m === b.m;
       for (const a of N.imgs) if (!r.ps.some(p => As[p.ai].imgs.some(o => mesmo(a, p.T, o)))) iEnt.push(a.cx);
       const noutra = a => res.some((o, j) => j !== ni && o.ps.some(p => p.ai === b.ai && Ns[j].imgs.some(q => mesmo(a, INV(p.T), q))));   // folha antiga dividida em duas
       for (const a of As[b.ai].imgs) if (!noutra(a) && !r.ps.some(p => p.ai === b.ai && N.imgs.some(o => mesmo(a, INV(p.T), o)))) { const I = INV(r.ps[local(As[b.ai], r.uso[b.ai], r.ps.map((_, i) => i).filter(i => r.ps[i].ai === b.ai))((a.cx[0] + a.cx[2]) / 2, (a.cx[1] + a.cx[3]) / 2)[0][0]].T); iSai.push(a.cx.map((v, j) => v * I.e + (j % 2 ? I.y : I.x))); }
-      const tEnt = r.t.entrou.map(i => N.textos[i]).filter(t => { const p = r.ps[onde(t.x, t.y)[0][0]]; return !igual(t, t.x * p.T.e + p.T.x, t.y * p.T.e + p.T.y, As[p.ai].textos); });
+      const tEnt = r.t.entrou.map(i => N.textos[i]).filter(t => { const p = r.ps[onde(t.x, t.y)[0][0]]; return !igual(t, t.x * p.T.e + p.T.x, t.y * p.T.e + p.T.y, As[p.ai]); });
       // texto que só mudou de posição existe nas duas folhas na mesma quantidade: novo = false. Cada folha antiga conta sozinha (o carimbo se repete em todas)
       const conta = l => { const m = new Map(); for (const t of l) { const k = nor(t.s); m.set(k, (m.get(k) || 0) + 1); } return m; }, nN = conta(N.textos), nA = new Map([...new Set(r.ps.map(p => p.ai))].map(ai => [ai, conta(As[ai].textos)]));
       const quantos = (m, t) => m.get(nor(t.s)) || 0, naPlanta = plantas(N), plantaAnt = new Map();
@@ -11275,20 +11276,23 @@ const CompPranchas = (() => {
     return c;
   }
   // separa o que o analista precisa ver (planta e textos trocados) do resto (moldura, carimbo, tabela, legenda, detalhe, exportação)
-  function arrumarLista(F, folha, refeita, f) {
+  async function arrumarLista(e, F, folha, refeita, f) {
     const novos = (l, ks) => [...new Set(ks.filter(i => l[i].novo).map(i => l[i].s.replace(/\s+/g, ' ')).filter(t => /[\p{L}\d]/u.test(t)))].join(' · ');
-    const l = [], resto = [], iguais = [];
+    const l = [], resto = [], iguais = []; let esperou = false, semFoto = 0;
     for (const q of F.lugares) {
       q.antes = novos(F.tSai, q.tSai); q.agora = novos(F.tEnt, q.tEnt);
       q.grupo = q.antes || q.agora ? (q.planta ? 'planta' : 'texto') : q.planta && (q.L > PEQUENA || q.tEnt.length + q.tSai.length) ? 'planta' : 'resto';
-      if (q.igual || igualNaTela(F, q, f)) q.grupo = 'igual';
+      let foto = q.igual || igualNaTela(F, q, f);
+      if (foto === null && !esperou) { esperou = true; await figuras(e, f, [...new Set(F.lugares.map(o => o.de))]); if (!valido(e)) return null; }
+      if (foto === null && (foto = igualNaTela(F, q, f)) === null) semFoto++;
+      if (foto) q.grupo = 'igual';
       const area = c => (c[2] - c[0]) * (c[3] - c[1]), grande = area(q.cx) > 0.25 * folha.w * folha.h, trocados = [...q.tEnt.map(i => F.tEnt[i]), ...q.tSai.map(i => F.tSai[i])].filter(t => t.novo);
       if (trocados.length && (grande || q.grupo === 'texto')) q.cx = caixaTextos(trocados);   // a moldura fica só nos textos trocados
       else if (grande) q.grupo = 'resto';   // moldura da folha ou desenho todo refeito: não aponta lugar nenhum
       (q.grupo === 'igual' ? iguais : q.grupo === 'resto' ? resto : l).push(q);
     }
     l.sort((a, b) => (a.grupo === 'texto') - (b.grupo === 'texto'));   // planta primeiro
-    return { ...F, l, resto, iguais, refeita };
+    return { ...F, l, resto, iguais, refeita, semFoto };
   }
   // f: { id, name, n } do Drive ou { name, blob } do computador
   async function comparar(f, sel, vista) {
@@ -11310,7 +11314,9 @@ const CompPranchas = (() => {
       dizer(0, Ns.length);
       const r = await contas(As, Ns, dizer); if (!valido(e)) return;
       e.semPar = r.semPar;
-      e.folhas = r.folhas.map((x, i) => x.par < 0 ? { nova: true, l: [], resto: [], iguais: [], movidos: [] } : arrumarLista(x, V.arq.pranchas[i], x.entrou.length > tracos[i] / 2, i));
+      const folhas = [];
+      for (const [i, x] of r.folhas.entries()) { folhas.push(x.par < 0 ? { nova: true, l: [], resto: [], iguais: [], movidos: [] } : await arrumarLista(e, x, V.arq.pranchas[i], x.entrou.length > tracos[i] / 2, i)); if (!valido(e)) return; }
+      e.folhas = folhas;
       if (sel && e.folhas[sel.f]?.l[sel.i]) e.sel = sel;
       e.total = e.folhas.reduce((s, x) => s + x.l.length, 0);
       const parado = vista && V.vista === vista;   // F5: a vista guardada já era a da metade da tela
@@ -11399,21 +11405,39 @@ const CompPranchas = (() => {
   // ---------- conferência pela imagem ----------
   // O mesmo desenho pode vir como texto num arquivo e como traço ou figura no outro ("20º" da placa S17). Quando só um lado tem o texto
   // (ou os dois têm as mesmas letras, repartidas de outro jeito),
-  // desenha os dois recortes e compara de letra em letra, sem ligar para cor, nitidez ou um pequeno deslocamento. Na dúvida, false
+  // desenha os dois recortes e compara de letra em letra, sem ligar para cor, nitidez ou um pequeno deslocamento.
+  // Na dúvida, false; null = não deu para ver a imagem (figura ainda abrindo ou navegador que não deixa ler o desenho)
   function igualNaTela(F, q, f) {
     const novos = [...q.tEnt.map(i => F.tEnt[i]), ...q.tSai.map(i => F.tSai[i])].filter(t => t.novo); const signos = t => [...t.replace(/[\s·]/g, '')].sort().join('');
     if (!novos.length || q.antes && q.agora && signos(q.antes) !== signos(q.agora) || q.soAnt || q.img) return false;
     const hs = novos.map(t => t.h), h = Math.min(...hs), b = caixaTextos(novos), M = 0.15 * h, folga = 0.6 * h, c = [b[0] - M, b[1] - M, b[2] + M, b[3] + M], w = c[2] - c[0], a = c[3] - c[1];
     if (h < 0.5 || Math.max(...hs) > 3 * h || Math.max(w, a) > 60 || [0, 1].some(k => q.cx[k] < b[k] - 0.7 * h || q.cx[k + 2] > b[k + 2] + 0.7 * h)) return false;   // há desenho mudado fora do texto
     const s = Math.max(6, Math.min(40, 16 / h)), T = q.T, n = Math.round(folga * s), W = Math.ceil(w * s), H = Math.ceil(a * s); if (W * H > 4e5) return false;
-    const foto = () => { const p = vPreparar(V.pi); if (p.imgs?.some(m => !m.bm) || V.arq.tipo === 'xps' && (!p.bms || [...p.bms.values()].some(m => !m.bm))) return null;   // figura ainda abrindo
-      const cv = document.createElement('canvas'); cv.width = W + 2 * n; cv.height = H + 2 * n; const g = cv.getContext('2d', { willReadFrequently: true }); vDesenharFolha(g, 1);
+    if (!leTela()) return null;
+    const foto = () => {
+      const v = V.vista, falta = c => c[2] >= v.x && c[0] <= v.x + (W + 2 * n) / v.s && c[3] >= v.y - (H + 2 * n) / v.s && c[1] <= v.y, p = vPreparar(V.pi);
+      if (V.arq.tipo === 'xps' ? p.grupos.some(o => o.img && falta(o.cx) && !p.bms?.get(o.img)?.bm) : p.imgs.some(m => !m.bm && falta([m.x0, m.y0, m.x1, m.y1]))) return null;
+      const cv = document.createElement('canvas'); cv.width = W + 2 * n; cv.height = H + 2 * n; const g = cv.getContext('2d', { willReadFrequently: true });
+      g.textRendering = 'geometricPrecision';   // sem ajuste da letra ao pixel, que em alguns computadores muda a forma dela conforme a posição
+      vDesenharFolha(g, 1);
       const d = g.getImageData(0, 0, cv.width, cv.height).data, o = new Float32Array(cv.width * cv.height); for (let i = 0; i < o.length; i++) o[i] = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11) / 255; return borrar(o, cv.width, cv.height, 1); };
     const g = [V.pi, V.vista, V.camOff, V.escuro], x = c[0] - folga, y = c[3] + folga; let N, A;
     try { V.pi = f; V.vista = { s, x, y }; V.camOff = new Set(); V.escuro = false; N = foto(); A = noVelho(E.velho, q.de, { s: s / T.e, x: x * T.e + T.x, y: y * T.e + T.y }, foto); } finally { [V.pi, V.vista, V.camOff, V.escuro] = g; }
-    if (!N || !A) return false;
+    if (!N || !A) return null;
     let m = 1; const L = Math.max(4, Math.round(s * h * 0.7)); for (let dx = -n; dx <= n; dx++) for (let dy = -n; dy <= n; dy++) m = Math.min(m, piorPedaco(N, A, W, H, n, dx, dy, L, m));
     q.dif = m; return m < IGUAL;
+  }
+  // alguns navegadores (proteção de privacidade) devolvem o desenho em branco ou embaralhado
+  let le = null;
+  function leTela() {
+    if (le === null) try { const g = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, 8, 8); g.fillStyle = '#204080'; g.fillRect(0, 0, 4, 8); const d = g.getImageData(0, 0, 8, 8).data; le = d.every((v, i) => Math.abs(v - (i % 32 < 16 ? [32, 64, 128, 255][i % 4] : 255)) < 5); } catch (x) { le = false; }
+    return le;
+  }
+  // abre as figuras da folha nova e das anteriores que ela usa; espera no máximo 8 s
+  async function figuras(e, f, velhas) {
+    const abrir = i => { const c = vPreparar(i); if (V.arq.tipo === 'xps' && !c.bms) vImagensXps(c); return c; }, pronta = c => c.imgs.every(m => m.bm) && [...(c.bms?.values() || [])].every(m => m.bm || m.falhou);
+    const l = [abrir(f), ...velhas.filter(i => e.velho.arq.pranchas[i]).map(i => noVelho(e.velho, i, V.vista, () => abrir(i)))];
+    for (const fim = performance.now() + 8000; valido(e) && performance.now() < fim && !l.every(pronta);) await new Promise(ok => setTimeout(ok, 30));
   }
   function borrar(o, W, H, r) {
     const t = new Float32Array(o.length); for (const [de, para, n, m, u, v] of [[o, t, W, H, 1, W], [t, o, H, W, W, 1]]) for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { let q = 0, k = 0; for (let z = Math.max(0, i - r); z <= Math.min(n - 1, i + r); z++) { q += de[j * v + z * u]; k++; } para[j * v + i * u] = q / k; }
@@ -11526,6 +11550,7 @@ const CompPranchas = (() => {
     if (F.nova) { cx.append(h('p', { class: 'mp-av' }, '⚠ Não achei esta folha na análise anterior: é nova ou foi toda refeita. Confira por inteiro.')); return cx; }
     if (outraEscala(F)) cx.append(h('p', { class: 'mp-av' }, `⚠ O desenho desta folha está ${F.geral.escala.toFixed(2).replace('.', ',')}× o tamanho do anterior no papel. Confira se a escala escrita também mudou.`));
     if (F.refeita) cx.append(h('p', { class: 'mp-av' }, '⚠ Mais da metade desta folha é diferente da anterior. A lista fica longa: confira a folha por inteiro.'));
+    if (F.semFoto) cx.append(h('p', { class: 'mp-av' }, `⚠ Não consegui comparar a imagem de ${F.semFoto} item(ns) desta folha neste navegador. Eles ficaram na lista: confira se mudaram mesmo.`));
     if (!F.l.length) cx.append(h('p', { class: 'small muted' }, F.resto.length || F.movidos.length || F.iguais.length ? 'Nada mudou na planta nem nos textos desta folha. Veja abaixo o resto.' : 'Nada mudou nesta folha.'));
     for (const [g, t] of [['planta', 'Na planta'], ['texto', 'Textos trocados']]) { const l = F.l.map((q, i) => q.grupo === g ? linha(F, q, i) : null).filter(Boolean); if (l.length) cx.append(h('div', { class: 'mp-sec' }, `${t} (${l.length})`), ...l); }
     cx.append(...[
