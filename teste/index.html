@@ -10982,6 +10982,12 @@ function mudFabrica() {
     const livre = () => { idx = idx.filter(i => por[i >> 2] < 0); };
     const testar = (T, ai, passo) => { let c = 0, t = 0; for (let j = 0; j < idx.length; j += passo) { t++; if (coberto(N, idx[j], T, As[ai], TOL, uso[ai], -1) > 0.8) c++; } return t ? c / t : 0; };
     const gastar = p => { const I = INV(p.T), pi = ps.indexOf(p), u = uso[p.ai]; for (const i of todos[p.ai]) if (u[i >> 2] < 0 && coberto(As[p.ai], i, I, N, TOL, por, pi, true) > 0.8) u[i >> 2] = pi; };
+    // o carimbo e a legenda se repetem em todas as folhas: se o pedaço também está na folha par, é com ela que se compara
+    const daBase = (it, mel, ai) => {
+      if (mel.ai === ai) return null; let m = null;
+      for (const T of votar(N, it, As[ai], mel.T.e, null)) { const n = it.filter(i => coberto(N, i, T, As[ai], TOL) > 0.8).length; if (n >= 0.85 * it.length && (!m || n > m.n)) m = { T, ai, n }; }
+      return m;
+    };
     const ruins = [];   // deslocamentos que ganharam a votação mas não formaram nenhum pedaço: tenta os outros
     for (let volta = 0; volta < 12 + ruins.length && idx.length > (volta ? 60 : 0); volta++) {
       let mel = null; const passo = Math.max(1, Math.floor(idx.length / 1200)), base = ps[0];
@@ -11002,7 +11008,7 @@ function mudFabrica() {
         const cx = caixaDe(N, it), L = it.reduce((q, i) => q + Math.hypot(N.s[i + 2] - N.s[i], N.s[i + 3] - N.s[i + 1]), 0);
         const rico = it.length >= 100 && com.length >= 5 && dif >= 20, tabela = it.length >= 12 && dif >= 4 && L > 200 && Math.min(cx[2] - cx[0], cx[3] - cx[1]) > 30;
         if (!rico && !tabela) continue;   // pequeno (um símbolo, uma porta): fica como "saiu" + "entrou"
-        const p = { T: mel.T, ai: mel.ai, n: it.length }; ps.push(p); for (const i of it) por[i >> 2] = ps.length - 1; gastar(p); fez = true;
+        const p = daBase(it, mel, base.ai) || { T: mel.T, ai: mel.ai, n: it.length }; ps.push(p); for (const i of it) por[i >> 2] = ps.length - 1; gastar(p); fez = true;
       }
       if (fez) livre(); else if (ruins.push(mel) > 3) break;
     }
@@ -11010,6 +11016,12 @@ function mudFabrica() {
     // o que sobrou solto mas acompanhou algum pedaço (paredes longas, bordas de tabela)
     for (const p of [...ps].sort((a, b) => b.n - a.n)) { const pi = ps.indexOf(p); const S = new Set(); por.forEach((v, i) => { if (v === pi) S.add(cel(...meioDe(N, i * 4))); }); const pt = i => { if (Math.hypot(N.s[i + 2] - N.s[i], N.s[i + 3] - N.s[i + 1]) > 60) return true; const k = cel(...meioDe(N, i)); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (S.has(k + a * 1009 + b)) return true; return false; }; let c = 0; for (const i of idx) if (por[i >> 2] < 0 && pt(i) && coberto(N, i, p.T, As[p.ai], TOL, uso[p.ai], pi) > 0.8) { por[i >> 2] = pi; c++; } if (c) { p.n += c; gastar(p); livre(); } }
     ps.forEach((p, pi) => { const l = []; por.forEach((v, i) => { const j = i * 4; if (v === pi && (p.base || Math.hypot(N.s[j + 2] - N.s[j], N.s[j + 3] - N.s[j + 1]) <= 60)) l.push(j); }); p.cx = caixaDe(N, l); });
+    // quanto do que está desenhado na caixa do pedaço é mesmo dele
+    ps.forEach((p, pi) => { let meu = 0, tudo = 0; por.forEach((v, i) => { const j = i * 4, [x, y] = meioDe(N, j); if (x < p.cx[0] || x > p.cx[2] || y < p.cx[1] || y > p.cx[3]) return; const L = Math.hypot(N.s[j + 2] - N.s[j], N.s[j + 3] - N.s[j + 1]); tudo += L; if (v === pi) meu += L; }); p.parte = tudo ? meu / tudo : 0; });
+    // caiu ali por coincidência (letras e traços soltos de outro desenho): não serve de par
+    const fica = ps.map((p, i) => !i || p.parte >= 0.25), novo = ps.map((_, i) => fica[i] ? fica.slice(0, i).filter(Boolean).length : -1);
+    for (const l of [por, ...uso]) for (let i = 0; i < l.length; i++) if (l[i] >= 0) l[i] = novo[l[i]];
+    ps.splice(0, ps.length, ...ps.filter((_, i) => fica[i]));
     return { ps, por, uso };
   }
   // folha quase sem traços (notas, capa, imagem escaneada): o par vem dos textos e das imagens iguais, no deslocamento mais comum
@@ -11103,7 +11115,25 @@ function mudFabrica() {
       return outra && o.g.length > 9 && ruins.length <= o.g.length / 4 && ruins.every(([x, y]) => mesmoDesenho(x, y, Math.max(h, k), 0.38));
     };
     const mudou = (l, js) => o => [...o.g, ...o.ac].some(g => toca(g, l, js));
+    // frase bem diferente na mesma linha da legenda ("REGISTRO DE RECALQUE" por "DAMPER CORTA FOGO"): é texto trocado, mesmo desenhado a traço
+    const nN = lN.filter(o => o.g.length > 4 && mudou(ent, q.jE)(o)), eixo = deitado ? 0 : 1;
+    q.frase = nN.some(o => { const h = o.b[1] - o.b[0]; let m = null; for (const p of lA) { const k = p.b[1] - p.b[0]; if (p.g.length < 5 || Math.abs(o.b[0] + o.b[1] - p.b[0] - p.b[1]) / 2 > 0.6 * h || k / h > 1.5 || h / k > 1.5 || p.fim < o.ini || p.ini > o.fim || !mudou(sai, q.jS)(p)) continue; const d = piorLetra(colunas(o, eixo), colunas(p, eixo)); if (m === null || d < m) m = d; } return m > 0.4; });
     return lN.filter(mudou(ent, q.jE)).every(o => lA.some(p => igual(o, p))) && lA.filter(mudou(sai, q.jS)).every(o => lN.some(p => igual(o, p)));
+  }
+  // a linha de letras vista em fatias finas: em cada uma, em que alturas há tinta
+  function colunas(o, a) {
+    const h = o.b[1] - o.b[0], p = 0.1 * h, st = [...o.g, ...o.ac].flatMap(g => g.s), ini = Math.min(...st.map(q => Math.min(q[a], q[a + 2]))), fim = Math.max(...st.map(q => Math.max(q[a], q[a + 2])));
+    const c = Array.from({ length: Math.ceil((fim - ini) / p) + 1 }, () => new Uint8Array(12));
+    for (const q of st) { const k = Math.max(1, Math.ceil(Math.hypot(q[2] - q[0], q[3] - q[1]) / (p / 2))); for (let i = 0; i <= k; i++) { const u = q[a] + (q[a + 2] - q[a]) * i / k, v = q[1 - a] + (q[3 - a] - q[1 - a]) * i / k, b = Math.floor((v - o.b[0]) / h * 10) + 1; if (b >= 0 && b < 12) c[Math.min(c.length - 1, Math.floor((u - ini) / p))][b] = 1; } }
+    return c;
+  }
+  // alinha duas linhas esticando onde for preciso e devolve a diferença do pior trecho do tamanho de uma letra (0 = igual, 1 = nada a ver)
+  function piorLetra(A, B) {
+    const custo = (a, b) => { let m = 0, t = 0; for (let i = 0; i < 12; i++) { if (a[i]) { t++; if (!(b[i] || b[i - 1] || b[i + 1])) m++; } if (b[i]) { t++; if (!(a[i] || a[i - 1] || a[i + 1])) m++; } } return m / Math.max(t, 4); };
+    const n = A.length, m = B.length, W = m + 1, D = new Float32Array((n + 1) * W).fill(1e9), P = new Uint8Array((n + 1) * W); D[0] = 0;
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) { let d = D[(i - 1) * W + j - 1], p = 0; const x = D[(i - 1) * W + j] + 0.05, y = D[i * W + j - 1] + 0.05; if (x < d) { d = x; p = 1; } if (y < d) { d = y; p = 2; } D[i * W + j] = d + custo(A[i - 1], B[j - 1]); P[i * W + j] = p; }
+    const L = 7, cs = []; for (let i = n, j = m; i > 0 && j > 0;) { cs.push(custo(A[i - 1], B[j - 1])); const p = P[i * W + j]; if (p !== 2) i--; if (p !== 1) j--; }
+    let s = 0, pior = 0; cs.forEach((c, k) => { s += c; if (k >= L) s -= cs[k - L]; if (k >= L - 1) pior = Math.max(pior, s / L); }); return pior;
   }
   // dois desenhinhos iguais depois de esticados para a mesma caixa: todo ponto de um tem traço do outro por perto
   function mesmoDesenho(x, y, h, tol) {
@@ -11118,7 +11148,7 @@ function mudFabrica() {
     const b = ps[0], m = [];
     for (const p of ps.slice(1)) {
       if (!(p.cx[2] > p.cx[0])) continue; const mesmo = p.ai === b.ai && Math.abs(p.T.e - b.T.e) < 1e-4; if (mesmo && Math.hypot(p.T.x - b.T.x, p.T.y - b.T.y) <= TOL) continue;
-      m.push({ cx: p.cx, n: p.n, de: p.ai, T: p.T, escala: b.T.e / p.T.e, dx: mesmo ? (b.T.x - p.T.x) / p.T.e : null, dy: mesmo ? (b.T.y - p.T.y) / p.T.e : null });
+      m.push({ cx: p.cx, n: p.n, parte: p.parte, de: p.ai, T: p.T, escala: b.T.e / p.T.e, dx: mesmo ? (b.T.x - p.T.x) / p.T.e : null, dy: mesmo ? (b.T.y - p.T.y) / p.T.e : null });
     }
     return m.sort((x, y) => y.n - x.n);
   }
@@ -11140,6 +11170,16 @@ function mudFabrica() {
     }
     return (x, y) => boas.has(ch(x, y));
   }
+  // Miolo da folha: por dentro das linhas da moldura, que ficam perto da beira do papel. Fora dele só há moldura, furos e marcas de dobra
+  function miolo(N) {
+    const s = N.s, m = [0, 0, N.w, N.h], H = 0.6 * N.w, V = 0.6 * N.h, bx = Math.min(40, 0.08 * N.w), by = Math.min(40, 0.08 * N.h);
+    for (let i = 0; i < s.length; i += 4) {
+      const dx = Math.abs(s[i + 2] - s[i]), dy = Math.abs(s[i + 3] - s[i + 1]), x = s[i], y = s[i + 1];
+      if (dx < 0.5 && dy > V) { if (x < bx) m[0] = Math.max(m[0], x); else if (x > N.w - bx) m[2] = Math.min(m[2], x); }
+      if (dy < 0.5 && dx > H) { if (y < by) m[1] = Math.max(m[1], y); else if (y > N.h - by) m[3] = Math.min(m[3], y); }
+    }
+    return m;
+  }
   // As, Ns: folhas de extrair(). Devolve uma entrada por folha nova + folhas antigas sem par
   function comparar(As, Ns, progresso) {
     As.forEach(grade); Ns.forEach(grade);
@@ -11157,17 +11197,17 @@ function mudFabrica() {
       for (let i = 0; i < r.por.length; i++) { const v = r.por[i], q = onde(...meioDe(N, i * 4))[0], fs = menosFaltas(N, i * 4, [...new Set(v >= 0 ? [v, ...q] : q)].map(tst)); if (fs.length) parte(entrou, N, i * 4, um, fs); }
       // letra branca de placa ("20º"): se o fundo pintado mudou um pouco, ela conta como visível só numa das folhas, mas está nas duas
       const igual = (t, x, y, F) => { const k = nor(t.s), d = Math.max(1, t.h * 0.6); return (t.br ? F.textos.concat(F.ocultos) : F.textos).some(o => Math.hypot(o.x - x, o.y - y) < d && nor(o.s) === k); };
-      const saiu = [], tSai = [];
+      const saiu = [], tSai = [], dS = [];   // dS: de que pedaço é cada traço que saiu
       // o que saiu junto de um pedaço que não fica ali na folha nova (detalhe tirado, carimbo que andou) só faz sentido na anterior
-      const alheio = (q, x, y) => { if (x < 0 || y < 0 || x > N.w || y > N.h) return true; const [l, d] = onde(x, y); return d < 12 && !l.includes(q); };
+      const alheio = (q, x, y) => { if (x < 0 || y < 0 || x > N.w || y > N.h) return true; const [l, d] = onde(x, y); return d >= 12 ? q > 0 : !l.includes(q); };   // longe de tudo ainda é lugar da folha (pedaço 0)
       for (let ai = 0; ai < As.length; ai++) {
         if (dono[ai] !== ni && ai !== b.ai) continue; const A = As[ai], u = r.uso[ai], meus = r.ps.map((_, i) => i).filter(i => r.ps[i].ai === ai); if (!meus.length) continue;
         const acha = local(A, u, meus), inv = r.ps.map(p => INV(p.T));
         for (let i = 0; i < u.length; i++) {
           const [q, d] = acha(...meioDe(A, i * 4)); if (u[i] < 0 && d > 2 && (dono[ai] !== ni || res.some((o, j) => j !== ni && o.uso[ai][i] >= 0))) continue;
-          const v = u[i], fs = menosFaltas(A, i * 4, [...new Set(v >= 0 ? [v, ...q] : q)].map(p => ({ T: inv[p], B: N, q: p }))); if (fs.length) { const n = saiu.length; parte(saiu, A, i * 4, inv[fs.q], fs); const f = alheio(fs.q, saiu[n], saiu[n + 1]) ? fs.q : -1; for (let j = n; j < saiu.length; j += 4) pS[j] = f; }
+          const v = u[i], fs = menosFaltas(A, i * 4, [...new Set(v >= 0 ? [v, ...q] : q)].map(p => ({ T: inv[p], B: N, q: p }))); if (fs.length) { const n = saiu.length; parte(saiu, A, i * 4, inv[fs.q], fs); const f = alheio(fs.q, saiu[n], saiu[n + 1]) ? fs.q : -1; for (let j = n; j < saiu.length; j += 4) { pS[j] = f; dS[j] = fs.q; } }
         }
-        A.textos.forEach((t, j) => { if (r.t.uso[ai][j]) return; const [q, d] = acha(t.x, t.y); if (d > 2 && (dono[ai] !== ni || res.some((o, z) => z !== ni && o.t.uso[ai][j]))) return; const I = inv[q[0]], x = t.x * I.e + I.x, y = t.y * I.e + I.y; if (!igual(t, x, y, N)) tSai.push({ ...t, x, y, h: t.h * I.e, w: t.w * I.e, ai, so: alheio(q[0], x, y) ? q[0] : -1 }); });
+        A.textos.forEach((t, j) => { if (r.t.uso[ai][j]) return; const [q, d] = acha(t.x, t.y); if (d > 2 && (dono[ai] !== ni || res.some((o, z) => z !== ni && o.t.uso[ai][j]))) return; const I = inv[q[0]], x = t.x * I.e + I.x, y = t.y * I.e + I.y; if (!igual(t, x, y, N)) tSai.push({ ...t, x, y, h: t.h * I.e, w: t.w * I.e, ai, q: q[0], so: alheio(q[0], x, y) ? q[0] : -1 }); });
       }
       // imagens: mesmo arquivo no mesmo lugar (as de fora do desenho são comparadas só entre si)
       const iEnt = [], iSai = [], mesmo = (a, I, b) => a.cx.every((v, j) => Math.abs(v * I.e + (j % 2 ? I.y : I.x) - b.cx[j]) < 1.5) && a.m === b.m;
@@ -11180,15 +11220,22 @@ function mudFabrica() {
       const quantos = (m, t) => m.get(nor(t.s)) || 0, naPlanta = plantas(N), plantaAnt = new Map();
       const mEnt = tEnt.map(t => ({ ...t, novo: [...nA.values()].every(m => quantos(nN, t) > quantos(m, t)) })), mSai = tSai.map(t => ({ ...t, novo: quantos(nA.get(t.ai), t) > quantos(nN, t) }));
       const noCorpo = (c, f) => { const x = (c[0] + c[2]) / 2, y = (c[1] + c[3]) / 2; return f(x, y) && [[0, 1], [0, 3], [2, 1], [2, 3]].filter(([a, b]) => f((c[a] + x) / 2, (c[b] + y) / 2)).length > 1; };   // moldura da folha tem o centro na planta, mas não o corpo
+      // só mudou a moldura: cada traço está fora do miolo da folha em que foi desenhado, ou em cima da linha dele
+      const fora = (l, js, m, T) => js.every(j => { const x0 = l[j] * T.e + T.x, y0 = l[j + 1] * T.e + T.y, x1 = l[j + 2] * T.e + T.x, y1 = l[j + 3] * T.e + T.y; return Math.max(x0, x1) < m[0] + 1 || Math.min(x0, x1) > m[2] - 1 || Math.max(y0, y1) < m[1] + 1 || Math.min(y0, y1) > m[3] - 1; });
+      const naBorda = (q, N, A, T) => !q.img && !q.tEnt.length && !q.tSai.length && fora(entrou, q.jE, N.miolo ||= miolo(N), um) && fora(saiu, q.jS, A.miolo ||= miolo(A), T);
       const lug = lugares(entrou, saiu, tEnt, tSai, iEnt, iSai, (tipo, j) => (tipo === 'sai' ? pS[j] : tipo === 'tSai' ? tSai[j].so : -1) < 0);
-      for (const q of lug) { const p = r.ps[onde((q.cx[0] + q.cx[2]) / 2, (q.cx[1] + q.cx[3]) / 2)[0][0]]; q.T = p.T; q.de = p.ai; q.planta = noCorpo(q.cx, naPlanta); q.igual = mesmaLetra(q, N, As[p.ai], entrou, saiu, INV(p.T)); delete q.jE; delete q.jS; }
+      // o que só saiu é mostrado na anterior pelo pedaço de onde veio, mesmo que na nova aquele ponto tenha ficado vazio
+      const origem = q => { const m = new Map(), v = (k, n) => m.set(k, (m.get(k) || 0) + n); for (const j of q.jS) v(dS[j], Math.hypot(saiu[j + 2] - saiu[j], saiu[j + 3] - saiu[j + 1])); for (const j of q.tSai) v(tSai[j].q, tSai[j].w); return [...m].sort((a, b) => b[1] - a[1])[0]?.[0]; };
+      for (const q of lug) { const so = !q.jE.length && !q.tEnt.length && !q.img ? origem(q) : undefined, p = r.ps[so ?? onde((q.cx[0] + q.cx[2]) / 2, (q.cx[1] + q.cx[3]) / 2)[0][0]]; q.T = p.T; q.de = p.ai; q.so = so !== undefined; q.planta = noCorpo(q.cx, naPlanta); q.borda = naBorda(q, N, As[p.ai], p.T); q.igual = mesmaLetra(q, N, As[p.ai], entrou, saiu, INV(p.T)); delete q.jE; delete q.jS; }
       const soAnt = []; for (const f of new Set([...pS.filter(v => v >= 0), ...tSai.map(t => t.so).filter(v => v >= 0)])) for (const q of lugares([], saiu, [], tSai, [], [], (tipo, j) => (tipo === 'sai' ? pS[j] : tSai[j].so) === f)) {
-        const { T, ai } = r.ps[f]; if (!plantaAnt.has(ai)) plantaAnt.set(ai, plantas(As[ai])); q.T = T; q.de = ai; q.soAnt = true; q.planta = noCorpo(q.cx.map((v, k) => v * T.e + (k % 2 ? T.y : T.x)), plantaAnt.get(ai)); delete q.jE; delete q.jS; soAnt.push(q);
+        const { T, ai } = r.ps[f]; if (!plantaAnt.has(ai)) plantaAnt.set(ai, plantas(As[ai])); q.T = T; q.de = ai; q.soAnt = true; q.borda = !q.tSai.length && fora(saiu, q.jS, As[ai].miolo ||= miolo(As[ai]), T); q.planta = noCorpo(q.cx.map((v, k) => v * T.e + (k % 2 ? T.y : T.x)), plantaAnt.get(ai)); delete q.jE; delete q.jS; soAnt.push(q);
       }
       // uma tira de detalhes que sumiu é um lugar só, mesmo que tenha caído em pedaços diferentes
       const VAO = 10, naAnt = q => q.cx.map((v, k) => v * q.T.e + (k % 2 ? q.T.y : q.T.x)); soAnt.sort((a, b) => b.L - a.L);
+      const toca = (u, v) => !(u[0] > v[2] + VAO || v[0] > u[2] + VAO || u[1] > v[3] + VAO || v[1] > u[3] + VAO);
+      for (let i = 0; i < lug.length; i++) if (lug[i].so && !lug[i].borda && soAnt.some(a => a.de === lug[i].de && !a.borda && toca(naAnt(a), naAnt(lug[i])))) { lug[i].soAnt = true; soAnt.push(...lug.splice(i--, 1)); }
       for (let i = 0; i < soAnt.length; i++) for (let j = i + 1; j < soAnt.length; j++) {
-        const a = soAnt[i], b = soAnt[j], u = naAnt(a), v = naAnt(b); if (a.de !== b.de || u[0] > v[2] + VAO || v[0] > u[2] + VAO || u[1] > v[3] + VAO || v[1] > u[3] + VAO) continue;
+        const a = soAnt[i], b = soAnt[j], u = naAnt(a), v = naAnt(b); if (a.de !== b.de || !a.borda !== !b.borda || !toca(u, v)) continue;
         const I = INV(a.T); a.cx = [Math.min(u[0], v[0]), Math.min(u[1], v[1]), Math.max(u[2], v[2]), Math.max(u[3], v[3])].map((w, k) => w * I.e + (k % 2 ? I.y : I.x)); a.sai += b.sai; a.L += b.L; a.tSai = a.tSai.concat(b.tSai); a.planta ||= b.planta; soAnt.splice(j, 1); j = i;
       }
       lug.push(...soAnt);
@@ -11208,7 +11255,7 @@ const Mudancas = mudFabrica();
 // esquerda. Só lê o Drive: não grava nada e não muda o desenho do arquivo.
 // As contas ficam em mudancas.js e rodam num Worker, para a tela não travar. Só guarda o resultado enquanto o arquivo está aberto.
 const CompPranchas = (() => {
-  const COR = { ent: '#0a9d3c', sai: '#e0162b', mud: '#c2410c', mov: '#1769d2' }, PEQUENA = 5, IGUAL = 0.12;   // PEQUENA: menos de 5 mm de traço no papel
+  const COR = { ent: '#0a9d3c', sai: '#e0162b', mud: '#c2410c', mov: '#1769d2' }, PEQUENA = 5, INTEIRO = 2000, CONTRASTE = 0.1, IGUAL = 0.12;   // PEQUENA: menos de 5 mm de traço no papel; INTEIRO: mais de 2 m de traço, desenho novo mesmo fora da planta
   const VER = { ent: true, sai: true, fundo: true };   // o que aparece por cima da folha, na vista sobreposta
   const LADO = 'rev.v.comparar.sobrepor';   // guardado só quando o analista prefere uma sobre a outra
   let lado = true; try { lado = localStorage.getItem(LADO) !== '1'; } catch (e) {}
@@ -11278,19 +11325,25 @@ const CompPranchas = (() => {
   // separa o que o analista precisa ver (planta e textos trocados) do resto (moldura, carimbo, tabela, legenda, detalhe, exportação)
   async function arrumarLista(e, F, folha, refeita, f) {
     const novos = (l, ks) => [...new Set(ks.filter(i => l[i].novo).map(i => l[i].s.replace(/\s+/g, ' ')).filter(t => /[\p{L}\d]/u.test(t)))].join(' · ');
-    const l = [], resto = [], iguais = []; let esperou = false, semFoto = 0;
+    const l = [], resto = [], iguais = [], borda = []; let esperou = false, semFoto = 0, t = performance.now();
     for (const q of F.lugares) {
+      if (q.borda) { borda.push(q); continue; }
+      if (performance.now() - t > 60) { await new Promise(ok => setTimeout(ok)); if (!valido(e)) return null; t = performance.now(); }   // a tela continua respondendo
       q.antes = novos(F.tSai, q.tSai); q.agora = novos(F.tEnt, q.tEnt);
-      q.grupo = q.antes || q.agora ? (q.planta ? 'planta' : 'texto') : q.planta && (q.L > PEQUENA || q.tEnt.length + q.tSai.length) ? 'planta' : 'resto';
+      q.grupo = q.antes || q.agora ? (q.planta ? 'planta' : 'texto') : q.planta && (q.L > PEQUENA || q.tEnt.length + q.tSai.length) ? 'planta' : q.frase ? 'texto' : 'resto';
+      if (q.frase && !q.antes && !q.agora) q.nota = 'legenda ou nota desenhada a traço: leia nas duas pranchas';
       let foto = q.igual || igualNaTela(F, q, f);
       if (foto === null && !esperou) { esperou = true; await figuras(e, f, [...new Set(F.lugares.map(o => o.de))]); if (!valido(e)) return null; }
       if (foto === null && (foto = igualNaTela(F, q, f)) === null) semFoto++;
       if (foto) q.grupo = 'igual';
+      else if (q.grupo === 'resto' && !q.andou && Math.max(q.ent, q.sai) > INTEIRO) { q.grupo = 'planta'; q.nota = 'desenho ou detalhe fora da planta'; }
       const area = c => (c[2] - c[0]) * (c[3] - c[1]), grande = area(q.cx) > 0.25 * folha.w * folha.h, trocados = [...q.tEnt.map(i => F.tEnt[i]), ...q.tSai.map(i => F.tSai[i])].filter(t => t.novo);
       if (trocados.length && (grande || q.grupo === 'texto')) q.cx = caixaTextos(trocados);   // a moldura fica só nos textos trocados
       else if (grande) q.grupo = 'resto';   // moldura da folha ou desenho todo refeito: não aponta lugar nenhum
       (q.grupo === 'igual' ? iguais : q.grupo === 'resto' ? resto : l).push(q);
     }
+    // moldura, furos e marcas de dobra: um aviso só por folha
+    if (borda.length) { const vivo = borda.find(q => !q.soAnt) || borda[0]; resto.unshift({ ...vivo, cx: [0, 0, folha.w, folha.h], antes: '', agora: '', grupo: 'resto', andou: null, soAnt: false, T: F.geral.T, de: F.par, ent: 1, sai: 1, nota: 'moldura e marcas de dobra da folha' }); }
     l.sort((a, b) => (a.grupo === 'texto') - (b.grupo === 'texto'));   // planta primeiro
     return { ...F, l, resto, iguais, refeita, semFoto };
   }
@@ -11409,23 +11462,64 @@ const CompPranchas = (() => {
   // Na dúvida, false; null = não deu para ver a imagem (figura ainda abrindo ou navegador que não deixa ler o desenho)
   function igualNaTela(F, q, f) {
     const novos = [...q.tEnt.map(i => F.tEnt[i]), ...q.tSai.map(i => F.tSai[i])].filter(t => t.novo); const signos = t => [...t.replace(/[\s·]/g, '')].sort().join('');
-    if (!novos.length || q.antes && q.agora && signos(q.antes) !== signos(q.agora) || q.soAnt || q.img) return false;
-    const hs = novos.map(t => t.h), h = Math.min(...hs), b = caixaTextos(novos), M = 0.15 * h, folga = 0.6 * h, c = [b[0] - M, b[1] - M, b[2] + M, b[3] + M], w = c[2] - c[0], a = c[3] - c[1];
+    if (!novos.length) return desenhoIgual(F, q, f);
+    if (q.antes && q.agora && signos(q.antes) !== signos(q.agora) || q.soAnt || q.img) return false;
+    const hs = novos.map(t => t.h), h = Math.min(...hs), b = caixaTextos(novos), M = 0.15 * h, c = [b[0] - M, b[1] - M, b[2] + M, b[3] + M], w = c[2] - c[0], a = c[3] - c[1];
     if (h < 0.5 || Math.max(...hs) > 3 * h || Math.max(w, a) > 60 || [0, 1].some(k => q.cx[k] < b[k] - 0.7 * h || q.cx[k + 2] > b[k + 2] + 0.7 * h)) return false;   // há desenho mudado fora do texto
-    const s = Math.max(6, Math.min(40, 16 / h)), T = q.T, n = Math.round(folga * s), W = Math.ceil(w * s), H = Math.ceil(a * s); if (W * H > 4e5) return false;
+    const s = Math.max(6, Math.min(40, 16 / h)), n = Math.round(0.6 * h * s), W = Math.ceil(w * s), H = Math.ceil(a * s); if (W * H > 4e5) return false;
+    const r = recortes(q, f, c, s, n, [0, 0]); if (!r) return null; for (const o of r) borrar(o, W + 2 * n, H + 2 * n, 1);
+    let m = 1; const L = Math.max(4, Math.round(s * h * 0.7)); for (let dx = -n; dx <= n; dx++) for (let dy = -n; dy <= n; dy++) m = Math.min(m, piorPedaco(...r, W, H, n, dx, dy, L, m));
+    q.dif = m; return m < IGUAL;
+  }
+  // Sem texto novo: placa ou figura que a exportação refez com outros triângulos. Todo ponto de um recorte tem de ter tom parecido no outro,
+  // a menos de 0,25 mm; sobra maior que 0,5 mm é mudança
+  function desenhoIgual(F, q, f) {
+    const c = [q.cx[0] - 1, q.cx[1] - 1, q.cx[2] + 1, q.cx[3] + 1], w = c[2] - c[0], a = c[3] - c[1], s = 8, W = Math.ceil(w * s), H = Math.ceil(a * s), d = q.andou || [0, 0];
+    if (q.soAnt || q.ent + q.sai > 500 || W * H > 1e6 || Math.hypot(...d) > 0.7) return false;   // andou mais que isso: mudou de lugar de verdade
+    const r = recortes(q, f, c, s, 0, d); if (!r) return null;
+    // o que o LEO diz que saiu tem de aparecer no recorte da anterior; se não aparece, o recorte é de outro lugar
+    const lo = janela(r[1], W, H, 2, Math.min), hi = janela(r[1], W, H, 2, Math.max), l = F.saiu; let vi = 0, n = 0;
+    for (let j = 0; j < l.length; j += 4) { const x = (l[j] + l[j + 2]) / 2, y = (l[j + 1] + l[j + 3]) / 2; if (x < q.cx[0] || x > q.cx[2] || y < q.cx[1] || y > q.cx[3]) continue; const L = Math.hypot(l[j + 2] - l[j], l[j + 3] - l[j + 1]), k = Math.floor((c[3] - y) * s) * W + Math.floor((x - c[0]) * s); n += L; if (hi[k] - lo[k] > 0.08) vi += L; }
+    if (n && vi < 0.5 * n) return false;
+    // preto, vermelho e verde são a mesma tinta: troca só de cor não conta
+    for (const o of r) for (let i = 0; i < o.length; i++) if (o[i] < 0.5) o[i] = 0.5;
+    const teto = q.img || q.tEnt.length || q.tSai.length ? Infinity : q.ent + q.sai;   // só traço: a diferença não pode ser maior que o traço que mudou: o resto é ruído da imagem
+    q.sobra = Math.min(teto, sobra(...r, W, H, 2) / s); if (q.sobra >= 0.5) return false;
+    // Mas um risco preto sobre fundo vermelho aparece pelo contraste (de 1,25 mm para cima)
+    // Vê cada cor (risco cinza sobre azul quase não muda o tom) e só risco mais escuro que o fundo: a emenda clara entre triângulos não é desenho.
+    // Perto de fundo claro fica de fora: ali o tom já basta, e a cor de baixo vaza nas emendas
+    const canal = (o, k) => { const u = Float32Array.from({ length: W * H }, (_, i) => o.rgb[i * 4 + k] / 255); return [u, janela(janela(u, W, H, 2, Math.max), W, H, 2, Math.min)]; };
+    const cores = r.map(o => [0, 1, 2].map(k => canal(o, k))), branco = cores.map(c => janela(c[0][1].map((v, i) => Math.min(v, c[1][1][i], c[2][1][i])), W, H, 4, Math.max).map(v => v > 0.75));
+    const risco = Math.min(teto, Math.max(...[0, 1, 2].map(k => sobra(...cores.map((c, j) => c[k][0].map((v, i) => branco[j][i] ? 0 : c[k][1][i] - v)), W, H, 4, CONTRASTE) / s)));
+    q.sobra = Math.max(q.sobra, risco / 2.5); return q.sobra < 0.5;
+  }
+  // tamanho, em pontos, da maior mancha de A ou B que não tem tom parecido no outro a até r pontos
+  function sobra(A, B, W, H, r, forte) {   // forte: A e B são contrastes, e só conta o que é forte num e quase não existe no outro
+    const ruim = new Uint8Array(W * H);
+    for (const [a, b] of [[A, B], [B, A]]) { const lo = janela(b, W, H, r, Math.min), hi = janela(b, W, H, r, Math.max); for (let i = 0; i < a.length; i++) if (forte ? a[i] > forte && hi[i] < 0.06 : a[i] < lo[i] - 0.08 || a[i] > hi[i] + 0.08) ruim[i] = 1; }
+    let m = 0; const pilha = [];
+    for (let i = 0; i < ruim.length; i++) { if (!ruim[i]) continue; let x0 = W, x1 = 0, y0 = H, y1 = 0; ruim[i] = 0; pilha.push(i); while (pilha.length) { const k = pilha.pop(), x = k % W, y = (k - x) / W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); for (let v = Math.max(0, y - 1); v <= Math.min(H - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(W - 1, x + 1); u++) if (ruim[v * W + u]) { ruim[v * W + u] = 0; pilha.push(v * W + u); } } m = Math.max(m, x1 - x0 + 1, y1 - y0 + 1); }
+    return m;
+  }
+  // menor ou maior tom em volta de cada ponto
+  function janela(o, W, H, r, f) {
+    const passa = (de, n, m, u, v) => { const para = new Float32Array(de.length); for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { let q = de[j * v + i * u]; for (let z = Math.max(0, i - r); z <= Math.min(n - 1, i + r); z++) q = f(q, de[j * v + z * u]); para[j * v + i * u] = q; } return para; };
+    return passa(passa(o, W, H, 1, W), H, W, W, 1);
+  }
+  // o mesmo lugar (c, em mm da folha nova f) desenhado nas duas pranchas, em tons de cinza, com n pontos de folga; d: quanto a parte andou. null = não deu para ver
+  function recortes(q, f, c, s, n, d) {
     if (!leTela()) return null;
+    const W = Math.ceil((c[2] - c[0]) * s) + 2 * n, H = Math.ceil((c[3] - c[1]) * s) + 2 * n, T = q.T;
     const foto = () => {
-      const v = V.vista, falta = c => c[2] >= v.x && c[0] <= v.x + (W + 2 * n) / v.s && c[3] >= v.y - (H + 2 * n) / v.s && c[1] <= v.y, p = vPreparar(V.pi);
+      const v = V.vista, falta = c => c[2] >= v.x && c[0] <= v.x + W / v.s && c[3] >= v.y - H / v.s && c[1] <= v.y, p = vPreparar(V.pi);
       if (V.arq.tipo === 'xps' ? p.grupos.some(o => o.img && falta(o.cx) && !p.bms?.get(o.img)?.bm) : p.imgs.some(m => !m.bm && falta([m.x0, m.y0, m.x1, m.y1]))) return null;
-      const cv = document.createElement('canvas'); cv.width = W + 2 * n; cv.height = H + 2 * n; const g = cv.getContext('2d', { willReadFrequently: true });
+      const g = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d', { willReadFrequently: true });
       g.textRendering = 'geometricPrecision';   // sem ajuste da letra ao pixel, que em alguns computadores muda a forma dela conforme a posição
       vDesenharFolha(g, 1);
-      const d = g.getImageData(0, 0, cv.width, cv.height).data, o = new Float32Array(cv.width * cv.height); for (let i = 0; i < o.length; i++) o[i] = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11) / 255; return borrar(o, cv.width, cv.height, 1); };
-    const g = [V.pi, V.vista, V.camOff, V.escuro], x = c[0] - folga, y = c[3] + folga; let N, A;
-    try { V.pi = f; V.vista = { s, x, y }; V.camOff = new Set(); V.escuro = false; N = foto(); A = noVelho(E.velho, q.de, { s: s / T.e, x: x * T.e + T.x, y: y * T.e + T.y }, foto); } finally { [V.pi, V.vista, V.camOff, V.escuro] = g; }
-    if (!N || !A) return null;
-    let m = 1; const L = Math.max(4, Math.round(s * h * 0.7)); for (let dx = -n; dx <= n; dx++) for (let dy = -n; dy <= n; dy++) m = Math.min(m, piorPedaco(N, A, W, H, n, dx, dy, L, m));
-    q.dif = m; return m < IGUAL;
+      const d = g.getImageData(0, 0, W, H).data, o = new Float32Array(W * H); for (let i = 0; i < o.length; i++) o[i] = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11) / 255; o.rgb = d; return o; };
+    const g = [V.pi, V.vista, V.camOff, V.escuro], x = c[0] - n / s, y = c[3] + n / s; let N, A;
+    try { V.pi = f; V.vista = { s, x, y }; V.camOff = new Set(); V.escuro = false; N = foto(); A = noVelho(E.velho, q.de, { s: s / T.e, x: (x - d[0]) * T.e + T.x, y: (y - d[1]) * T.e + T.y }, foto); } finally { [V.pi, V.vista, V.camOff, V.escuro] = g; }
+    return N && A ? [N, A] : null;
   }
   // alguns navegadores (proteção de privacidade) devolvem o desenho em branco ou embaralhado
   let le = null;
@@ -11524,7 +11618,7 @@ const CompPranchas = (() => {
   function linha(F, q, i, k = 'i') {
     const cl = tipo(q), p = q.antes || q.agora ? '' : perto(F, q);
     return item(k, i, h('span', { class: 'mp-n' }, i + 1), h('span', { class: 'mp-t mp-' + cl }, NOME[cl]), q.andou ? ' ' + medida(Math.hypot(...q.andou), q.cx) : '',
-      q.antes ? h('span', { class: 'mp-x' }, h('b', {}, 'antes: '), corta(q.antes, 90)) : null, q.agora ? h('span', { class: 'mp-x' }, h('b', {}, 'agora: '), corta(q.agora, 90)) : null, q.antes || q.agora ? null : h('span', { class: 'mp-x muted' }, p ? 'perto de ' + p : 'só desenho, sem texto perto'));
+      q.antes ? h('span', { class: 'mp-x' }, h('b', {}, 'antes: '), corta(q.antes, 90)) : null, q.agora ? h('span', { class: 'mp-x' }, h('b', {}, 'agora: '), corta(q.agora, 90)) : null, q.antes || q.agora ? null : h('span', { class: 'mp-x muted' }, q.nota ? q.nota : p ? 'perto de ' + p : 'só desenho, sem texto perto'));
   }
   const outraEscala = F => !F.nova && Math.abs(F.geral.escala - 1) > 0.004;
   function movido(m, i) {
