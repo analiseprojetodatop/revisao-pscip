@@ -286,6 +286,7 @@ body.v-aberto{overflow:hidden}
 #v-sel{position:absolute;left:10px;bottom:10px;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:5px 10px;font-size:13px}
 #v-txt{position:absolute;z-index:3;width:210px;border:2px solid #d6007a}
 #v-salvo.erro{color:var(--wa)}
+.pr-aviso{margin:8px 0;padding:8px 12px;border:1px solid var(--wa);border-left-width:5px;border-radius:6px;background:var(--card);color:var(--tx);font-weight:600;font-size:14px}.pr-aviso[hidden]{display:none}#v-pend .pr-aviso{margin:6px 10px}
 /* v39: letra maior nos cartões; etiqueta Analisando azul como no Trello */
 .k-col{flex-basis:310px}
 .k-card{font-size:15px;padding:10px 12px}
@@ -535,6 +536,7 @@ html[data-tema=escuro]{--ac-usada:#338ced;--ac-naocobrada:#0f9d8a;--ac-editada:#
   <section id="t-revisao" hidden>
     <div class="barra"><button id="b-voltar-topo" class="voltar">← Voltar à lista</button><div><h2 id="rev-titulo" style="margin:0"></h2><div id="rev-sub" class="muted small"></div></div>
       <span class="grow"></span><span id="rev-ro" class="chip ok" hidden>Finalizada – somente leitura</span></div>
+    <div class="pr-aviso" role="status" hidden></div>
     <div id="contadores" class="muted small"></div>
     <div id="ant-resumo" class="ant-resumo" hidden></div>
     <div id="cartoes"></div>
@@ -578,6 +580,7 @@ html[data-tema=escuro]{--ac-usada:#338ced;--ac-naocobrada:#0f9d8a;--ac-editada:#
     <aside id="v-doc" hidden aria-label="Documentos do processo"><div id="v-doc-puxar" title="Arraste para mudar a largura"></div><div id="v-doc-par"></div><div id="v-doc-cmp"></div></aside>
     <aside id="v-pend" hidden aria-label="Pendências da revisão"><div id="v-pend-puxar" title="Arraste para mudar a largura"></div>
       <div class="vp-topo"><b id="vp-tit">Pendências</b><span class="grow"></span><span id="vp-salvo" class="muted small"></span><button id="vp-fechar" class="nm-x" title="Fechar" aria-label="Fechar as pendências">×</button></div>
+      <div class="pr-aviso" role="status" hidden></div>
       <div id="vp-conta" class="muted small"></div>
       <div id="vp-msg" hidden></div>
       <div id="vp-corpo" tabindex="-1">
@@ -1762,7 +1765,8 @@ function travarFinalizada(arqs, mais) {
 }
 
 // Depois do login, compara a cópia deste computador com o rascunho do Drive e fica com o mais recente.
-async function conferirComDrive() {
+// devolvida = voltou à tela depois do LEO Review: sem mudança e sem rascunho no Drive, não cria um
+async function conferirComDrive(devolvida) {
   if (!S || S.soLeitura || G.modoTeste || !S.subpasta_id) return;
   const alvo = S;
   try {
@@ -1774,7 +1778,7 @@ async function conferirComDrive() {
       const sub = { subpasta_id: S.subpasta_id, subpasta_nome: S.subpasta_nome };
       S = Object.assign(drv, sub, { soLeitura: false }); sujo = false; desenharRevisao(); salvarLocal();
       aviso(`O rascunho do Drive (${hora(drv.atualizado_em)}) era mais recente que o deste computador; usei o do Drive.`, 'info', 12000);
-    } else if (sujo || !drv || (S.atualizado_em || '') > (drv.atualizado_em || '')) {
+    } else if (sujo || (drv ? (S.atualizado_em || '') > (drv.atualizado_em || '') : !devolvida)) {
       sujo = true; await salvarRascunho();
       if (drv) aviso(`A versão deste computador (${hora(S.atualizado_em)}) era mais recente que a do Drive; mantive a deste computador e atualizei o Drive.`, 'info', 12000);
     }
@@ -1822,6 +1826,7 @@ function devolverEmprestada() {
   if (S._pendenteDrive) { sujo = true; delete S._pendenteDrive; }
   desenharRevisao();
   if (sujo) agendarSalvar(500);
+  if (G.token) conferirComDrive(true);   // outro computador pode ter gravado nela enquanto isso
 }
 // grava o rascunho de uma análise que já saiu da tela; se falhar, a cópia deste computador é usada na próxima abertura
 async function salvarAvulso(est) {
@@ -2318,6 +2323,76 @@ document.addEventListener('DOMContentLoaded', () => {
     kSincronizar();
   }, 0);
 });
+
+</script>
+<script>
+// v87: avisa quando a mesma revisão está aberta em dois computadores (no Drive vale a última gravação, então um pode apagar o que o outro fez).
+// Cada computador deixa um sinal por minuto em "aberta_agora.json", na pasta da análise: uma propriedade do arquivo por janela, "hora|analista".
+// O Drive junta as propriedades uma a uma, então dois sinais ao mesmo tempo não se apagam. O conteúdo do arquivo não é usado.
+const Presenca = (() => {
+  const ARQUIVO = 'aberta_agora.json', BATE = 60000, VALE = 3 * 60000, VELHO = 6 * 3600000;
+  const codigo = () => Math.random().toString(36).slice(2, 10);
+  let daqui = localStorage.getItem('rev.pc');   // código deste navegador: as janelas dele já se acompanham sozinhas
+  if (!daqui) localStorage.setItem('rev.pc', daqui = 'pc_' + codigo());
+  const pc = daqui + '_' + codigo();   // cada janela tem o seu sinal: fechar uma não apaga o da outra
+  let sub = null, batida = 0, ocupado = false, arqs = [], vistos = {}, comigo = '';
+
+  const aberta = () => S && !S.soLeitura && !G.modoTeste && S.subpasta_id || null;
+  const url = id => `https://www.googleapis.com/drive/v3/files/${id}?supportsAllDrives=true&fields=id,properties`;
+  const marcar = properties => ({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ properties }) });
+
+  function mostrar(t) { for (const e of document.querySelectorAll('.pr-aviso')) { e.textContent = t; e.hidden = !t; } }
+  const nome = id => { const a = analistaPorId(id); return !a ? 'Outra pessoa' : id === analistaAtual() ? 'Alguém com o seu nome' : a.posto + ' ' + (a.nome_guerra || a.nome_completo); };
+
+  // quem está com a revisão aberta: sinal de menos de 3 min, ou que mudou há menos de 3 min (o relógio do outro computador pode estar errado)
+  function outros(props) {
+    const t = Date.now(), quem = [];
+    for (const [k, v] of Object.entries(props)) {
+      if (!k.startsWith('pc_') || k.startsWith(daqui)) continue;
+      const antes = vistos[k], mudou = antes && antes.v !== v ? t : antes?.mudou || 0, [em, id] = v.split('|');
+      vistos[k] = { v, mudou };
+      if (Math.abs(t - em) < VALE || t - mudou < VALE) quem.push(id);
+    }
+    return [...new Set(quem)];
+  }
+  function avisar(ids) {
+    const lista = ids.map(nome).join(' e '), estar = n => n.includes(' e ') ? 'estão' : 'está';
+    if (lista) {
+      const t = `${lista} ${estar(lista)} com esta mesma revisão aberta em outro computador. No Drive vale a última gravação: combinem quem continua, para um não apagar o que o outro fez.`;
+      if (lista !== comigo) aviso(t, 'erro', 15000);
+      mostrar(t);
+    } else if (comigo) mostrar(`${comigo} não ${estar(comigo)} mais com esta revisão aberta em outro computador. Antes de continuar, volte à lista e abra de novo, para pegar a versão mais nova.`);
+    if (lista) comigo = lista;
+  }
+
+  function sair(agoraMesmo) {
+    for (const f of arqs) if (G.token) (agoraMesmo ? fetch(url(f), { ...marcar({ [pc]: null }), keepalive: true, headers: { Authorization: 'Bearer ' + G.token, 'Content-Type': 'application/json' } }) : G.api(url(f), marcar({ [pc]: null }))).catch(() => {});
+    arqs = []; sub = null; vistos = {}; comigo = ''; mostrar('');
+  }
+  async function bater() {
+    const alvo = aberta();
+    if (sub && sub !== alvo) sair();
+    if (!alvo || !G.token || ocupado) return;
+    ocupado = true; sub = alvo; batida = Date.now();
+    try {
+      const achados = await G.listar(`'${alvo}' in parents and name='${ARQUIVO}' and trashed=false`, 'id,properties');
+      const props = Object.assign({}, ...achados.map(f => f.properties)), meu = { [pc]: Date.now() + '|' + analistaAtual() };
+      if (aberta() !== alvo) return;
+      if (achados.length) {
+        for (const [k, v] of Object.entries(achados[0].properties || {})) if (k.startsWith('pc_') && k !== pc && Date.now() - parseInt(v) > VELHO) meu[k] = null;   // o Drive aceita só 30 por arquivo
+        const r = await (await G.api(url(achados[0].id), marcar(meu))).json(); Object.assign(props, r.properties);
+        arqs = achados.map(f => f.id);
+      } else arqs = [(await G.criar(ARQUIVO, alvo, '{}', meu)).id];
+      if (sub === alvo && aberta() === alvo) avisar(outros(props));
+      else if (aberta() !== alvo) sair();
+    } catch (e) { /* sem Drive agora: tenta no próximo minuto */ }
+    finally { ocupado = false; }
+  }
+  // confere a cada segundo se a revisão aberta mudou; o sinal vai na troca e depois a cada minuto
+  setInterval(() => { if (aberta() !== sub || (sub && Date.now() - batida > BATE)) bater(); }, 1000);
+  window.addEventListener('pagehide', () => { if (sub) sair(true); });
+  return { bater };
+})();
 
 </script>
 <script>
