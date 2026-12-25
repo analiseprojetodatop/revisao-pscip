@@ -5612,7 +5612,7 @@ async function aGravarEstado(sub, obj) {
 }
 // de = estado que o cartão tinha: se outro navegador já mudou, não faz nada (senão o histórico repete a linha)
 function aMarcar(id, est, extra, hist, de) {
-  kAplicar(q => { const x = kCartao(q, id); if (x && (!de || x.analise_auto?.estado === de)) { x.analise_auto = Object.assign({}, x.analise_auto, { estado: est, em: agora() }, extra || {}); if (hist) kHist(x, hist); } });
+  kAplicar(q => { const x = kCartao(q, id); if (x && (!de || x.analise_auto?.estado === de)) { x.analise_auto = Object.assign({}, x.analise_auto, { estado: est, em: agora(), tentativa_parou: undefined }, extra || {}); if (hist) kHist(x, hist); } });
 }
 async function aPonte(corpo) {
   const senha = localStorage.getItem('rev.ponte.senha') || '';
@@ -5735,6 +5735,8 @@ async function aPastaDoCartao(c) {
   const prot = await ach(c.protocolo, cfg().pastaRaiz);
   return prot && await ach(tNomeAnalise(c.analise_auto.analise_n || c.analise_n || 1), prot);
 }
+// a análise do Drive é de antes do disparo, mas a tentativa nova não terminou (ou deu erro) e já passou do prazo: o resultado que existe continua valendo
+const aTentativaParou = (j, est, a) => a.estado !== 'no_drive' && !['no_drive', 'pronta'].includes(j?.estado) && [a.em, est?.modifiedTime].every(t => !t || Date.now() - Date.parse(t) > A_PARADA);
 async function aConferirAgora() {
   if (!K.ativo || !kModoDrive() || !K.q || document.hidden) return;
   // erro também, uma vez por página aberta (alguém pode ter analisado à parte) e, nas 3 primeiras horas, a cada minuto: quando a ponte não responde, a análise pode ter começado mesmo assim
@@ -5747,13 +5749,14 @@ async function aConferirAgora() {
       const fs = await G.listar(`'${sub}' in parents and (name='${A_AUTO}' or name='${ARQ.p1}') and trashed=false`, 'id,name,properties,modifiedTime');
       const p1 = fs.find(f => f.name === ARQ.p1), est = fs.find(f => f.name === A_AUTO);
       let j = null; if (est) try { j = JSON.parse(await G.texto(est.id)); } catch (e) {}
-      const p1Novo = !!p1 && aFeitaDepois(p1, j, est, c.analise_auto);
+      const depois = !!p1 && aFeitaDepois(p1, j, est, c.analise_auto), parou = !!p1 && !depois && aTentativaParou(j, est, c.analise_auto);
+      const p1Novo = depois || parou, tentativa = parou ? j?.disparada_em || j?.pedido_em || c.analise_auto.em : undefined;
       if (de === 'erro' && !['rodando', 'pronta'].includes(j?.estado) && !p1Novo) { aVistas.add(aChave(c)); continue; }   // o erro continua valendo
       if (j?.estado === 'erro' && !p1Novo) aMarcar(c.id, 'erro', { motivo: j.motivo || '' }, 'Análise automática com erro: ' + (j.motivo || '?'), de);
       else if (p1 && (!j || j.estado === 'pronta' || p1Novo)) {
         let pend = j?.estado === 'pronta' ? j.pendencias ?? null : null, obs = j?.estado === 'pronta' ? j.observacoes ?? null : null;
         if (pend == null) try { const pj = JSON.parse(await G.texto(p1.id)); if (Array.isArray(pj.pendencias)) pend = pj.pendencias.length; if (Array.isArray(pj.observacoes)) obs = pj.observacoes.length; } catch (e) {}
-        aMarcar(c.id, 'pronta', { pasta_id: sub, pendencias: pend, observacoes: obs }, (j && j.estado !== 'pronta' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''), de);
+        aMarcar(c.id, 'pronta', { pasta_id: sub, pendencias: pend, observacoes: obs, tentativa_parou: tentativa }, (parou ? `A nova tentativa de análise (${hora(tentativa)}) não terminou: vale a análise que já estava no Drive, de ${hora(p1.modifiedTime)}` : j && j.estado !== 'pronta' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''), de);
       }
       else if (j?.estado === 'rodando' && c.analise_auto.estado !== 'rodando') aMarcar(c.id, 'rodando', { pasta_id: sub }, null, de);
       else if (de !== 'erro') aVistas.add(aChave(c));
@@ -5781,6 +5784,7 @@ function aChip(c) {
   const txt = A_ROTULO[a.estado] || 'Análise: ' + a.estado;
   return h('div', { class: 'small', onclick: e => e.stopPropagation() },
     h('span', { class: 'chip ' + cls, title: a.motivo || (a.em ? 'desde ' + hora(a.em) : '') }, (a.estado === 'pronta' && a.pendencias != null ? `LEO encontrou ${a.pendencias} ${a.pendencias === 1 ? 'pendência' : 'pendências'}` : txt)),
+    a.estado === 'pronta' && a.tentativa_parou ? h('div', { class: 'muted small', title: 'O resultado mostrado é o da análise que já estava no Drive.' }, `nova tentativa em ${hora(a.tentativa_parou)} não terminou`) : null,
     a.estado === 'erro' && a.pasta_id ? [' ', h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, 'disparar de novo')] : null,
     a.estado === 'no_drive' && aMostrarPedido() ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null);
 }
