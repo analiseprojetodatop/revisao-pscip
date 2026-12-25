@@ -5676,8 +5676,11 @@ async function aDispararDeNovo(id, semPerguntar) { // v31: semPerguntar = o anal
   const c = kCartao(K.q, id); const a = c?.analise_auto; if (!a?.pasta_id) return aviso('Ainda não há arquivos no Drive para este processo: use a triagem.', 'erro');
   if (!cfg().ponte) return aviso('Falta o endereço da ponte (⚙).', 'erro', 8000);
   const noDrive = a.estado === 'no_drive';
-  if (!semPerguntar && !confirm(noDrive ? `Disparar a análise automática na nuvem de ${c.protocolo}, com os arquivos que já estão no Drive?\n\nUse só se ninguém pediu esta análise ao Claude à parte. A análise usa o limite da assinatura do Claude.`
-    : `Disparar a análise automática de ${c.protocolo} de novo?`)) return;
+  // o cartão pode estar atrasado: se já há uma análise no Drive, a pessoa decide sabendo disso
+  let pronta = null; if (!semPerguntar) try { pronta = (await G.listar(`'${a.pasta_id}' in parents and name='${ARQ.p1}' and trashed=false`))[0]; } catch (e) { return aviso('Não consegui conferir no Drive se já há uma análise: ' + e.message, 'erro', 10000); }
+  const troca = pronta ? `\n\n⚠ Já existe uma análise deste processo no Drive, de ${hora(pronta.modifiedTime)}. Ela será substituída pela nova.` : '';
+  if (!semPerguntar && !confirm(noDrive ? `Disparar a análise automática na nuvem de ${c.protocolo}, com os arquivos que já estão no Drive?\n\nUse só se ninguém pediu esta análise ao Claude à parte. A análise usa o limite da assinatura do Claude.${troca}`
+    : `Disparar a análise automática de ${c.protocolo} de novo?${troca}`)) return;
   const n = a.analise_n || c.analise_n || 1;
   const base = { formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: n };
   let antes = null;   // estado que estava no Drive, enquanto não se sabe se a ponte aceitou
@@ -5718,27 +5721,32 @@ function aAvisarParadas() {
   ps.forEach(c => aAvisadas.add(aChave(c))); kDesenhar();
   aviso(`${ps.length === 1 ? 'Esta análise do LEO não terminou e pode ter parado' : 'Estas análises do LEO não terminaram e podem ter parado'}: ${ps.map(c => `${c.protocolo} (há ${aHoras(c.analise_auto)} h)`).join(', ')}. O cartão mostra o que fazer.`, 'erro', 20000);
 }
+// Quem analisa à parte (Duet, outra conversa) pode gravar só o pendencias.json, sem mexer no analise_auto.json. Vale como pronta quando ele é mais novo que:
+// "só enviar ao Drive" = o envio; análise disparada = o disparo (e já tem 10 min, para dar tempo de a própria tarefa gravar o fim); erro = o registro do erro
+function aFeitaDepois(p1, j, est, a) {
+  const feito = Date.parse(p1.modifiedTime), depois = t => !t || feito > Date.parse(t);
+  if (!j || j.estado === 'no_drive') return depois(j?.enviado_em || a.enviado_em);
+  if (j.estado === 'erro') return depois(est.modifiedTime);
+  return ['na_fila', 'disparada', 'rodando'].includes(j.estado) && depois(j.disparada_em || j.pedido_em) && Date.now() - feito > 10 * 60000;
+}
 async function aConferirAgora() {
   if (!K.ativo || !kModoDrive() || !K.q || document.hidden) return;
-  // erro recente (3 h) também: quando a ponte não responde, a análise pode ter começado mesmo assim
+  // erro também, uma vez por página aberta (alguém pode ter analisado à parte) e, nas 3 primeiras horas, a cada minuto: quando a ponte não responde, a análise pode ter começado mesmo assim
   const recente = a => Date.now() - Date.parse(a.em || 0) < 3 * 3600e3;
-  const abertos = K.q.cartoes.filter(({ analise_auto: a }) => a?.pasta_id && (['disparada', 'rodando', 'na_fila', 'no_drive'].includes(a.estado) || (a.estado === 'erro' && recente(a)))).filter(c => c.analise_auto.estado !== 'erro' || !aResultadoAnterior(c));
+  const abertos = K.q.cartoes.filter(c => { const a = c.analise_auto; return a?.pasta_id && (['disparada', 'rodando', 'na_fila', 'no_drive'].includes(a.estado) || (a.estado === 'erro' && (recente(a) || !aVistas.has(aChave(c))))); }).filter(c => c.analise_auto.estado !== 'erro' || !aResultadoAnterior(c));
   for (const c of abertos) {
     const de = c.analise_auto.estado;
     try {
       const fs = await G.listar(`'${c.analise_auto.pasta_id}' in parents and (name='${A_AUTO}' or name='${ARQ.p1}') and trashed=false`, 'id,name,properties,modifiedTime');
       const p1 = fs.find(f => f.name === ARQ.p1), est = fs.find(f => f.name === A_AUTO);
       let j = null; if (est) try { j = JSON.parse(await G.texto(est.id)); } catch (e) {}
-      // v19: no "Só enviar ao Drive", quem analisa à parte pode gravar só o pendencias.json (sem mexer no analise_auto.json):
-      // vale como pronta quando o pendencias.json é mais novo que o envio
-      const enviado = j?.enviado_em || c.analise_auto.enviado_em || '';
-      const p1Novo = p1 && (!enviado || new Date(p1.modifiedTime) > new Date(enviado));
-      if (de === 'erro' && !['rodando', 'pronta'].includes(j?.estado)) continue;   // o erro continua valendo
-      if (j?.estado === 'erro') aMarcar(c.id, 'erro', { motivo: j.motivo || '' }, 'Análise automática com erro: ' + (j.motivo || '?'), de);
-      else if (p1 && (!j || j.estado === 'pronta' || (j.estado === 'no_drive' && p1Novo))) {
+      const p1Novo = !!p1 && aFeitaDepois(p1, j, est, c.analise_auto);
+      if (de === 'erro' && !['rodando', 'pronta'].includes(j?.estado) && !p1Novo) { aVistas.add(aChave(c)); continue; }   // o erro continua valendo
+      if (j?.estado === 'erro' && !p1Novo) aMarcar(c.id, 'erro', { motivo: j.motivo || '' }, 'Análise automática com erro: ' + (j.motivo || '?'), de);
+      else if (p1 && (!j || j.estado === 'pronta' || p1Novo)) {
         let pend = j?.estado === 'pronta' ? j.pendencias ?? null : null, obs = j?.estado === 'pronta' ? j.observacoes ?? null : null;
         if (pend == null) try { const pj = JSON.parse(await G.texto(p1.id)); if (Array.isArray(pj.pendencias)) pend = pj.pendencias.length; if (Array.isArray(pj.observacoes)) obs = pj.observacoes.length; } catch (e) {}
-        aMarcar(c.id, 'pronta', { pendencias: pend, observacoes: obs }, (c.analise_auto.estado === 'no_drive' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''), de);
+        aMarcar(c.id, 'pronta', { pendencias: pend, observacoes: obs }, (j && j.estado !== 'pronta' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''), de);
       }
       else if (j?.estado === 'rodando' && c.analise_auto.estado !== 'rodando') aMarcar(c.id, 'rodando', null, null, de);
       else if (de !== 'erro') aVistas.add(aChave(c));
