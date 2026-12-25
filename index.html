@@ -989,10 +989,12 @@ const Logica = (() => {
   const runs = p => els(p, 'r');
   const textoRun = r => Array.from(r.getElementsByTagNameNS(W, 't')).map(t => t.textContent).join('');
   const textoPar = p => runs(p).map(textoRun).join('');
+  // texto colado de PDF pode trazer caracteres de controle (quebra vertical, quebra de página…): com eles o Word recusa o arquivo
+  const semControle = t => String(t).replace(/[\x0B\x0C]/g, ' ').replace(/[\x00-\x08\x0E-\x1F\uFFFE\uFFFF]/g, '');
   function porTexto(r, t) {
     for (const c of Array.from(r.childNodes)) if (!(c.nodeType === 1 && c.localName === 'rPr')) r.removeChild(c);
     const el = r.ownerDocument.createElementNS(W, 'w:t');
-    el.setAttribute('xml:space', 'preserve'); el.appendChild(r.ownerDocument.createTextNode(t)); r.appendChild(el);
+    el.setAttribute('xml:space', 'preserve'); el.appendChild(r.ownerDocument.createTextNode(semControle(t))); r.appendChild(el);
   }
   function soPrimeiroRun(p) { const R = runs(p); R.slice(1).forEach(r => p.removeChild(r)); return R[0]; }
   function negritar(r) {
@@ -1271,11 +1273,12 @@ const G = {
     }
     return r;
   },
+  // do mais novo para o mais antigo: se houver dois arquivos com o mesmo nome na pasta, todos leem e gravam no mais novo
   async listar(q, campos = 'id,name,parents,modifiedTime,properties') {
     let out = [], pg = '';
     do {
       const u = 'https://www.googleapis.com/drive/v3/files?' + new URLSearchParams({
-        q, fields: `nextPageToken,files(${campos})`, pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', ...(pg ? { pageToken: pg } : {}) });
+        q, fields: `nextPageToken,files(${campos})`, pageSize: '1000', orderBy: 'modifiedTime desc', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', ...(pg ? { pageToken: pg } : {}) });
       const j = await (await this.api(u)).json();
       out = out.concat(j.files || []); pg = j.nextPageToken;
     } while (pg);
@@ -1433,8 +1436,8 @@ function salvarConfig() {
   // v25: confirma antes de gravar quando algum valor muda (campo vazio = usa o padrão do app)
   const atual = cfg(), novo = {}, mudou = [];
   for (const [k, sel, rot] of CFG_CAMPOS) {
-    novo[k] = $(sel).value.trim();
-    const efetivo = novo[k] || CONFIG_PADRAO[k] || '';
+    const efetivo = $(sel).value.trim() || CONFIG_PADRAO[k] || '';
+    if (efetivo !== (CONFIG_PADRAO[k] || '')) novo[k] = efetivo;   // só o que é diferente do padrão: se o padrão do app mudar, este navegador acompanha
     if (efetivo !== (atual[k] || '')) mudou.push(`• ${rot}${efetivo === CONFIG_PADRAO[k] ? ' (volta ao padrão)' : ''}`);
   }
   if (!mudou.length) { aviso('Nada mudou na configuração.', 'ok'); telaLista(); return; }
@@ -1497,6 +1500,14 @@ async function aposConectar() {
   if (vGuia()) return;   // guia só do LEO Review: não carrega a Fila nem a lista
   if (Acertos.visivel()) await Acertos.carregar();
   else if (typeof K !== 'undefined' && K.ativo) await kCarregar(); else await carregarLista();
+  if (typeof K !== 'undefined' && kTemGravar()) kAgendar();   // mudanças da fila feitas sem conexão
+}
+// A conexão caiu (internet, ponte fora do ar) e a senha da equipe continua guardada: entra de novo sozinho. true = conectado
+const podeReligar = () => !G.modoTeste && !!cfg().ponte && !!localStorage.getItem('rev.ponte.senha');
+function religar() {
+  if (G.token) return Promise.resolve(true);
+  if (!podeReligar()) return Promise.resolve(false);
+  return G.religando ||= G.entrar('silencioso').then(aposConectar).then(() => true, e => { marcarDesconectado(e.message); return false; }).finally(() => { G.religando = null; });
 }
 async function entrar() {
   const conectado = G.token && Date.now() < G.exp;
@@ -1517,8 +1528,17 @@ async function carregarLista() {
   const alvo = $('#lista'); alvo.innerHTML = ''; alvo.append(h('p', { class: 'muted' }, 'Carregando protocolos do Drive…'));
   try {
     lista = await lerItens((await G.listar(`'${cfg().pastaRaiz}' in parents and mimeType='${PASTA}' and trashed=false`)).filter(p => !p.name.startsWith('_')));
+    limparCopias(lista);
     desenharLista();
   } catch (e) { alvo.innerHTML = ''; alvo.append(h('p', { class: 'erro' }, e.message)); }
+}
+// cópias deste computador de análises que já foram finalizadas (aqui ou em outro computador): sem isso elas enchem o espaço do navegador.
+// Só sai a que já foi ao Drive e é anterior à finalização; a que tem mudança não enviada ou mais nova fica.
+function limparCopias(itens) {
+  for (const x of itens) {
+    const fim = x.finalizada && x.status?.modifiedTime, loc = fim && !(S && S.subpasta_id === x.subId) && !(emprestada?.S?.subpasta_id === x.subId) && lerLocal(x.protocolo, x.subId);
+    if (loc && !loc._pendenteDrive && loc.atualizado_em && loc.atualizado_em < fim) localStorage.removeItem(chaveLocal(x.protocolo, x.subId));
+  }
 }
 // pastas de protocolo → itens da lista (a maior "Nª Análise" de cada um e os arquivos do app nela)
 async function lerItens(prots) {
@@ -1533,7 +1553,7 @@ async function lerItens(prots) {
   const nomes = Object.values(ARQ).map(n => `name='${n}'`).join(' or ');
   const arqs = ids.length ? await G.filhosDeVarios(ids, `(${nomes})`) : [];
   const porSub = {};
-  for (const a of arqs) (porSub[a.parents[0]] ||= {})[a.name] = a;
+  for (const a of arqs) (porSub[a.parents[0]] ||= {})[a.name] ||= a;   // o mais novo vem primeiro
   return prots.map(p => {
     const u = ultima[p.id]; if (!u) return null;
     const f = porSub[u.id] || {};
@@ -1587,7 +1607,8 @@ function desenharLista() {
 async function reabrir(x) {
   if (!analistaAtual()) { aviso('Escolha o analista no alto da página antes de reabrir.', 'erro'); $('#sel-analista').focus(); return; }
   try {
-    const p2 = JSON.parse(await G.texto(x.p2.id));
+    const f2 = (await G.listar(`'${x.subId}' in parents and name='${ARQ.p2}' and trashed=false`))[0]; if (!f2) throw new Error('não achei a revisão finalizada no Drive.');
+    const p2 = JSON.parse(await G.texto(f2.id));
     const est = p2.estado_revisao; if (!est) throw new Error('O arquivo da revisão finalizada não tem o estado salvo.');
     if (est.analista_id && est.analista_id !== analistaAtual()) {
       if (!confirm(`Esta análise foi finalizada por ${nomeAnalista(analistaPorId(est.analista_id))}. Reabrir e editar como ${nomeAnalista(analistaPorId(analistaAtual()))}?\n\nEla volta para "Em andamento". Ao finalizar de novo, o arquivo de revisão no Drive é atualizado.`)) return;
@@ -1596,8 +1617,11 @@ async function reabrir(x) {
     est.subpasta_id = x.subId; est.subpasta_nome = x.subNome;
     await G.gravarDoApp(ARQ.rasc, x.subId, est, { analista: est.analista_id, estado: 'em_revisao' });
     await G.gravarDoApp(ARQ.status, x.subId, { formato: 'status-revisao-pscip/1', estado: 'reaberta', protocolo: est.protocolo, analise_n: est.analise_n, analista: nomeAnalista(analistaPorId(est.analista_id)), reaberta_em: est.reaberta_em }, { analista: est.analista_id, estado: 'reaberta' });
-    S = est; desenharRevisao(); tela('revisao');
-    aviso('Análise reaberta. Edite e clique em "Finalizar e gerar relatório" para gerar o relatório de novo.', 'ok', 10000);
+    // mudanças deste computador que não chegaram ao Drive: a versão finalizada vai ficar no lugar, então saem antes num arquivo
+    const loc = lerLocal(x.protocolo, x.subId), sobra = loc && (loc._pendenteDrive || (loc.atualizado_em || '') > (p2.finalizada_em || ''));
+    if (sobra) baixarBackup(loc);
+    assumir(x, { est }); tela('revisao');
+    aviso('Análise reaberta. Edite e clique em "Finalizar e gerar relatório" para gerar o relatório de novo.' + (sobra ? ' Este computador tinha mudanças que não foram para o Drive: baixei um backup delas (dá para usar em "Importar backup").' : ''), 'ok', sobra ? 20000 : 10000);
   } catch (e) { aviso('Não reabriu: ' + e.message, 'erro', 12000); }
 }
 
@@ -1622,6 +1646,7 @@ async function abrir(x, soLeitura) {
   if (!analistaAtual() && !soLeitura) { aviso('Escolha o analista no alto da página antes de abrir.', 'erro'); $('#sel-analista').focus(); return; }
   try {
     aviso('Abrindo ' + x.protocolo + '…', 'info', 2000);
+    if (!x.arq1) throw new Error(`Não achei o arquivo da análise do LEO (${ARQ.p1}) na pasta de ${x.protocolo} no Drive.`);
     const r = await lerEstado(x, soLeitura); if (!r) return;
     assumir(x, r); tela('revisao');
   } catch (e) { aviso(e.message, 'erro', 10000); }
@@ -1657,9 +1682,12 @@ async function lerEstado(x, soLeitura) {
 }
 // põe a análise lida na revisão (S) e desenha
 function assumir(x, r) {
+  // outra análise ainda aberta e não gravada: grava a dela antes de sair. A mesma análise: r.est já é a versão mais nova
+  if (S && S.subpasta_id !== x.subId) guardarAtual(); else { clearTimeout(salvarTimer); sujo = false; }
+  if (G.token) G.modoTeste = false;   // veio do Drive: sai do modo teste
   S = r.est; itemAberto = x; if (r.daqui) sujo = true;
   desenharRevisao();
-  if (!S.soLeitura) { salvarLocal(); if (sujo) { clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 500); } }
+  if (!S.soLeitura) { salvarLocal(); if (sujo) agendarSalvar(500); }
   if (r.msg) aviso(r.msg, 'info', 12000);
 }
 
@@ -1669,6 +1697,7 @@ function abrirLocal(file) {
     const arq1 = JSON.parse(t);
     if (!analistaAtual()) { aviso('Escolha o analista no alto da página antes de abrir.', 'erro'); return; }
     const salvo = lerLocal(arq1.processo?.protocolo || '', '');
+    guardarAtual(); itemAberto = null;
     S = salvo && confirm('Há um rascunho deste protocolo neste navegador. Continuar de onde parou?') ? salvo : novoEstado(arq1, {});
     S.subpasta_id = ''; G.modoTeste = true; S.soLeitura = false;
     delete S._pendenteDrive; desenharRevisao(); tela('revisao'); salvarLocal(); aviso('Modo teste: nada é gravado no Drive.', 'info');
@@ -1721,14 +1750,26 @@ function restaurarAberta() {
   aviso(`Análise ${S.protocolo} reaberta do jeito que você deixou.`, 'ok', 8000);
 }
 
+// Finalizada em outro computador enquanto estava aberta aqui: vira só leitura, para não gravar por cima
+const qNoDrive = (sub, ...nomes) => `'${sub}' in parents and (${nomes.map(n => `name='${n}'`).join(' or ')}) and trashed=false`;
+const foiFinalizada = arqs => arqs.find(a => a.name === ARQ.status)?.properties?.estado === 'finalizada';
+function travarFinalizada(arqs, mais) {
+  const ach = n => arqs.find(a => a.name === n);
+  clearTimeout(salvarTimer); sujo = false; S.soLeitura = true; esquecerAberta();
+  itemAberto = { protocolo: S.protocolo, n: S.analise_n, subId: S.subpasta_id, subNome: S.subpasta_nome, p2: ach(ARQ.p2), status: ach(ARQ.status), finalizada: true };
+  redesenhar();
+  aviso('Esta análise já foi finalizada em outro computador. Aqui ficou só para leitura.' + (mais ? ' As últimas mudanças feitas aqui não foram para o Drive: use "Baixar backup" se quiser guardar.' : '') + ' Para mudar, use "Reabrir para editar".', 'erro', 20000);
+}
+
 // Depois do login, compara a cópia deste computador com o rascunho do Drive e fica com o mais recente.
 async function conferirComDrive() {
   if (!S || S.soLeitura || G.modoTeste || !S.subpasta_id) return;
   const alvo = S;
   try {
-    const f = (await G.listar(`'${S.subpasta_id}' in parents and name='${ARQ.rasc}' and trashed=false`))[0];
-    const drv = f ? JSON.parse(await G.texto(f.id)) : null;
+    const arqs = await G.listar(qNoDrive(S.subpasta_id, ARQ.rasc, ARQ.status, ARQ.p2)), ach = n => arqs.find(a => a.name === n);
+    const f = ach(ARQ.rasc), drv = f ? JSON.parse(await G.texto(f.id)) : null;
     if (S !== alvo) return;   // trocou de análise enquanto lia
+    if (foiFinalizada(arqs)) return travarFinalizada(arqs, sujo || (S.atualizado_em || '') > ach(ARQ.status).modifiedTime);
     if (drv && (drv.atualizado_em || '') > (S.atualizado_em || '')) {
       const sub = { subpasta_id: S.subpasta_id, subpasta_nome: S.subpasta_nome };
       S = Object.assign(drv, sub, { soLeitura: false }); sujo = false; desenharRevisao(); salvarLocal();
@@ -1742,12 +1783,13 @@ async function conferirComDrive() {
 
 // ---------- tela de revisão ----------
 function autoAltura(t) { if (!t.offsetParent) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
+const agendarSalvar = ms => { clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, ms); };
 function marcarSujo() {
   if (S.soLeitura) return;
   sujo = true; S.atualizado_em = agora();
   salvarLocal();
   estadoSalvo('Alterações não salvas…');
-  clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 2500);
+  agendarSalvar(2500);
   atualizarContadores();
 }
 // Volta à lista de análises; salva o rascunho antes (se houver alteração) e avisa se não conseguir.
@@ -1758,7 +1800,7 @@ async function voltarLista() {
     if (sujo) await salvarRascunho();
     if (sujo && !confirm('Não foi possível salvar as últimas alterações no Drive. Sair mesmo assim? (Use "Baixar backup" antes, se quiser guardar.)')) return;
   }
-  sujo = false; S = null; esquecerAberta(); telaLista();
+  sujo = false; S = null; esquecerAberta(); G.modoTeste = false; telaLista();
 }
 
 // ---------- análise trazida pelo LEO Review ----------
@@ -1779,7 +1821,7 @@ function devolverEmprestada() {
   if (loc && (loc.atualizado_em || '') > (S.atualizado_em || '')) S = Object.assign(loc, { soLeitura: false });
   if (S._pendenteDrive) { sujo = true; delete S._pendenteDrive; }
   desenharRevisao();
-  if (sujo) { clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 500); }
+  if (sujo) agendarSalvar(500);
 }
 // grava o rascunho de uma análise que já saiu da tela; se falhar, a cópia deste computador é usada na próxima abertura
 async function salvarAvulso(est) {
@@ -1788,7 +1830,7 @@ async function salvarAvulso(est) {
   salvando = true;
   try { await G.gravarDoApp(ARQ.rasc, est.subpasta_id, est, { analista: est.analista_id, estado: 'em_revisao' }); }
   catch (e) {
-    if (S === est) { sujo = true; clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 2500); } else est._pendenteDrive = true;
+    if (S === est) { sujo = true; agendarSalvar(2500); } else est._pendenteDrive = true;
     aviso(`Não consegui gravar ${est.protocolo} no Drive (${e.message}). As mudanças estão guardadas neste computador e vão ao Drive quando você abrir a análise de novo.`, 'erro', 12000);
   }
   salvando = false;
@@ -1798,13 +1840,19 @@ async function salvarAvulso(est) {
 async function salvarRascunho() {
   if (!S || S.soLeitura || !sujo) return;
   if (G.modoTeste || !S.subpasta_id) { sujo = false; estadoSalvo('Salvo neste navegador ' + hora(agora())); return; }
-  if (!G.token) { estadoSalvo('Salvo neste computador ' + hora(agora()) + '. Entre com Google para salvar também no Drive.'); return; }
-  if (salvando) { clearTimeout(salvarTimer); salvarTimer = setTimeout(salvarRascunho, 1500); return; }
+  if (!G.token) {
+    estadoSalvo('Salvo neste computador ' + hora(agora()) + '. Entre com Google para salvar também no Drive.');
+    if (podeReligar()) { const voltou = await religar(); agendarSalvar(voltou ? 1500 : 30000); }   // ao religar, o conferirComDrive já grava; se falhou, vai nesta
+    return;
+  }
+  if (salvando) { agendarSalvar(1500); return; }
   salvando = true; sujo = false; const est = S;   // S pode trocar enquanto grava (painel do LEO Review)
   try {
+    const arqs = await G.listar(qNoDrive(est.subpasta_id, ARQ.status, ARQ.p2));
+    if (S === est && foiFinalizada(arqs)) { salvando = false; return travarFinalizada(arqs, true); }
     await G.gravarDoApp(ARQ.rasc, est.subpasta_id, est, { analista: est.analista_id, estado: 'em_revisao' });
     if (S === est) { estadoSalvo('Rascunho salvo no Drive ' + hora(agora())); if (!sujo) salvarLocal(); }
-  } catch (e) { if (S !== est) est._pendenteDrive = true; else { sujo = true; estadoSalvo('Falha ao salvar no Drive (cópia neste navegador). ' + e.message); } }
+  } catch (e) { if (S !== est) est._pendenteDrive = true; else { sujo = true; estadoSalvo('Falha ao salvar no Drive (cópia neste navegador). Tento de novo em 30 s. ' + e.message); agendarSalvar(30000); } }
   salvando = false;
 }
 
@@ -2001,15 +2049,16 @@ function irPara(pid) {
 }
 
 // ---------- backup ----------
-function baixarBackup() { baixar(`backup_${S.protocolo}_${S.analise_n}a_analise_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, jsonBlob(S)); }
+function baixarBackup(e = S) { baixar(`backup_${e.protocolo}_${e.analise_n}a_analise_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, jsonBlob(e)); }
 function importarBackup(file) {
   file.text().then(t => {
     const b = JSON.parse(t);
     if (b.formato !== 'rascunho-revisao-pscip/1') throw new Error('não é um backup deste app');
     if (b.protocolo !== S.protocolo || b.analise_n !== S.analise_n) { if (!confirm(`O backup é de ${b.protocolo} (${b.analise_n}ª análise), não de ${S.protocolo} (${S.analise_n}ª). Importar mesmo assim?`)) return; }
     if (!confirm(`Substituir o que está na tela pelo backup salvo em ${hora(b.atualizado_em)}?`)) return;
-    const sub = S.subpasta_id, nome = S.subpasta_nome;
-    S = b; S.subpasta_id = sub; S.subpasta_nome = nome; S.soLeitura = false; S.analista_id = analistaAtual() || S.analista_id;
+    // o backup traz as decisões; a análise aberta continua sendo a mesma (pasta, protocolo, nº e relatório)
+    const { subpasta_id, subpasta_nome, protocolo, analise_n, relatorio, processo } = S, outra = b.protocolo !== protocolo || b.analise_n !== analise_n;
+    S = Object.assign(b, { subpasta_id, subpasta_nome }, outra ? { protocolo, analise_n, relatorio, processo } : {}); S.soLeitura = false; S.analista_id = analistaAtual() || S.analista_id;
     desenharRevisao(); marcarSujo(); aviso('Backup importado.', 'ok');
   }).catch(e => aviso('Backup inválido: ' + e.message, 'erro'));
 }
@@ -2083,7 +2132,7 @@ async function baixarPrevia() {
     const fin = pendenciasFinais();
     let modelo = await obterModelo(); if (!modelo) modelo = modeloReserva();
     const a = analistaPorId(S.analista_id);
-    const obsRel = (S.obs_relatorio || '').split('\n').map(s => s.trim()).filter(Boolean);
+    const obsRel = linhasObsRel();
     const { blob } = await Logica.gerarDocx(modelo.buf, { relatorio: S.relatorio, protocolo: S.protocolo, data: hoje(), edificacao: S.processo?.edificacao || '', interessado: S.processo?.interessado || '', analise_n: S.analise_n || '', analista: a },
       fin.map(f => f.texto), obsRel, window);
     // pasta = null: sempre vai para Downloads, nunca para a pasta do processo
@@ -2102,6 +2151,7 @@ async function obterModelo() {
   }
   return null;
 }
+const linhasObsRel = () => (S.obs_relatorio || '').split('\n').map(s => s.trim()).filter(Boolean);
 function arquivo2(fin, modeloNome) {
   const a = analistaPorId(S.analista_id), P = S.pendencias;
   const editada = p => !p.manual && (p.texto !== p.texto_original || p.item_nt !== p.item_nt_original);
@@ -2122,7 +2172,7 @@ function arquivo2(fin, modeloNome) {
     // Pontos de verificação que o analista transformou em pendência (para a IA aprender quais costumam virar pendência)
     observacoes_convertidas: P.filter(p => p.manual && p.de_observacoes).map(p => ({ pendencia_id: p.id, observacoes: p.de_observacoes, origem: p.origem,
       texto_original_observacao: p.texto_observacao || '', texto_final: p.texto.trim(), item_nt: p.item_nt, local: p.local, usada_no_relatorio: !!p.usar && !!p.texto.trim() })),
-    observacoes_relatorio: S.obs_relatorio.split('\n').map(s => s.trim()).filter(Boolean),
+    observacoes_relatorio: linhasObsRel(),
     relatorio_pendencias: fin.map((f, i) => ({ n: i + 1, chave: f.chave, ids: f.ids, texto: f.texto })),
     avaliado_pela_equipe: false,
     estado_revisao: Object.assign({}, S, { soLeitura: undefined }),
@@ -2135,6 +2185,11 @@ async function finalizar() {
   if (!fmt.docx && !fmt.pdf) { aviso('Marque pelo menos um formato do relatório (Word ou PDF).', 'erro'); return; }
   localStorage.setItem('rev.formatos', JSON.stringify(fmt));
   btn.disabled = true;
+  if (!G.modoTeste && S.subpasta_id) try {
+    const arqs = await G.listar(qNoDrive(S.subpasta_id, ARQ.status, ARQ.p2));
+    if (foiFinalizada(arqs)) { btn.disabled = false; $('#dlg-prev').close(); return travarFinalizada(arqs, true); }
+  } catch (e) { btn.disabled = false; return aviso('Não finalizou: ' + e.message, 'erro', 15000); }
+  const est = S, antes = S.finalizacoes, mudou = sujo;
   const pasta = await pastaDoProcesso(S.protocolo, S.analise_n);
   try {
     S.relatorio = $('#prev-rel').value.trim() || S.relatorio;
@@ -2143,7 +2198,7 @@ async function finalizar() {
     let modelo = loc ? { nome: loc.name, buf: await loc.arrayBuffer() } : await obterModelo();
     if (!modelo) { modelo = modeloReserva(); if (!G.modoTeste) aviso(`Modelo não encontrado no Drive (${cfg().modelos}); usei o modelo oficial embutido no app.`, 'erro', 12000); }
     const a = analistaPorId(S.analista_id);
-    const obsRel = S.obs_relatorio.split('\n').map(s => s.trim()).filter(Boolean);
+    const obsRel = linhasObsRel();
     const { blob, achou } = await Logica.gerarDocx(modelo.buf, { relatorio: S.relatorio, protocolo: S.protocolo, data: hoje(), edificacao: S.processo?.edificacao || '', interessado: S.processo?.interessado || '', analise_n: S.analise_n || '', analista: a },
       fin.map(f => f.texto), obsRel, window);
     const msgRel = await salvarFormatos(blob, `Relatorio_${S.relatorio}_${S.protocolo}`, fmt, pasta);
@@ -2161,7 +2216,11 @@ async function finalizar() {
     if (!achou.includes('PROTOCOLO')) aviso('Aviso: o modelo não tem o marcador {{PROTOCOLO}}.', 'erro', 10000);
     localStorage.removeItem(chaveLocal(S.protocolo, S.subpasta_id)); esquecerAberta();
     $('#dlg-prev').close(); S = null; telaLista();
-  } catch (e) { aviso('Não finalizou: ' + e.message, 'erro', 15000); }
+  } catch (e) {
+    // não chegou ao Drive: a tentativa não conta como finalização e o rascunho volta a ser gravado
+    if (S === est) { est.finalizacoes = antes; if (mudou) marcarSujo(); }
+    aviso('Não finalizou: ' + e.message, 'erro', 15000);
+  }
   btn.disabled = false;
 }
 
@@ -2223,7 +2282,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#busca').oninput = desenharLista;
   $('#arq-local').onchange = e => { if (e.target.files[0]) abrirLocal(e.target.files[0]); e.target.value = ''; };
   $('#b-voltar').onclick = voltarLista; $('#b-voltar-topo').onclick = voltarLista;
-  $('#b-backup').onclick = baixarBackup;
+  $('#b-backup').onclick = () => baixarBackup();
   $('#arq-backup').onchange = e => { if (e.target.files[0]) importarBackup(e.target.files[0]); e.target.value = ''; };
   $('#b-sugestao').onclick = abrirSugestao; $('#sug-ok').onclick = enviarSugestao; $('#sug-cancelar').onclick = () => $('#dlg-sugestao').close();
   $('#b-memorial').onclick = () => Memorial.abrir();
@@ -2232,7 +2291,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#b-previa').onclick = abrirPrevia; $('#pv-ok').onclick = baixarPrevia; $('#pv-cancelar').onclick = () => $('#dlg-previa').close();
   $('#b-reabrir').onclick = () => { if (itemAberto) reabrir(itemAberto); };
   $('#b-finalizar').onclick = previa; $('#prev-ok').onclick = finalizar; $('#prev-cancelar').onclick = () => $('#dlg-prev').close();
-  $('#prev-rel').oninput = e => { S.relatorio = e.target.value.trim(); };
+  $('#prev-rel').oninput = e => { const v = e.target.value.trim(); if (v && v !== S.relatorio) { S.relatorio = v; marcarSujo(); } };   // vazio: fica o número de antes
   if (cfg().ponte) $('#b-entrar').textContent = 'Entrar';
   if (!cfg().clientId && !cfg().ponte) $('#estado-login').textContent = 'Falta configurar o ID do cliente Google (⚙). Dá para testar com "Abrir arquivo do computador".';
   // v22: aba nova abre na Fila; F5 (mesma aba) volta para a tela em que estava.
@@ -2644,14 +2703,14 @@ function kEtqChip(e, cor = kEtqCor(K.q, e)) {
 }
 function kEtqPintar(q, e, cor) { q.etq_cores ||= {}; if (cor) q.etq_cores[kSemAcento(e)] = cor; else delete q.etq_cores[kSemAcento(e)]; }
 // Troca o nome (para = novo nome) ou apaga (para = '') em todos os cartões. O nome antigo fica em etq_removidas para a leitura do SIAPI não o trazer de volta.
+const kEtqLista = (l, de, para) => [...new Set((l || []).flatMap(e => e === de ? (para ? [para] : []) : [e]))];
 function kEtqTrocar(q, de, para) {
   if (!kEtqTodasDoQuadro(q).includes(de)) return; // um colega já trocou ou apagou
-  const lista = l => [...new Set((l || []).flatMap(e => e === de ? (para ? [para] : []) : [e]))];
-  q.etiquetas_extra = lista(q.etiquetas_extra);
+  q.etiquetas_extra = kEtqLista(q.etiquetas_extra, de, para);
   if (para && !kEtqTodasDoQuadro(q).includes(para)) q.etiquetas_extra.push(para);
   for (const c of q.cartoes) {
     if (!c.etiquetas?.includes(de)) continue;
-    c.etiquetas = lista(c.etiquetas);
+    c.etiquetas = kEtqLista(c.etiquetas, de, para);
     c.etq_removidas = [...new Set([...(c.etq_removidas || []).filter(e => e !== para), de])];
     kHist(c, para ? `Etiqueta "${de}" agora se chama "${para}"` : `Etiqueta "${de}" apagada da fila`);
   }
@@ -2694,9 +2753,10 @@ const K_FERIADOS_PADRAO = [
 
 const K = {
   q: null,            // quadro carregado
-  arqId: null, pastaId: null, versao: 0,
+  arqId: null, pastaId: null, versao: 0, mod: null,   // versao + data do quadro.json que está na tela
   pendentes: [],      // alterações ainda não gravadas no Drive (funções que alteram o quadro)
-  gravando: false, timer: null, ativo: false,
+  recentes: [],       // gravações recentes daqui, para conferir se continuam no Drive: { id, t, ops, certo (o Drive respondeu), visto (já apareceu lá depois) }
+  gravando: false, carregando: null, timer: null, confere: null, ativo: false,
   filtro: { analista: '', fat: false, busca: '', fora: false },
 };
 
@@ -2722,11 +2782,13 @@ const kPorProtocolo = (q, p) => q.cartoes.find(c => c.protocolo && c.protocolo =
 // Regras de movimento: voltar de "Analisados com pendência" = nova análise; entrar em "Em análise" = prazo novo;
 // sair de "Em análise" (à mão ou pelo SIAPI) = tira a etiqueta "Analisando".
 const kEhAnalisando = e => kSemAcento(e) === 'analisando';
-function kMover(c, destino) {
+// siapi = { n, desde }: movido pela leitura do SIAPI, que manda no nº da análise e na data de entrada
+function kMover(c, destino, siapi) {
   if (c.coluna === destino) return;
   const de = c.coluna;
   if (de === 'pendencia' && (destino === 'analise' || destino === 'triagem')) c.analise_n = (c.analise_n || 1) + 1;
-  if (destino === 'analise') c.prazo = kSomarUteis(kHojeIso(), (c.analise_n || 1) > 1 ? K_PRAZO.retorno : K_PRAZO.novo);
+  if (siapi?.n) c.analise_n = siapi.n;
+  if (destino === 'analise') c.prazo = kSomarUteis(siapi?.desde || kHojeIso(), (c.analise_n || 1) > 1 ? K_PRAZO.retorno : K_PRAZO.novo);
   if (de === 'fora') delete c.fora_manual;
   const tirar = de === 'analise' && (c.etiquetas || []).some(kEhAnalisando);
   if (tirar) c.etiquetas = c.etiquetas.filter(e => !kEhAnalisando(e));
@@ -2737,7 +2799,7 @@ const kNomeCol = id => (K_COLUNAS.find(x => x.id === id) || {}).nome || id || '�
 
 // ---------- gravação (Drive ou navegador) ----------
 const kModoDrive = () => !!(G.token && cfg().pastaRaiz && !G.modoTeste);
-function kSalvarLocal() { localStorage.setItem('kanban.quadro', JSON.stringify(K.q)); }
+function kSalvarLocal() { try { localStorage.setItem('kanban.quadro', JSON.stringify(K.q)); } catch (e) { console.warn('cópia da fila neste navegador', e); } }   // sem espaço no navegador: segue, o Drive é que vale
 function kLerLocal() { try { const q = JSON.parse(localStorage.getItem('kanban.quadro') || 'null'); return q && kMigrar(q); } catch (e) { return null; } }
 
 async function kAcharArquivo() {
@@ -2751,58 +2813,107 @@ async function kAcharArquivo() {
   const a = await G.listar(`'${K.pastaId}' in parents and name='${K_ARQ}' and trashed=false`, 'id,name,modifiedTime,properties');
   return a[0] || null;
 }
-async function kCarregar() {
-  if (!kModoDrive()) { K.q = kLerLocal() || kNovoQuadro(); kDesenhar(); return; }
+// uma leitura por vez, e nunca no meio de uma gravação: quadro, versão e data entram juntos
+function kCarregar() { return K.carregando ||= kCarregarAgora().finally(() => { K.carregando = null; }); }
+async function kCarregarAgora() {
+  if (!kModoDrive()) { K.q = (K.pendentes.length && K.q) || kLerLocal() || kNovoQuadro(); kDesenhar(); return; }
   try {
+    while (K.gravando) await new Promise(r => setTimeout(r, 50));
     const a = await kAcharArquivo();
-    if (a) { K.arqId = a.id; K.versao = +(a.properties?.versao || 0); K.q = kMigrar(JSON.parse(await G.texto(a.id))); }
+    if (a) { const q = kMigrar(JSON.parse(await G.texto(a.id))); K.arqId = a.id; K.versao = +(a.properties?.versao || 0); K.mod = a.modifiedTime; K.q = q; }
     else {
       const local = kLerLocal();
       K.q = local && local.cartoes?.length ? local : kNovoQuadro();
-      const r = await G.criar(K_ARQ, K.pastaId, JSON.stringify(K.q, null, 2), { versao: '1' }); K.arqId = r.id; K.versao = 1;
+      const r = await G.criar(K_ARQ, K.pastaId, JSON.stringify(K.q, null, 2), { versao: '1' }); K.arqId = r.id; K.versao = 1; K.mod = r.modifiedTime;
       if (local?.cartoes?.length) aviso('O quadro deste navegador foi enviado ao Drive.', 'ok');
     }
     // alterações feitas antes de recarregar continuam valendo
+    K.pendentes = kAtuais([...kPerdidas(K.q), ...K.pendentes]);
     for (const op of K.pendentes) op(K.q);
     kSalvarLocal(); kDesenhar();
     if (K.pendentes.length) kAgendar();
     kBackupDiario();
   } catch (e) { aviso('Fila: ' + e.message, 'erro', 10000); K.q ||= kLerLocal() || kNovoQuadro(); kDesenhar(); }
 }
+// Dois navegadores podem gravar no mesmo instante, e o Drive fica com o último. Cada gravação deixa o seu código no quadro (gravacoes);
+// se o quadro do Drive aparece sem o código de uma gravação recente daqui, ela foi atropelada: devolve as alterações dela para refazer.
+const K_GRAVACOES = 200, K_CONFERE = 10 * 60000;
+function kPerdidas(q) {
+  const tem = new Set(q.gravacoes || []), fora = K.recentes.filter(r => !tem.has(r.id));
+  // vista no Drive depois de gravada: para de acompanhar em 10 min. Sem resposta (certo: false) ou ainda não vista: acompanha até saber
+  K.recentes = K.recentes.filter(r => tem.has(r.id) && Date.now() - r.t < K_CONFERE); K.recentes.forEach(r => { r.visto = true; });
+  return fora.filter(r => !r.visto || Date.now() - r.t < K_CONFERE).flatMap(r => r.ops);
+}
+// leitura do SIAPI de mais de 3 min refeita sobre um quadro mais novo levaria os cartões para trás: dela só valem os cartões que faltam
+const kAtuais = ops => ops.map(op => op.soNovos && Date.now() - op.t > 180000 ? op.soNovos : op);
+const kMudouNoDrive = meta => +(meta.properties?.versao || 0) !== K.versao || !!(meta.modifiedTime && K.mod && meta.modifiedTime !== K.mod);
+// a fila deste navegador é a do Drive, mesmo que a conexão tenha caído agora
+const kUsaDrive = () => !!(cfg().pastaRaiz && (K.arqId || !G.modoTeste && (G.token || G.email || localStorage.getItem('rev.ponte.senha'))));
 // Cada ação do analista é uma função que altera o quadro. Ela vale na hora na tela e é reaplicada
 // sobre a versão mais nova do Drive antes de gravar (dois analistas mexendo ao mesmo tempo não se apagam).
 function kAplicar(op, msg) {
-  op(K.q); K.q.atualizado = agora(); kSalvarLocal(); kDesenhar();
-  if (kModoDrive()) { K.pendentes.push(op); kAgendar(); }
+  op(K.q); K.q.atualizado = agora(); if (kUsaDrive()) K.pendentes.push(op);
+  kSalvarLocal(); kDesenhar(); if (K.pendentes.length) kAgendar();
   if (msg) aviso(msg, 'ok', 2500);
 }
-function kAgendar() { clearTimeout(K.timer); K.timer = setTimeout(kGravar, 800); kEstado('Gravando…'); }
+function kAgendar(ms = 800) { clearTimeout(K.timer); K.timer = setTimeout(kGravar, ms); if (kModoDrive() && ms < 5000) kEstado('Gravando…'); }
+const kSemResposta = () => K.recentes.some(r => !r.certo);   // gravação enviada e o Drive não respondeu
+const kTemGravar = () => K.pendentes.length || kSemResposta();
+const kLerMeta = async () => (await G.api(`https://www.googleapis.com/drive/v3/files/${K.arqId}?fields=properties,modifiedTime&supportsAllDrives=true`)).json();
+const kConferirEm = ms => { clearTimeout(K.confere); K.confere = setTimeout(kConferir, ms, true); };
 async function kGravar() {
-  if (K.gravando || !K.pendentes.length || !kModoDrive()) return;
-  K.gravando = true; const ops = K.pendentes.splice(0);
+  if (K.gravando || !kTemGravar()) return;
+  if (K.carregando) return kAgendar();
+  if (!kModoDrive()) {   // a conexão caiu: guarda as alterações e tenta entrar de novo
+    if (!G.modoTeste) kEstado('Sem conexão com o Drive. As mudanças vão assim que voltar');
+    await religar(); kAgendar(kModoDrive() ? 800 : 30000); return;
+  }
+  if (!K.arqId) { await kCarregar(); if (!K.arqId) kAgendar(15000); return; }
+  K.gravando = true; let ops = K.pendentes.splice(0), envio = null, falhou = false;
   try {
-    const meta = await (await G.api(`https://www.googleapis.com/drive/v3/files/${K.arqId}?fields=properties,modifiedTime&supportsAllDrives=true`)).json();
+    const meta = await kLerMeta();
     const vRemota = +(meta.properties?.versao || 0);
     let base = K.q;
-    if (vRemota !== K.versao) { base = kMigrar(JSON.parse(await G.texto(K.arqId))); for (const op of ops) op(base); }
-    base.atualizado = agora();
-    await G.atualizar(K.arqId, JSON.stringify(base, null, 2), { versao: String(vRemota + 1) });
-    K.versao = vRemota + 1;
+    if (kMudouNoDrive(meta) || kSemResposta()) { base = kMigrar(JSON.parse(await G.texto(K.arqId))); ops = kAtuais([...kPerdidas(base), ...ops]); for (const op of ops) op(base); }
+    let mod = meta.modifiedTime, versao = vRemota;
+    if (ops.length) {
+      envio = { id: Math.random().toString(36).slice(2, 10), t: Date.now(), ops, certo: false };
+      base.atualizado = agora(); base.gravacoes = [...(base.gravacoes || []), envio.id].slice(-K_GRAVACOES);
+      K.recentes.push(envio);
+      const r = await G.atualizar(K.arqId, JSON.stringify(base, null, 2), { versao: String(vRemota + 1) });
+      envio.certo = true; mod = r?.modifiedTime; versao = vRemota + 1;
+      kConferirEm(5000);
+    }
+    K.versao = versao; K.mod = mod;
     if (base !== K.q) { for (const op of K.pendentes) op(base); K.q = base; kSalvarLocal(); kDesenhar(); }
     kEstado('Salvo no Drive ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
-  } catch (e) { K.pendentes.unshift(...ops); kEstado('Não gravou no Drive – tentando de novo'); aviso('Fila: ' + e.message, 'erro', 8000); setTimeout(kAgendar, 15000); }
+  } catch (e) {
+    falhou = true; if (!envio) K.pendentes.unshift(...ops);   // com envio, não se sabe se chegou: a próxima tentativa olha o quadro do Drive
+    kEstado('Não gravou no Drive – tentando de novo'); aviso('Fila: ' + e.message, 'erro', 8000);
+  }
   K.gravando = false;
-  if (K.pendentes.length) kAgendar();
+  if (kTemGravar()) kAgendar(falhou ? 15000 : 800);
 }
 const kEstado = t => { const e = $('#k-estado'); if (e) e.textContent = t; };
 // Atualiza sozinho a cada 30 segundos enquanto a fila está aberta (para ver o que os colegas mudaram).
-setInterval(async () => {
-  if (!K.ativo || !kModoDrive() || K.pendentes.length || K.gravando || !K.arqId || document.hidden || $('#dlg-cartao')?.open || $('#dlg-etiquetas')?.open) return;
+// gravou = conferência logo depois de gravar: vale também fora da Fila e insiste até conseguir
+async function kConferir(gravou) {
+  const depois = () => { if (gravou) kConferirEm(15000); };
+  if (!K.ativo && !gravou) return;
+  if (!kModoDrive() || kTemGravar() || K.gravando || K.carregando || !K.arqId || $('#dlg-cartao')?.open || $('#dlg-etiquetas')?.open) return depois();
   try {
-    const meta = await (await G.api(`https://www.googleapis.com/drive/v3/files/${K.arqId}?fields=properties&supportsAllDrives=true`)).json();
-    if (+(meta.properties?.versao || 0) !== K.versao) await kCarregar();
-  } catch (e) {}
-}, 30000);
+    const meta = await kLerMeta();
+    if (K.gravando) return depois();
+    if (kMudouNoDrive(meta)) await kCarregar(); else { K.recentes = K.recentes.filter(r => Date.now() - r.t < K_CONFERE); K.recentes.forEach(r => { r.visto = true; }); }
+  } catch (e) { depois(); }
+}
+setInterval(() => { if (!document.hidden) kConferir(); }, 30000);
+// fechar ou F5 logo depois de mexer: manda gravar e segura a página até o Drive receber
+window.addEventListener('beforeunload', e => {
+  if (typeof mFlush === 'function') mFlush();
+  if (!K.gravando && !K.pendentes.some(op => !op.auto) && !kSemResposta()) return;
+  clearTimeout(K.timer); kGravar(); e.preventDefault(); e.returnValue = '';
+});
 
 // ---------- cópias de segurança ----------
 // 1) Uma cópia por dia no Drive: _Kanban/backup/quadro_AAAA-MM-DD.json (feita por quem abrir a fila primeiro no dia; guarda as últimas 30).
@@ -2902,6 +3013,7 @@ function kImportarTrello(board) {
   return { novos, ignorados };
 }
 function kOpImportar(lote, origem) {
+  for (const x of lote) x.id = kId();   // fora da operação: ela é refeita sobre o quadro do Drive, e o cartão tem de ser o mesmo
   return q => {
     let criados = 0, atualizados = 0;
     for (const x of lote) {
@@ -2909,12 +3021,12 @@ function kOpImportar(lote, origem) {
         const alvo = x.protocolo && kPorProtocolo(q, x.protocolo);
         if (alvo) { (alvo.fats ||= []); if (!alvo.fats.some(f => f.numero === x.titulo)) { alvo.fats.push({ numero: x.titulo, status: x.status, criado: agora() }); atualizados++; } continue; }
         if (q.cartoes.some(c => c.tipo === 'fat' && c.titulo === x.titulo)) continue;
-        q.cartoes.push({ id: kId(), tipo: 'fat', titulo: x.titulo, coluna: 'fat', status: x.status, criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'Importado do Trello' }] });
+        q.cartoes.push({ id: x.id, tipo: 'fat', titulo: x.titulo, coluna: 'fat', status: x.status, criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'Importado do Trello' }] });
         criados++; continue;
       }
       const ex = kPorProtocolo(q, x.protocolo);
       if (ex) continue; // já existe: o quadro novo vale mais que o Trello
-      q.cartoes.push({ id: kId(), tipo: 'processo', protocolo: x.protocolo, interessado: '', servico: '', coluna: x.coluna, analise_n: x.analise_n,
+      q.cartoes.push({ id: x.id, tipo: 'processo', protocolo: x.protocolo, interessado: '', servico: '', coluna: x.coluna, analise_n: x.analise_n,
         analista_id: x.analista_id, prazo: x.prazo, etiquetas: x.etiquetas, fats: [], etiquetas_trello: x.etiquetas_trello, ordem: x.ordem, origem: 'trello',
         criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'Importado do Trello' + (x.etiquetas_trello.length ? ' (' + x.etiquetas_trello.join(', ') + ')' : '') }] });
       criados++;
@@ -3005,7 +3117,8 @@ const kAnalistaSiapi = u => { const x = kSemAcento(u); return (ANALISTAS.find(a 
 // - processo que sai da fila no SIAPI (pagamento, autorização, cancelado, aprovado antigo) vai para "Fora da fila" com tudo guardado e volta igual.
 const kEtqSiapi = e => /evento/i.test(e) ? 'Evento único' : e;
 const kEhSubstituicao = s => /substitui/i.test(s.servico || '') || (s.etiquetas || []).some(e => /substitui/i.test(e));
-function kOpSiapi(itens, origem) {
+// soNovos: só põe os cartões que faltam, sem mexer nos que já estão na fila
+function kOpSiapi(itens, origem, soNovos) {
   return q => {
     const hj = kHojeIso(); const res = { novos: 0, movidos: 0, atualizados: 0, retirados: 0 };
     for (const s of itens) {
@@ -3013,20 +3126,20 @@ function kOpSiapi(itens, origem) {
       const mapa = K_MAPA_SIAPI[kSemAcento(s.coluna)];
       let destino = mapa || 'fora';
       let c = kPorProtocolo(q, s.protocolo);
+      if (c && soNovos) continue;
       if (!c && destino === 'fora') continue; // fora da fila e nunca esteve nela: não entra
       if (c && c.fora_manual) { if (c.siapi_coluna === s.coluna) destino = 'fora'; else delete c.fora_manual; } // tirado à mão: só volta se mudar de coluna no SIAPI
       const desde = kIso(new Date(Date.parse(hj + 'T12:00:00Z') - s.dias * 864e5));
       const etqSiapi = (s.etiquetas || []).map(kEtqSiapi);
       if (kEhSubstituicao(s)) etqSiapi.push(K_TAXA); // substituição: o analista gera a taxa
       if (!c) {
-        c = { id: kId(), tipo: 'processo', protocolo: s.protocolo, coluna: destino, analise_n: s.analise_n, analista_id: '', prazo: '',
+        c = { id: 'c-' + s.protocolo, tipo: 'processo', protocolo: s.protocolo, coluna: destino, analise_n: s.analise_n, analista_id: '', prazo: '',
           etiquetas: [], etq_removidas: [], fats: [], criado: agora(), movido: new Date(Date.parse(desde + 'T12:00:00Z')).toISOString(), hist: [] };
         if (destino === 'analise') c.prazo = kSomarUteis(desde, (s.analise_n || 1) > 1 ? K_PRAZO.retorno : K_PRAZO.novo);
         kHist(c, `Do SIAPI: ${s.coluna}` + (c.prazo ? ` (prazo ${kDataBR(c.prazo)}, contado de ${kDataBR(desde)})` : ''));
         q.cartoes.push(c); res.novos++;
       } else if (c.coluna !== destino) {
-        const de = c.coluna; kMover(c, destino);
-        if (destino === 'analise') c.prazo = kSomarUteis(desde, (s.analise_n || 1) > 1 ? K_PRAZO.retorno : K_PRAZO.novo);
+        kMover(c, destino, { n: s.analise_n, desde });
         c.hist.at(-1).acao += ' – pelo SIAPI (' + s.coluna + ')';
         destino === 'fora' ? res.retirados++ : res.movidos++;
       } else res.atualizados++;
@@ -3048,6 +3161,8 @@ function kMudaria(op) {
 function kImportarSiapi(itens, origem) {
   if (!itens.length) return aviso('Nenhum cartão do SIAPI encontrado. Confira se a página salva é o Kanban – Análise de Projetos.', 'erro', 10000);
   const op = kOpSiapi(itens, origem);
+  op.t = Date.now(); op.soNovos = kOpSiapi(itens, origem, true);
+  op.auto = op.soNovos.auto = origem.startsWith('SIAPI (extensão');   // a leitura automática se refaz sozinha: não segura a página aberta
   if (!kMudaria(op)) { K.ultimoSiapi = { novos: 0, movidos: 0, atualizados: itens.length, retirados: 0 }; return false; }
   kAplicar(op);
   const r = K.ultimoSiapi || {};
@@ -3098,7 +3213,7 @@ async function kSincronizar(manual) {
     if (!r.ok) throw new Error(r.erro || r.motivo);
     const itens = kLerKanbanSiapi(new DOMParser().parseFromString(r.html, 'text/html'));
     if (!itens.length) throw new Error('a página do kanban veio sem cartões');
-    if (!K.q) return;
+    if (!K.q) return kStatusSiapi('info', 'SIAPI lido. A fila ainda está carregando…');
     kImportarSiapi(itens, 'SIAPI (extensão)');
     K.siapiLido = new Date();
     kStatusSiapi('ok', `SIAPI atualizado às ${K.siapiLido.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} (atualiza sozinho a cada ${K_SYNC_MIN} min)`);
@@ -3316,17 +3431,19 @@ async function kAtribuirPendentes(origem, idPegou) {
 }
 
 // ---------- editar cartão ----------
-function kEditar(id, v0) {
+// v = o que está na janela; orig = como o cartão estava ao abrir: só vai para o quadro o que a pessoa mudou aqui (o resto pode ter mudado no SIAPI ou com um colega)
+function kEditar(id, v0, orig = null) {
   const c = kCartao(K.q, id); if (!c) return;
   const d = $('#dlg-cartao'), corpo = $('#kc-corpo'); corpo.innerHTML = '';
   const v = v0 || JSON.parse(JSON.stringify(c));
-  const prazoOrig = c.prazo || '', etqOrig = [...(c.etiquetas || [])];
+  orig ||= JSON.parse(JSON.stringify(c));
+  const mudou = k => (v[k] ?? '') !== (orig[k] ?? '');
   const campo = (rot, el) => h('label', { class: 'k-campo' }, h('span', {}, rot), el);
   if (c.tipo === 'fat') {
     corpo.append(h('h2', { style: 'margin-top:0' }, 'FAT sem protocolo'),
       campo('Título', h('input', { value: v.titulo, oninput: e => v.titulo = e.target.value })),
       campo('Situação', kSelect([['responder', 'Responder'], ['respondido', 'Respondido']], v.status, x => v.status = x)),
-      campo('Ligar a um protocolo (opcional)', h('input', { placeholder: 'AP0000.0000.2026-00', oninput: e => v.ligar = e.target.value.trim() })));
+      campo('Ligar a um protocolo (opcional)', h('input', { placeholder: 'AP0000.0000.2026-00', oninput: e => v.ligar = kProt(e.target.value) })));
   } else {
     const etq = new Set(v.etiquetas || []);
     const lista = kTodasEtiquetas(K.q, c.etiquetas || []);
@@ -3336,7 +3453,7 @@ function kEditar(id, v0) {
       etq.add(n); v.etiquetas = [...etq]; ev0();
     }
     // nome trocado ou etiqueta apagada na janela de etiquetas: o que está marcado aqui e ainda não foi salvo acompanha
-    const editarEtq = e => kEtqAbrir(e, (de, para) => { v.etiquetas = [...new Set((v.etiquetas || []).flatMap(x => x === de ? (para ? [para] : []) : [x]))]; }, ev0);
+    const editarEtq = e => kEtqAbrir(e, (de, para) => { for (const o of [v, orig]) o.etiquetas = kEtqLista(o.etiquetas, de, para); }, ev0);
     corpo.append(h('h2', { style: 'margin-top:0' }, c.protocolo),
       campo('Interessado', h('input', { value: v.interessado || '', oninput: e => v.interessado = e.target.value })),
       h('div', { class: 'k-linha' },
@@ -3360,29 +3477,41 @@ function kEditar(id, v0) {
     if (c.siapi_coluna) corpo.append(h('p', { class: 'muted small' }, `SIAPI: ${c.siapi_coluna} · ${c.servico || ''} · ${c.siapi_dias} dias sem movimentação` + (c.siapi_analista ? ` · analista no SIAPI: ${c.siapi_analista}` : '') + ` · lido em ${hora(c.siapi_lido)} `, c.siapi_url ? h('a', { href: c.siapi_url, target: '_blank' }, 'abrir no SIAPI') : null));
   }
   corpo.append(h('details', { class: 'small' }, h('summary', {}, 'Histórico'), h('ul', {}, ...(c.hist || []).slice().reverse().map(x => h('li', {}, `${hora(x.em)} – ${(analistaPorId(x.quem) || {}).nome_guerra || x.quem}: ${x.acao}`)))));
-  function ev0() { kEditar(id, v); }
+  function ev0() { kEditar(id, v, orig); }
   $('#kc-salvar').onclick = () => {
+    if (v.ligar && !kPorProtocolo(K.q, v.ligar)) return aviso(`Não achei ${v.ligar} na fila. Confira o número ou deixe o campo em branco.`, 'erro', 8000);
     d.close();
     kAplicar(q => {
       const x = kCartao(q, id); if (!x) return;
       if (x.tipo === 'fat') {
         const alvo = v.ligar && kPorProtocolo(q, v.ligar);
         if (alvo) { (alvo.fats ||= []).push({ numero: v.titulo, status: v.status, criado: x.criado }); kHist(alvo, 'FAT ligado: ' + v.titulo); q.cartoes.splice(q.cartoes.indexOf(x), 1); return; }
-        if (x.status !== v.status) kHist(x, 'FAT: ' + v.status); x.titulo = v.titulo; x.status = v.status; return;
+        if (mudou('status')) { kHist(x, 'FAT: ' + v.status); x.status = v.status; } if (mudou('titulo')) x.titulo = v.titulo; return;
       }
-      const saiu = x.coluna === 'analise' && v.coluna !== 'analise';
-      if (v.coluna !== x.coluna) { x.analise_n = v.analise_n; kMover(x, v.coluna); if (v.prazo && v.prazo !== prazoOrig) x.prazo = v.prazo; if (v.coluna === 'fora') x.fora_manual = true; }
-      else { if ((v.prazo || '') !== (x.prazo || '')) kHist(x, 'Prazo: ' + kDataBR(v.prazo)); x.prazo = v.prazo; x.analise_n = v.analise_n; }
-      if ((v.analista_id || '') !== (x.analista_id || '')) kHist(x, 'Analista: ' + ((analistaPorId(v.analista_id) || {}).nome_guerra || 'ninguém'));
-      x.analista_id = v.analista_id; x.interessado = v.interessado;
+      const eraAnalise = x.coluna === 'analise';
+      if (mudou('analise_n')) x.analise_n = v.analise_n;
+      if (mudou('coluna') && v.coluna !== x.coluna) { kMover(x, v.coluna); if (v.prazo && mudou('prazo')) x.prazo = v.prazo; if (v.coluna === 'fora') x.fora_manual = true; }
+      else if (mudou('prazo')) { kHist(x, 'Prazo: ' + kDataBR(v.prazo)); x.prazo = v.prazo; }
+      if (mudou('analista_id')) { kHist(x, 'Analista: ' + ((analistaPorId(v.analista_id) || {}).nome_guerra || 'ninguém')); x.analista_id = v.analista_id; }
+      if (mudou('interessado')) x.interessado = v.interessado;
+      const saiu = eraAnalise && x.coluna !== 'analise', etqOrig = orig.etiquetas || [];
       // etiquetas: aplica só o que a pessoa mudou (não apaga o que outro colega ou o SIAPI pôs nesse meio tempo)
       const novas = new Set(v.etiquetas || []);
       const pos = etqOrig.filter(e => !novas.has(e)), por = [...novas].filter(e => !etqOrig.includes(e) && !(saiu && kEhAnalisando(e)));
       x.etiquetas = [...new Set([...(x.etiquetas || []).filter(e => !pos.includes(e)), ...por])];
       x.etq_removidas = [...new Set([...(x.etq_removidas || []).filter(e => !por.includes(e)), ...pos])];
       if (pos.length || por.length) kHist(x, 'Etiquetas: ' + [...por.map(e => '+' + e), ...pos.map(e => '−' + e)].join(', '));
-      const antes = JSON.stringify(x.fats || []), depois = JSON.stringify(v.fats || []);
-      if (antes !== depois) { kHist(x, 'FAT: ' + (v.fats || []).map(f => f.numero + ' (' + f.status + ')').join(', ')); x.fats = v.fats || []; }
+      if (JSON.stringify(orig.fats || []) !== JSON.stringify(v.fats || [])) {
+        const era = orig.fats || [], fica = v.fats || [], ach = (l, f) => l.find(y => y.numero === f.numero && y.criado === f.criado);
+        const mudados = (x.fats || []).flatMap(f => {
+          const a = ach(era, f), b = ach(fica, f);
+          if (!a) return [f];   // posto por um colega nesse meio tempo
+          if (!b) return [];    // tirado aqui
+          return [a.status !== b.status ? { ...f, status: b.status } : f];
+        });
+        x.fats = [...mudados, ...fica.filter(f => !ach(era, f) && !ach(mudados, f))];
+        kHist(x, 'FAT: ' + x.fats.map(f => f.numero + ' (' + f.status + ')').join(', '));
+      }
     });
   };
   // processo: "Tirar da fila" guarda em "Fora da fila" (o SIAPI não o traz de volta enquanto não mudar de coluna lá); apagar de vez só quando já está fora
@@ -3453,20 +3582,22 @@ function kEtqAbrir(aberta, aoTrocar, aoFechar) {
 function kSelect(opcoes, val, ao) {
   const s = h('select', { onchange: e => ao(e.target.value) }, ...opcoes.map(([v, t]) => h('option', { value: v }, t))); s.value = val ?? ''; return s;
 }
+// protocolo digitado: "ap1234…" é o mesmo que "AP1234…"
+const kProt = t => { const p = (t || '').trim(); return /^ap\s*\d/i.test(p) ? p.toUpperCase().replace(/\s+/g, '') : p; };
 function kNovoFat() {
   const n = prompt('Número/nome do FAT (ex.: FAT 58/26 - Empresa):'); if (!n) return;
-  const prot = prompt('Protocolo do processo (deixe em branco se não tiver):', '') || '';
+  const prot = kProt(prompt('Protocolo do processo (deixe em branco se não tiver):', '')), id = kId();
   kAplicar(q => {
-    const alvo = prot.trim() && kPorProtocolo(q, prot.trim());
+    const alvo = prot && kPorProtocolo(q, prot);
     if (alvo) { (alvo.fats ||= []).push({ numero: n.trim(), status: 'responder', criado: agora() }); kHist(alvo, 'Novo FAT: ' + n.trim()); return; }
-    q.cartoes.push({ id: kId(), tipo: 'fat', titulo: n.trim() + (prot.trim() ? ' – ' + prot.trim() : ''), coluna: 'fat', status: 'responder', criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'FAT criado' }] });
-  }, prot.trim() && kPorProtocolo(K.q, prot.trim()) ? 'FAT ligado ao processo ' + prot.trim() + '.' : 'FAT criado.');
+    q.cartoes.push({ id, tipo: 'fat', titulo: n.trim() + (prot ? ' – ' + prot : ''), coluna: 'fat', status: 'responder', criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'FAT criado' }] });
+  }, prot && kPorProtocolo(K.q, prot) ? 'FAT ligado ao processo ' + prot + '.' : 'FAT criado.');
 }
 function kNovoProcesso() {
-  const p = (prompt('Protocolo (AP0000.0000.2026-00):') || '').trim(); if (!p) return;
+  const p = kProt(prompt('Protocolo (AP0000.0000.2026-00):')), id = kId(); if (!p) return;
   if (kPorProtocolo(K.q, p)) return aviso('Esse protocolo já está no quadro.', 'erro');
   const n = +(prompt('Nª análise:', '1') || 1) || 1;
-  kAplicar(q => q.cartoes.push({ id: kId(), tipo: 'processo', protocolo: p, interessado: '', servico: '', coluna: 'triagem', analise_n: n, analista_id: '', prazo: '', etiquetas: [], fats: [], criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'Criado à mão na Triagem' }] }));
+  kAplicar(q => kPorProtocolo(q, p) || q.cartoes.push({ id, tipo: 'processo', protocolo: p, interessado: '', servico: '', coluna: 'triagem', analise_n: n, analista_id: '', prazo: '', etiquetas: [], fats: [], criado: agora(), movido: agora(), hist: [{ em: agora(), quem: kQuem(), acao: 'Criado à mão na Triagem' }] }));
 }
 function kConfigFeriados() {
   const atual = localStorage.getItem('kanban.feriados') ?? K_FERIADOS_PADRAO;
@@ -4784,6 +4915,11 @@ async function tCsvDrive(linha) {
 // ---------- tela de triagem ----------
 async function tAbrir(id) {
   const c = kCartao(K.q, id); if (!c) return;
+  if (T.ocupado) {   // baixando ou movendo: trocar de processo agora misturaria os arquivos dos dois
+    const d = $('#dlg-triagem'); if (!d.open) d.showModal();
+    if (T.cartao.id !== c.id) aviso(`Espere: o LEO ainda está com os arquivos de ${T.cartao.protocolo}.`, 'erro', 8000);
+    return;
+  }
   clearInterval(T.espera); T.cartao = c; T.regras = null; T.dirAtual = null; T.proc = null; T.conf = null; T.baixados = {}; T.registro = null; T.movido = null; T.claude = null;
   const d = $('#dlg-triagem'); $('#tg-titulo').textContent = 'Triagem – ' + c.protocolo;
   $('#tg-corpo').innerHTML = ''; $('#tg-corpo').append(h('p', { class: 'muted' }, 'Lendo o processo no SIAPI…'));
@@ -4803,8 +4939,9 @@ function tDesenharPasta() {
 }
 function tBotoes() {
   const ok = !!T.proc;
-  $('#tg-baixar').disabled = !ok; $('#tg-devolver').disabled = !ok; $('#tg-mover').disabled = !ok || !T.registro || !!T.movido;   $('#tg-finalizar').disabled = !T.cartao;
+  $('#tg-baixar').disabled = !ok || !!T.ocupado; $('#tg-devolver').disabled = !ok; $('#tg-mover').disabled = !ok || !T.registro || !!T.movido || !!T.ocupado;   $('#tg-finalizar').disabled = !T.cartao;
 }
+const tDataCurta = d => { const x = tDataIso(d); return /^\d{4}-\d\d-\d\d/.test(x) ? x.slice(8, 10) + '/' + x.slice(5, 7) + ' ' + x.slice(11, 16) : d || '—'; };
 function tDesenhar() {
   const p = T.proc, c = T.cartao, corpo = $('#tg-corpo'); corpo.innerHTML = '';
   const dd = p.dados;
@@ -4818,7 +4955,7 @@ function tDesenhar() {
     const b = anexo && T.baixados[anexo.url];
     tab.append(h('tr', { class: !anexo && doc.obrig ? 'falta' : '' },
       h('td', {}, anexo ? anexo.tipo : doc.nome + (doc.obrig ? ' (obrigatório)' : '')),
-      h('td', {}, anexo ? anexo.data.slice(8, 10) + '/' + anexo.data.slice(5, 7) + ' ' + anexo.data.slice(11, 16) : '—'),
+      h('td', {}, anexo ? tDataCurta(anexo.data) : '—'),
       h('td', {}, anexo ? anexo.status || '—' : '—'),
       h('td', {}, anexo ? anexo.ext.toUpperCase() : '—'),
       h('td', {}, b ? (b.erro ? h('span', { class: 'erro' }, b.erro) : h('span', {}, tLinkArq(b.nome), ` · ${(b.tamanho / 1048576).toFixed(1)} MB`,
@@ -4836,9 +4973,11 @@ function tDesenhar() {
 // Triar: limpa Downloads\triagem → baixa tudo lá → confere → se passou, recorta para <destino>/<protocolo>/<Nª Análise>/
 async function tBaixar() {
   const tri = await tPermissao('triagem'); if (!tri) return aviso('Escolha a pasta Downloads (a subpasta "triagem" é criada sozinha).', 'erro', 8000);
+  if (T.ocupado || !T.proc) return;
   const c = T.cartao, p = T.proc; const n = c.analise_n || p.blocos;
   T.conf = tConferir(p, c); T.baixados = {}; T.relBaixado = null; T.movido = null; T.claude = null; T.regras = null; T.dirAtual = null; clearInterval(T.espera); // conferência de novo (não repete avisos ao baixar 2 vezes)
-  const btn = $('#tg-baixar'); btn.disabled = true;
+  T.registro = null; T.ocupado = true; tBotoes();   // até terminar, nada de mover o que ficou pela metade
+  const btn = $('#tg-baixar');
   try {
     btn.textContent = 'Limpando a pasta triagem…'; await tLimpar(tri);
     let i = 0; const itens = T.conf.lista.filter(x => x.anexo);
@@ -4894,7 +5033,7 @@ async function tBaixar() {
     else aviso(graves || T.regras.resultado === 'devolver' ? `A triagem achou problema. Os arquivos ficaram em ${tri.name}: confira (clique no PDF) e copie o texto para Devolver, ou mova para o destino.`
       : `Falta conferir à mão os itens com "?". Abra os PDFs pela janela e, se estiver tudo certo, clique em "Mover para o destino".`, 'erro', 12000);
   } catch (e) { aviso('Triagem' + (btn.textContent && btn.textContent !== 'Baixar e conferir' ? ' (' + btn.textContent.replace(/…$/, '') + ')' : '') + ': ' + e.message, 'erro', 20000); }
-  btn.textContent = 'Baixar e conferir'; tBotoes(); tDesenhar();
+  T.ocupado = false; btn.textContent = 'Baixar e conferir'; tBotoes(); tDesenhar();
 }
 // analisar: true ou 'analisar' = move e dispara a análise; 'drive' (v19) = move e só envia ao Drive; false ou 'mover' = só move
 async function tMover(automatico, analisar) {
@@ -4903,6 +5042,8 @@ async function tMover(automatico, analisar) {
   const tri = await tPermissao('triagem', false), dest = await tPermissao('destino', !automatico);
   if (!tri) return aviso('Sem acesso à pasta triagem.', 'erro');
   if (!dest) { aviso('A triagem passou. Clique em "Mover para o destino" para escolher a pasta de destino.', 'ok', 10000); tBotoes(); return; }
+  if (T.ocupado) return;
+  T.ocupado = true; tBotoes();
   try {
     const dir = await (await dest.getDirectoryHandle(c.protocolo, { create: true })).getDirectoryHandle(tNomeAnalise(n), { create: true });
     const qt = await tMoverTudo(tri, dir);
@@ -4927,7 +5068,7 @@ async function tMover(automatico, analisar) {
       else kAplicar(q => { const x = kCartao(q, c.id); if (x) kHist(x, 'Análise automática não iniciada na triagem (fica para o botão Analisar)'); });
     }
   } catch (e) { aviso('Não moveu: ' + e.message, 'erro', 10000); }
-  tBotoes(); tDesenhar();
+  T.ocupado = false; tBotoes(); tDesenhar();
 }
 // ---------- leitura dos documentos por regras (opção 3: sem o Claude) ----------
 // Lê os PDFs baixados com o pdf.js (lib/pdfjs, junto do site) e confere:
@@ -5286,13 +5427,19 @@ async function aSubir(nome, pai, blob, tipo) {
   if (!r.ok) throw new Error(`Drive: envio de ${nome} falhou (${r.status})`);
   return (await r.json()).id;
 }
+async function aLerEstado(sub) {
+  const f = (await G.listar(`'${sub}' in parents and name='${A_AUTO}' and trashed=false`, 'id'))[0];
+  if (f) try { return JSON.parse(await G.texto(f.id)); } catch (e) { /* ilegível: segue sem ele */ }
+  return null;
+}
 async function aGravarEstado(sub, obj) {
   const ex = (await G.listar(`'${sub}' in parents and name='${A_AUTO}' and trashed=false`, 'id'))[0];
   const conteudo = JSON.stringify(obj, null, 2);
   return ex ? G.atualizar(ex.id, conteudo, { estado: obj.estado }) : G.criar(A_AUTO, sub, conteudo, { estado: obj.estado });
 }
-function aMarcar(id, est, extra, hist) {
-  kAplicar(q => { const x = kCartao(q, id); if (x) { x.analise_auto = Object.assign({}, x.analise_auto, { estado: est, em: agora() }, extra || {}); if (hist) kHist(x, hist); } });
+// de = estado que o cartão tinha: se outro navegador já mudou, não faz nada (senão o histórico repete a linha)
+function aMarcar(id, est, extra, hist, de) {
+  kAplicar(q => { const x = kCartao(q, id); if (x && (!de || x.analise_auto?.estado === de)) { x.analise_auto = Object.assign({}, x.analise_auto, { estado: est, em: agora() }, extra || {}); if (hist) kHist(x, hist); } });
 }
 async function aPonte(corpo) {
   const senha = localStorage.getItem('rev.ponte.senha') || '';
@@ -5307,7 +5454,8 @@ async function aAnalisar(c, dir, n, soEnviar) {
   if (!soEnviar && !cfg().ponte) { aviso('Análise automática não disparada: falta o endereço da ponte (⚙).', 'erro', 8000); return; }
   const nomeSub = tNomeAnalise(n);
   try {
-    aMarcar(c.id, 'enviando');
+    // começa do zero: com a pasta da análise anterior no cartão, um erro aqui deixaria o "disparar de novo" apontando para ela
+    aMarcar(c.id, 'enviando', { pasta_id: null, entrada_id: null, analise_n: n, sessao_url: '', motivo: '', pendencias: null, observacoes: null });
     const prot = await aPasta(c.protocolo, cfg().pastaRaiz), sub = await aPasta(nomeSub, prot), ent = await aPasta(A_ENTRADA, sub);
     const estado = { formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: n, estado: 'enviando', pedido_em: agora(), por: kQuem(), arquivos: [] };
     await aGravarEstado(sub, estado);
@@ -5357,18 +5505,38 @@ async function aDispararDeNovo(id, semPerguntar) { // v31: semPerguntar = o anal
   const noDrive = a.estado === 'no_drive';
   if (!semPerguntar && !confirm(noDrive ? `Disparar a análise automática na nuvem de ${c.protocolo}, com os arquivos que já estão no Drive?\n\nUse só se ninguém pediu esta análise ao Claude à parte. A análise usa o limite da assinatura do Claude.`
     : `Disparar a análise automática de ${c.protocolo} de novo?`)) return;
+  const n = a.analise_n || c.analise_n || 1;
+  const base = { formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: n };
+  let antes = null;   // estado que estava no Drive, enquanto não se sabe se a ponte aceitou
   try {
-    const r = await aPonte({ acao: 'analisar', protocolo: c.protocolo, analise_n: a.analise_n || c.analise_n || 1, pasta_id: a.pasta_id, entrada_id: a.entrada_id });
-    if (!r.ok) throw new Error(r.erro || 'a ponte não respondeu');
+    // o estado no Drive também recomeça: com o "erro" antigo lá, o cartão voltaria para erro no minuto seguinte e a análise nova nunca apareceria
+    const velho = await aLerEstado(a.pasta_id);
+    const { motivo, terminada_em, pendencias, observacoes, ...resto } = velho || {};
+    await aGravarEstado(a.pasta_id, { ...base, ...resto, estado: 'disparada', disparada_em: agora() });
+    antes = velho || { ...base, estado: a.estado };
+    const r = await aPonte({ acao: 'analisar', protocolo: c.protocolo, analise_n: n, pasta_id: a.pasta_id, entrada_id: a.entrada_id });
+    if (!r.ok) { aGravarEstado(a.pasta_id, antes).catch(() => {}); antes = null; throw new Error(r.erro || 'a ponte recusou o pedido'); }
     aMarcar(id, 'disparada', { sessao_url: r.sessao_url || '', motivo: '' }, noDrive ? 'Análise automática disparada (arquivos que já estavam no Drive)' : 'Análise automática disparada de novo');
     aviso(noDrive ? 'Análise disparada.' : 'Análise disparada de novo.', 'ok');
-  } catch (e) { aviso('Não disparou: ' + e.message, 'erro', 10000); }
+  } catch (e) {
+    // sem resposta da ponte, a tarefa pode ter começado: o estado fica no Drive e o aConferir acerta o cartão se ela gravar
+    if (antes) aviso(`A ponte não respondeu (${e.message}). A análise pode ter começado: espere alguns minutos antes de disparar de novo. Se ela começou, o cartão muda sozinho.`, 'erro', 15000);
+    else aviso('Não disparou: ' + e.message, 'erro', 10000);
+  }
 }
 // confere as análises em andamento (a cada minuto, com a fila aberta)
+let aConferindo = false;
 async function aConferir() {
+  if (aConferindo) return; aConferindo = true;
+  try { await aConferirAgora(); } finally { aConferindo = false; }
+}
+async function aConferirAgora() {
   if (!K.ativo || !kModoDrive() || !K.q || document.hidden) return;
-  const abertos = K.q.cartoes.filter(c => c.analise_auto?.pasta_id && ['disparada', 'rodando', 'na_fila', 'no_drive'].includes(c.analise_auto.estado));
+  // erro recente (3 h) também: quando a ponte não responde, a análise pode ter começado mesmo assim
+  const recente = a => Date.now() - Date.parse(a.em || 0) < 3 * 3600e3;
+  const abertos = K.q.cartoes.filter(({ analise_auto: a }) => a?.pasta_id && (['disparada', 'rodando', 'na_fila', 'no_drive'].includes(a.estado) || (a.estado === 'erro' && recente(a)))).filter(c => c.analise_auto.estado !== 'erro' || !aResultadoAnterior(c));
   for (const c of abertos) {
+    const de = c.analise_auto.estado;
     try {
       const fs = await G.listar(`'${c.analise_auto.pasta_id}' in parents and (name='${A_AUTO}' or name='${ARQ.p1}') and trashed=false`, 'id,name,properties,modifiedTime');
       const p1 = fs.find(f => f.name === ARQ.p1), est = fs.find(f => f.name === A_AUTO);
@@ -5377,13 +5545,14 @@ async function aConferir() {
       // vale como pronta quando o pendencias.json é mais novo que o envio
       const enviado = j?.enviado_em || c.analise_auto.enviado_em || '';
       const p1Novo = p1 && (!enviado || new Date(p1.modifiedTime) > new Date(enviado));
-      if (j?.estado === 'erro') aMarcar(c.id, 'erro', { motivo: j.motivo || '' }, 'Análise automática com erro: ' + (j.motivo || '?'));
+      if (de === 'erro' && !['rodando', 'pronta'].includes(j?.estado)) continue;   // o erro continua valendo
+      if (j?.estado === 'erro') aMarcar(c.id, 'erro', { motivo: j.motivo || '' }, 'Análise automática com erro: ' + (j.motivo || '?'), de);
       else if (p1 && (!j || j.estado === 'pronta' || (j.estado === 'no_drive' && p1Novo))) {
         let pend = j?.estado === 'pronta' ? j.pendencias ?? null : null, obs = j?.estado === 'pronta' ? j.observacoes ?? null : null;
         if (pend == null) try { const pj = JSON.parse(await G.texto(p1.id)); if (Array.isArray(pj.pendencias)) pend = pj.pendencias.length; if (Array.isArray(pj.observacoes)) obs = pj.observacoes.length; } catch (e) {}
-        aMarcar(c.id, 'pronta', { pendencias: pend, observacoes: obs }, (c.analise_auto.estado === 'no_drive' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''));
+        aMarcar(c.id, 'pronta', { pendencias: pend, observacoes: obs }, (c.analise_auto.estado === 'no_drive' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''), de);
       }
-      else if (j?.estado === 'rodando' && c.analise_auto.estado !== 'rodando') aMarcar(c.id, 'rodando');
+      else if (j?.estado === 'rodando' && c.analise_auto.estado !== 'rodando') aMarcar(c.id, 'rodando', null, null, de);
     } catch (e) { /* tenta no próximo minuto */ }
   }
 }
@@ -5391,7 +5560,9 @@ setInterval(aConferir, 60000);
 // v60: o resultado ("LEO encontrou N pendências") é de uma análise anterior quando o processo já está numa Nª Análise maior,
 // ou quando voltou para a Triagem depois que ele saiu. Só deixa de aparecer: os dados do cartão e do Drive ficam.
 function aResultadoAnterior(c) {
-  const a = c.analise_auto; if (a?.estado !== 'pronta') return false;
+  const a = c.analise_auto; if (!a) return false;
+  if (a.estado === 'erro' || a.estado === 'no_drive') return (a.analise_n || Infinity) < (c.analise_n || 1);   // erro ou envio que ficou para trás: a análise já é outra
+  if (a.estado !== 'pronta') return false;
   if (a.analise_n == null && (c.hist || []).some(x => x.em > a.em && / → Triagem/.test(x.acao))) return true; // resultado de antes da v19: não guardava o número
   return (a.analise_n || Infinity) < (c.analise_n || 1) || (c.coluna === 'triagem' && !!a.em && a.em < (c.movido || ''));
 }
@@ -6263,7 +6434,7 @@ async function nCopiar() {
       }
       // DWF → PDF das pranchas (igual à triagem), quando não há o PDF de mesmo nome
       if (gerarPdf) for (const it of p.itens.filter(i => i.destino && i.n > 0 && (i.ext === 'dwf' || i.ext === 'dwfx') && subs[i.destino.pasta])) {
-        const sd = subs[it.destino.pasta], pdfNome = it.destino.nome.replace(/\.dwf$/i, '.pdf');
+        const sd = subs[it.destino.pasta], pdfNome = it.destino.nome.replace(/\.dwfx?$/i, '.pdf');
         let existe = false; try { await sd.getFileHandle(pdfNome); existe = true; } catch (e) {}
         if (existe) continue;
         btn.textContent = `Gerando ${p.protocolo}/${it.destino.pasta}/${pdfNome}…`;
@@ -6328,7 +6499,7 @@ async function anMontar(c, dest) {
     } catch (e) { avisos.push(`Não gerou ${anBase(nome)}.pdf do DWF (${e.message}).`); }
   }
   for (const [nome, x] of arqAtual) {
-    if (AN_PULAR.test(nome) || !/\.(pdf|dwf|dwfx|json)$/i.test(nome) || (/^relatorio/i.test(nome) && !nome.startsWith(T_REL_ANTERIOR))) continue; // relatório desta análise não vai
+    if (AN_PULAR.test(nome) || !/\.(pdf|dwf|dwfx|json)$/i.test(nome) || (/^relatorio/.test(tNorm(nome)) && !nome.startsWith(T_REL_ANTERIOR))) continue; // relatório desta análise não vai
     envio.push({ nome, f: await x.getFile(), de: atual.nome }); tem.add(anBase(nome));
   }
   // documentos que faltam: versão mais recente das análises anteriores
@@ -6766,8 +6937,7 @@ async function anEstadoDrive(protocolo, n) {
   const analisada = !!(await ach(ARQ.p1, sub.id));
   const ent = await ach(A_ENTRADA, sub.id, true);
   const entrada = ent ? await G.listar(`'${ent.id}' in parents and trashed=false`, 'id,name') : [];
-  const arqAuto = await ach(A_AUTO, sub.id);
-  let auto = null; if (arqAuto) try { auto = JSON.parse(await G.texto(arqAuto.id)); } catch (e) { /* estado ilegível: segue sem ele */ }
+  const auto = await aLerEstado(sub.id);
   return { n, sub: sub.id, ent: ent?.id, entrada, analisada, auto };
 }
 function anPerguntarIniciar(c) {
@@ -7819,7 +7989,7 @@ async function vFecharGuia() {
 // ---------- abrir ----------
 // ctx: { protocolo, analise_n } (do cartão ou da revisão). Sem protocolo: só arquivo do computador, sem gravar.
 async function vAbrir(ctx) {
-  vSalvarAgora();
+  vAbertura++; vSalvarAgora();
   V.ctx = Object.assign({ protocolo: '', analise_n: 0 }, ctx || {});
   V.aberto = true; V.arq = null; V.cache = []; V.dados = null; V.sel = null; V.desf = []; V.pts = []; V.ferr = 'mao';
   V.escuro = localStorage.getItem('rev.v.escuro') === '1';
@@ -7860,7 +8030,7 @@ async function vListarDrive(doc) {
   const prot = ($('#v-prot').value || '').trim().toUpperCase();
   if (!prot) { vPedirProtocolo(); return; }
   if (prot !== V.ctx.protocolo) {
-    vSalvarAgora();   // grava já no processo de antes, sem esperar os 2,5 s
+    vAbertura++; vSalvarAgora();   // grava já no processo de antes, sem esperar os 2,5 s
     // e tira a prancha dele da tela: marcação feita nela iria para o processo novo
     if (V.ctx.protocolo) { V.arq = null; V.dados = null; V.cache = []; V.sel = null; V.desf = []; V.pts = []; V.legAtiva = null; }
     Object.assign(V.ctx, { analise_n: 0, pasta: null, protPasta: null });
@@ -7902,15 +8072,19 @@ async function vListarDrive(doc) {
     if (itens.length === 1 || (V.ctx.analise_n && itens.filter(f => f.sub.n === V.ctx.analise_n).length === 1)) vAbrirDrive(itens.find(f => !V.ctx.analise_n || f.sub.n === V.ctx.analise_n) || itens[0]);
   } catch (e) { vInicio('Não consegui ler o Drive: ' + e.message); }
 }
+// outra abertura (ou outro protocolo) no meio de um download: o arquivo que chega atrasado não entra na tela nem mexe no processo aberto
+let vAbertura = 0;
 async function vAbrirDrive(f) {
   vInicio(`Baixando ${f.name}…`);
+  const antes = { ...V.ctx }, vez = ++vAbertura;
   try {
     vSalvarAgora(); V.ctx.analise_n = f.sub.n; V.ctx.pasta = f.sub.id;
-    const buf = await G.binario(f.id);
+    const buf = await G.binario(f.id); if (vez !== vAbertura) return;
     await vCarregar(f.name, buf, f.id);
-  } catch (e) { vInicio('Não abriu: ' + e.message); }
+  } catch (e) { if (vez !== vAbertura) return; Object.assign(V.ctx, antes); vInicio('Não abriu: ' + e.message); }
 }
 async function vAbrirLocal(file) {
+  const antes = { ...V.ctx }, vez = ++vAbertura;
   try {
     const prot = ($('#v-prot').value || '').trim().toUpperCase() || (file.name.match(/AP\d{4}\.\d{4}\.\d{4}-\d{2}/i) || [''])[0].toUpperCase();
     vSalvarAgora();
@@ -7918,7 +8092,7 @@ async function vAbrirLocal(file) {
     $('#v-prot').value = V.ctx.protocolo || '';
     vInicio(`Lendo ${file.name}…`);
     await vCarregar(file.name, await file.arrayBuffer());
-  } catch (e) { vInicio('Não abriu: ' + e.message); }
+  } catch (e) { if (vez !== vAbertura) return; Object.assign(V.ctx, antes); vInicio('Não abriu: ' + e.message); }
 }
 async function vCarregar(nome, buf, id) {
   const t0 = performance.now();
@@ -8328,11 +8502,15 @@ if (vCanal) vCanal.onmessage = ({ data: m }) => {   // outra guia deste navegado
 window.addEventListener('storage', e => {   // raios e legendas salvos em outra guia
   if (e.newValue && e.key === 'rev.v.prefs.' + vQuem()) { try { V.prefs = Object.assign({ raios: [], legendas: [] }, JSON.parse(e.newValue)); } catch (x) { return; } vPainelSemAtrapalhar(); }
 });
-window.addEventListener('beforeunload', e => { if (V.aberto && vPodeGravar() && (V.sujo || V.salvando)) { vSalvarAgora(); e.preventDefault(); e.returnValue = ''; } });
+// marcações que não gravaram: o processo delas (V_DESTINO) e as que já saíram da tela e continuam tentando (V_PRESAS)
+const V_DESTINO = new WeakMap(), V_PRESAS = new Set();
+const vInsistir = (ctx, dados) => { V_PRESAS.add(dados); setTimeout(vGravarEm, 30000, ctx, dados); };
+window.addEventListener('beforeunload', e => { if (V.aberto && vPodeGravar() && (V.sujo || V.salvando) || V_PRESAS.size) { vSalvarAgora(); e.preventDefault(); e.returnValue = ''; } });
 // link de outro processo colado numa guia já aberta
 window.addEventListener('hashchange', async () => { if (!vGuia()) return; vSalvarAgora(); await V.gravacao; location.reload(); });
 async function vCarregarDados() {
   await V.gravacao;   // ex.: voltou logo ao mesmo processo: lê depois de gravar
+  if (V.sujo && V_DESTINO.has(V.dados)) vInsistir(V_DESTINO.get(V.dados), V.dados);   // não gravou: sai da tela, mas continua tentando
   V.dados = null; V.sujo = false; V.salvoEm = null;
   if (!vPodeGravar()) { vDadosArq(); vMarcarSalvo(); return; }
   try {
@@ -8348,7 +8526,10 @@ function vMudou() {
 // As marcações vão para o processo em que foram feitas, mesmo que a tela já esteja em outro: guarda o destino no começo. Uma gravação por vez.
 function vSalvarAgora() {
   clearTimeout(V.salvarTimer); if (!V.sujo || !V.dados || !vPodeGravar()) return V.gravacao;
-  const ctx = { ...V.ctx }, dados = V.dados; V.sujo = false;
+  const dados = V.dados; V.sujo = false;
+  return vGravarEm(V_DESTINO.get(dados) || { ...V.ctx }, dados);
+}
+function vGravarEm(ctx, dados) {
   return V.gravacao = Promise.resolve(V.gravacao).then(async () => {
     V.salvando = true; vMarcarSalvo();
     try {
@@ -8365,7 +8546,12 @@ function vSalvarAgora() {
       // uma guia grava por vez
       await (navigator.locks ? navigator.locks.request('rev-anotacoes-' + ctx.protocolo, gravar) : gravar());
       if (V.dados === dados) { V.salvoEm = agora(); if (!V.ctx.pasta) Object.assign(V.ctx, { pasta, protPasta: ctx.protPasta, analise_n: ctx.analise_n }); }
-    } catch (e) { if (V.dados === dados) V.sujo = true; aviso(`Marcações de ${ctx.protocolo} não gravadas no Drive: ` + e.message, 'erro', 10000); }
+      V_DESTINO.delete(dados); V_PRESAS.delete(dados);
+    } catch (e) {
+      V_DESTINO.set(dados, ctx);
+      if (V.dados === dados) { V.sujo = true; clearTimeout(V.salvarTimer); V.salvarTimer = setTimeout(vSalvarAgora, 30000); }
+      else vInsistir(ctx, dados);
+      aviso(`Marcações de ${ctx.protocolo} não gravadas no Drive (tento de novo em 30 s): ` + e.message, 'erro', 10000); }
     V.salvando = false; vMarcarSalvo();
   });
 }
@@ -10824,7 +11010,6 @@ function mDigitou(id, valor) {
 function mFlush(id) {
   for (const x of id ? [id] : Object.keys(M.ops)) { clearTimeout(M.timers[x]); const op = M.ops[x]; delete M.ops[x]; delete M.timers[x]; if (op) mAplicar(op); }
 }
-window.addEventListener('beforeunload', () => mFlush());
 document.addEventListener('visibilitychange', () => { if (document.hidden) mFlush(); });
 const mPincel = () => localStorage.getItem('mural.pincel') || 'preto';
 function mNovo(x, y) {
