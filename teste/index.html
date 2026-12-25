@@ -10875,7 +10875,7 @@ function mudFabrica() {
           const n = Math.max(3, Math.ceil((a1 - a0) / (Math.PI / 12))); let u = null;
           for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, q = [cx + ra * Math.cos(a) * Math.cos(rot) - rb * Math.sin(a) * Math.sin(rot), cy + ra * Math.cos(a) * Math.sin(rot) + rb * Math.sin(a) * Math.cos(rot)]; if (u) ad(u[0], u[1], q[0], q[1]); u = q; }
         } else if (o.t === 'X' && o.s && o.s.trim()) {
-          const h = Math.max(0.05, (o.f?.altura || 0) * k), t = { s: o.s.trim(), x: X(o.p), y: Y(o.p), h, w: o.largura > 0 ? o.largura * k : h * 0.5 * o.s.length, ws: o.largura > 0 ? 0 : (o.f?.larg || 1024) / 1024, r: (o.f?.rot || 0) / 65536 * 2 * Math.PI };
+          const h = Math.max(0.05, (o.f?.altura || 0) * k), t = { s: o.s.trim(), x: X(o.p), y: Y(o.p), h, w: o.largura > 0 ? o.largura * k : h * 0.5 * o.s.length, mini: o.f?.altura > 0, ws: o.largura > 0 ? 0 : (o.f?.larg || 1024) / 1024, r: (o.f?.rot || 0) / 65536 * 2 * Math.PI };
           if (!branco(o.cor) || sobrePintado(t.x + Math.cos(t.r) * t.w / 2, t.y + Math.sin(t.r) * t.w / 2)) textos.push(t);
         }
         else if (o.t === 'I') imgs.push({ cx: [Math.min(X(o.a), X(o.b)), Math.min(Y(o.a), Y(o.b)), Math.max(X(o.a), X(o.b)), Math.max(Y(o.a), Y(o.b))], m: marca(o.dados || o.bits?.dados) });
@@ -10884,6 +10884,8 @@ function mudFabrica() {
       }
     }
     semEmendas(s, cheios);
+    // letra com menos de 0,4 mm no papel não se lê nem impressa: é o rótulo dentro do tipo de linha ("SPK" repetido), que muda a cada exportação
+    for (let i = textos.length - 1; i >= 0; i--) if (textos[i].h > 0.05 && textos[i].h < 0.4 || textos[i].h <= 0.05 && textos[i].mini) textos.splice(i, 1);
     // tira repetidos exatos
     const v = new Set(), r = []; for (let i = 0; i < s.length; i += 4) { let a = s[i], b = s[i + 1], c = s[i + 2], d = s[i + 3]; if (a > c || (a === c && b > d)) { [a, c] = [c, a];[b, d] = [d, b]; } const q = Math.round(a * 20) + ',' + Math.round(b * 20) + ',' + Math.round(c * 20) + ',' + Math.round(d * 20); if (!v.has(q)) { v.add(q); r.push(a, b, c, d); } }
     return { w: p.w, h: p.h, s: Float64Array.from(r), textos, imgs, vps: (p.vps || []).map(x => x.esc * p.k), janelas: tipo === 'xps' ? [] : (p.vps || []).filter(v => v.pts.length > 2).map(v => { const x = v.pts.map(q => q[0] * p.k + p.ox), y = v.pts.map(q => q[1] * p.k + p.oy); return { r: v.esc * p.k, b: [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)] }; }) };
@@ -11046,12 +11048,12 @@ function mudFabrica() {
     return par(tSai, g.tSai, tEnt, g.tEnt, 1) && par(tEnt, g.tEnt, tSai, g.tSai, -1) && Math.hypot(dx, dy) > 0.3 ? [dx, dy] : null;
   }
   // junta tudo o que mudou em lugares da folha: [{cx, ent, sai, tEnt, tSai}]
-  function lugares(ent, sai, tEnt, tSai, iEnt, iSai) {
+  function lugares(ent, sai, tEnt, tSai, iEnt, iSai, vale) {
     const itens = [], cels = new Map(), LONGO = 120;
     const por = (cs, it) => { it.cels = cs; itens.push(it); for (const k of cs) (cels.get(k) || cels.set(k, []).get(k)).push(it); };
     const traco = (l, j, tipo) => { const x0 = l[j], y0 = l[j + 1], dx = l[j + 2] - x0, dy = l[j + 3] - y0, L = Math.hypot(dx, dy), n = Math.max(1, Math.ceil(L / 3)), cs = new Set(); for (let i = 0; i <= n; i++) cs.add(celR(x0 + dx * i / n, y0 + dy * i / n)); return [cs, { tipo, j, L, b: [Math.min(x0, x0 + dx), Math.min(y0, y0 + dy), Math.max(x0, x0 + dx), Math.max(y0, y0 + dy)] }]; };
-    const longos = []; for (const [l, tipo] of [[ent, 'ent'], [sai, 'sai']]) for (let j = 0; j < l.length; j += 4) { const [cs, it] = traco(l, j, tipo); if (it.L > LONGO) longos.push([cs, it]); else por(cs, it); }
-    for (const [l, tipo] of [[tEnt, 'tEnt'], [tSai, 'tSai']]) l.forEach((t, j) => { const cs = new Set(), n = Math.max(1, Math.ceil(t.w / 3)), c = Math.cos(t.r), s = Math.sin(t.r); for (let i = 0; i <= n; i++) cs.add(celR(t.x + c * t.w * i / n, t.y + s * t.w * i / n)); const xs = [t.x, t.x + c * t.w, t.x - s * t.h, t.x + c * t.w - s * t.h], ys = [t.y, t.y + s * t.w, t.y + c * t.h, t.y + s * t.w + c * t.h]; por(cs, { tipo, j, L: t.w, b: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }); });
+    const longos = []; for (const [l, tipo] of [[ent, 'ent'], [sai, 'sai']]) for (let j = 0; j < l.length; j += 4) { if (!vale(tipo, j)) continue; const [cs, it] = traco(l, j, tipo); if (it.L > LONGO) longos.push([cs, it]); else por(cs, it); }
+    for (const [l, tipo] of [[tEnt, 'tEnt'], [tSai, 'tSai']]) l.forEach((t, j) => { if (!vale(tipo, j)) return; const cs = new Set(), n = Math.max(1, Math.ceil(t.w / 3)), c = Math.cos(t.r), s = Math.sin(t.r); for (let i = 0; i <= n; i++) cs.add(celR(t.x + c * t.w * i / n, t.y + s * t.w * i / n)); const xs = [t.x, t.x + c * t.w, t.x - s * t.h, t.x + c * t.w - s * t.h], ys = [t.y, t.y + s * t.w, t.y + c * t.h, t.y + s * t.w + c * t.h]; por(cs, { tipo, j, L: t.w, b: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }); });
     for (const l of [iEnt, iSai]) for (const b of l) { const cs = new Set(); for (let x = b[0]; x < b[2] + R; x += R) for (let y = b[1]; y < b[3] + R; y += R) cs.add(celR(Math.min(x, b[2]), Math.min(y, b[3]))); por(cs, { tipo: 'img', L: Math.max(b[2] - b[0], b[3] - b[1]), b }); }
     const out = []; const novo = () => ({ cx: [Infinity, Infinity, -Infinity, -Infinity], ent: 0, sai: 0, jE: [], jS: [], tEnt: [], tSai: [], img: 0, L: 0 });
     const add = (g, it) => { if (it.tipo === 'tEnt' || it.tipo === 'tSai') g[it.tipo].push(it.j); else if (it.tipo === 'img') g.img++; else { g[it.tipo] += it.L; (it.tipo === 'ent' ? g.jE : g.jS).push(it.j); } g.L += it.L; g.cx = [Math.min(g.cx[0], it.b[0]), Math.min(g.cx[1], it.b[1]), Math.max(g.cx[2], it.b[2]), Math.max(g.cx[3], it.b[3])]; };
@@ -11062,8 +11064,54 @@ function mudFabrica() {
     // lugar que cai inteiro dentro de outro (não muito grande) é o mesmo assunto
     out.sort((a, b) => b.L - a.L); const area = c => (c[2] - c[0]) * (c[3] - c[1]);
     for (let i = 0; i < out.length; i++) for (let j = out.length - 1; j > i; j--) { const a = out[i], b = out[j]; if (area(a.cx) < 40000 && b.cx[0] >= a.cx[0] - 4 && b.cx[1] >= a.cx[1] - 4 && b.cx[2] <= a.cx[2] + 4 && b.cx[3] <= a.cx[3] + 4) { a.cx = [Math.min(a.cx[0], b.cx[0]), Math.min(a.cx[1], b.cx[1]), Math.max(a.cx[2], b.cx[2]), Math.max(a.cx[3], b.cx[3])]; for (const k of ['ent', 'sai', 'img', 'L']) a[k] += b[k]; for (const k of ['jE', 'jS', 'tEnt', 'tSai']) a[k] = a[k].concat(b[k]); out.splice(j, 1); } }
-    for (const g of out) { g.andou = andou(g, ent, sai, tEnt, tSai); delete g.jE; delete g.jS; }
+    for (const g of out) g.andou = andou(g, ent, sai, tEnt, tSai);
     return out;
+  }
+  // Letra desenhada a traço muda de largura de uma exportação para outra ("CORREDOR TÉCNICO" fica mais comprido) sem mudar o que está escrito.
+  // Separa os desenhinhos soltos (letras) da linha nas duas folhas e compara um a um, cada um esticado para o mesmo tamanho. Na dúvida, false
+  const LETRA = 5;
+  function letras(F, cx, I) {
+    const l = []; for (let i = 0; i < F.s.length; i += 4) { const q = [F.s[i] * I.e + I.x, F.s[i + 1] * I.e + I.y, F.s[i + 2] * I.e + I.x, F.s[i + 3] * I.e + I.y]; if (Math.max(q[0], q[2]) >= cx[0] && Math.min(q[0], q[2]) <= cx[2] && Math.max(q[1], q[3]) >= cx[1] && Math.min(q[1], q[3]) <= cx[3]) l.push(q); }
+    if (l.length > 1500) return null;
+    const pai = l.map((_, i) => i), raiz = i => { while (pai[i] !== i) i = pai[i] = pai[pai[i]]; return i; };
+    const perto = (p, x, y) => { const dx = p[2] - p[0], dy = p[3] - p[1], L = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / L)); return Math.hypot(p[0] + t * dx - x, p[1] + t * dy - y) < 0.05; };
+    const cruza = (a, b) => { const o = (p, x, y) => (p[2] - p[0]) * (y - p[1]) - (p[3] - p[1]) * (x - p[0]); return o(a, b[0], b[1]) * o(a, b[2], b[3]) < 0 && o(b, a[0], a[1]) * o(b, a[2], a[3]) < 0; };
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const a = l[i], b = l[j]; if (Math.min(a[0], a[2]) > Math.max(b[0], b[2]) + 0.05 || Math.min(b[0], b[2]) > Math.max(a[0], a[2]) + 0.05 || Math.min(a[1], a[3]) > Math.max(b[1], b[3]) + 0.05 || Math.min(b[1], b[3]) > Math.max(a[1], a[3]) + 0.05) continue; if (raiz(i) !== raiz(j) && (perto(a, b[0], b[1]) || perto(a, b[2], b[3]) || perto(b, a[0], a[1]) || perto(b, a[2], a[3]) || cruza(a, b))) pai[raiz(i)] = raiz(j); }
+    const m = new Map(); l.forEach((q, i) => { const k = raiz(i); let g = m.get(k); if (!g) m.set(k, g = { s: [], b: [Infinity, Infinity, -Infinity, -Infinity] }); g.s.push(q); g.b = [Math.min(g.b[0], q[0], q[2]), Math.min(g.b[1], q[1], q[3]), Math.max(g.b[2], q[0], q[2]), Math.max(g.b[3], q[1], q[3])]; });
+    return [...m.values()].map(g => ({ ...g, w: g.b[2] - g.b[0], h: g.b[3] - g.b[1], letra: Math.max(g.b[2] - g.b[0], g.b[3] - g.b[1]) < LETRA }));
+  }
+  function mesmaLetra(q, N, A, ent, sai, inv) {
+    if (q.tEnt.length || q.tSai.length || q.img || q.andou || !(q.jE.length + q.jS.length) || q.jE.length + q.jS.length > 600) return false;
+    if ([[ent, q.jE], [sai, q.jS]].some(([l, js]) => js.some(j => Math.hypot(l[j + 2] - l[j], l[j + 3] - l[j + 1]) > LETRA))) return false;
+    const M = 12, cx = [q.cx[0] - M, q.cx[1] - M, q.cx[2] + M, q.cx[3] + M], gN = letras(N, cx, { e: 1, x: 0, y: 0 }), gA = gN && letras(A, cx, inv); if (!gA) return false;
+    const deitado = q.cx[2] - q.cx[0] >= q.cx[3] - q.cx[1], a = deitado ? 0 : 1, b = 1 - a, meio = (g, k) => (g.b[k] + g.b[k + 2]) / 2;
+    // letras que tocam no que mudou
+    const toca = (g, l, js) => js.some(j => { const x = (l[j] + l[j + 2]) / 2, y = (l[j + 1] + l[j + 3]) / 2; return x > g.b[0] - 0.1 && x < g.b[2] + 0.1 && y > g.b[1] - 0.1 && y < g.b[3] + 0.1; });
+    // cada traço que mudou tem de estar numa letra, senão é desenho
+    const naLetra = (gs, l, js) => js.every(j => { const x = (l[j] + l[j + 2]) / 2, y = (l[j + 1] + l[j + 3]) / 2; return gs.some(g => g.letra && g.s.some(p => { const dx = p[2] - p[0], dy = p[3] - p[1], L = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / L)); return Math.hypot(p[0] + t * dx - x, p[1] + t * dy - y) < 0.05; })); });
+    if (!naLetra(gN, ent, q.jE) || !naLetra(gA, sai, q.jS)) return false;
+    // linhas de texto: letras na mesma altura, sem vão grande entre elas
+    const linhas = gs => { const l = []; for (const g of gs.filter(g => g.letra).sort((x, y) => x.b[a] - y.b[a])) { const o = l.find(o => Math.min(o.b[1], g.b[b + 2]) - Math.max(o.b[0], g.b[b]) > 0.4 * Math.min(o.b[1] - o.b[0], g.b[b + 2] - g.b[b]) && g.b[a] - o.fim < 1.8 * (o.b[1] - o.b[0])); if (o) { o.g.push(g); o.fim = Math.max(o.fim, g.b[a + 2]); o.b = [Math.min(o.b[0], g.b[b]), Math.max(o.b[1], g.b[b + 2])]; } else l.push({ g: [g], ini: g.b[a], fim: g.b[a + 2], b: [g.b[b], g.b[b + 2]] }); }
+      // acento e cedilha ficam soltos em cima ou embaixo: vão com a linha
+      const boas = l.filter(o => o.g.length > 2); for (const o of l) { o.ac ||= []; if (o.g.length > 2) continue; const h = o.b[1] - o.b[0], p = boas.find(p => p.ini <= o.ini && p.fim >= o.fim && h < 0.6 * (p.b[1] - p.b[0]) && Math.max(p.b[0] - o.b[1], o.b[0] - p.b[1]) < 0.6 * (p.b[1] - p.b[0])); if (p) { (p.ac ||= []).push(...o.g); o.foi = true; } }
+      return l.filter(o => !o.foi); };
+    const lN = linhas(gN), lA = linhas(gA), igual = (o, p) => {
+      const h = o.b[1] - o.b[0], k = p.b[1] - p.b[0]; if (o.g.length !== p.g.length || o.ac.length !== p.ac.length || o.g.length < 3 || Math.abs((o.b[0] + o.b[1] - p.b[0] - p.b[1]) / 2) > h || Math.abs(o.ini + o.fim - p.ini - p.fim) / 2 > 4 * h || k / h > 1.4 || h / k > 1.4) return false;
+      // outra fonte troca o jeito de algumas letras (C, G, R): vale numa linha comprida, se a letra mudou de largura em quase toda ela e a maioria continua igual
+      const ruins = o.g.map((x, i) => [x, p.g[i]]).filter(([x, y]) => !mesmoDesenho(x, y, Math.max(h, k), 0.14)); if (!ruins.length) return true;
+      const larg = o.g.map((x, i) => x[deitado ? 'w' : 'h'] / p.g[i][deitado ? 'w' : 'h']).filter(v => v > 0 && v < 9), outra = larg.filter(v => Math.abs(v * k / h - 1) > 0.1).length > 0.7 * larg.length;
+      return outra && o.g.length > 9 && ruins.length <= o.g.length / 4 && ruins.every(([x, y]) => mesmoDesenho(x, y, Math.max(h, k), 0.38));
+    };
+    const mudou = (l, js) => o => [...o.g, ...o.ac].some(g => toca(g, l, js));
+    return lN.filter(mudou(ent, q.jE)).every(o => lA.some(p => igual(o, p))) && lA.filter(mudou(sai, q.jS)).every(o => lN.some(p => igual(o, p)));
+  }
+  // dois desenhinhos iguais depois de esticados para a mesma caixa: todo ponto de um tem traço do outro por perto
+  function mesmoDesenho(x, y, h, tol) {
+    const f = (u, v) => Math.max(u, v) < 0.25 * h || (u / v < 1.8 && v / u < 1.8); if (!f(x.w, y.w) || !f(x.h, y.h)) return false;
+    const fino = [Math.min(x.w, y.w) < 0.15 * h, Math.min(x.h, y.h) < 0.15 * h];
+    const no = (g, q) => [0, 1, 2, 3].map(k => { const t = k % 2 ? g.h : g.w; return fino[k % 2] ? 0 : (q[k] - g.b[k % 2]) / t; });
+    const sx = x.s.map(q => no(x, q)), sy = y.s.map(q => no(y, q)), cobre = (A, B) => A.every(q => { const n = Math.max(1, Math.ceil(Math.hypot(q[2] - q[0], q[3] - q[1]) / 0.1)); for (let i = 0; i <= n; i++) { const u = q[0] + (q[2] - q[0]) * i / n, v = q[1] + (q[3] - q[1]) * i / n; if (!B.some(p => { const dx = p[2] - p[0], dy = p[3] - p[1], L = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((u - p[0]) * dx + (v - p[1]) * dy) / L)); return Math.hypot(p[0] + t * dx - u, p[1] + t * dy - v) < tol; })) return false; } return true; });
+    return cobre(sx, sy) && cobre(sy, sx);
   }
   // blocos que andaram na folha, mudaram de escala ou vieram de outra folha, com o desenho igual
   function movidos(ps) {
@@ -11080,7 +11128,8 @@ function mudFabrica() {
     // janela só com tabela (simbologia, quadro de placas) também vem em escala de planta: quem diz é o título no alto dela. Na dúvida é planta, para nada ficar escondido
     const TABELA = /^\s*(SIMBOLOGIA|LEGENDA|QUADRO D|TABELA|CLASSIFICACAO|SINALIZACAO DE|INFORMACOES SOBRE)/, DESENHO = /PLANTA|CORTE|PAVIMENTO|FACHADA|ISOMETRIC|IMPLANTACAO|SITUACAO|\bA ?= ?\d|\bPD ?=/;
     const dentro = (b, x, y) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3], limpo = t => t.s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
-    const tabela = b => { const l = N.textos.filter(t => dentro(b, t.x, t.y)); return l.some(t => t.y > b[3] - (b[3] - b[1]) / 4 && TABELA.test(limpo(t))) && !l.some(t => DESENHO.test(limpo(t))); };
+    const COLUNA = /^\s*(CODIGO|SIMBOLO|SIGNIFICADO|APLICACAO|DIMENSAO|FORMA E COR)\s*$/;   // quadro de placas: sem título, só os nomes das colunas
+    const tabela = b => { const l = N.textos.filter(t => dentro(b, t.x, t.y)); return new Set(l.map(limpo).filter(t => COLUNA.test(t))).size > 2 || l.some(t => t.y > b[3] - (b[3] - b[1]) / 4 && TABELA.test(limpo(t))) && !l.some(t => DESENHO.test(limpo(t))); };
     const j = N.janelas.filter(v => { const r = emM(v.r); return r > 1.5 && r < 20.5 && area(v.b) < 0.7 * folha && area(v.b) > 0.01 * folha; }).map(v => v.b).filter(b => !tabela(b));
     if (j.length) return (x, y) => j.some(b => dentro(b, x, y));
     const C = 6, S = new Set(), s = N.s, ch = (x, y) => Math.floor((x + 400) / C) * 2003 + Math.floor((y + 400) / C);
@@ -11104,18 +11153,20 @@ function mudFabrica() {
         const cache = new Map(); return (x, y) => { const k = cel(x, y); if (cache.has(k)) return cache.get(k); let z = [[maior], 99]; for (let d = 1; d < 12; d++) { const v = new Map(); for (let a = -d; a <= d; a++) for (let e = -d; e <= d; e++) if (d === 1 || Math.max(Math.abs(a), Math.abs(e)) === d) for (const [q, m] of c.get(k + a * 1009 + e) || []) v.set(q, (v.get(q) || 0) + m); if (v.size) { z = [[...v].sort((x, y) => y[1] - x[1]).slice(0, 4).map(q => q[0]), d]; break; } } cache.set(k, z); return z; };
       };
       const parte = (l, F, i, I, fs) => { const x = F.s[i] * I.e + I.x, y = F.s[i + 1] * I.e + I.y, dx = (F.s[i + 2] - F.s[i]) * I.e, dy = (F.s[i + 3] - F.s[i + 1]) * I.e; for (const [a, b] of fs) l.push(x + dx * a, y + dy * a, x + dx * b, y + dy * b); };
-      const um = { e: 1, x: 0, y: 0 }, entrou = [], onde = local(N, r.por, r.ps.map((_, i) => i)), tst = v => ({ T: r.ps[v].T, B: As[r.ps[v].ai] });
+      const um = { e: 1, x: 0, y: 0 }, entrou = [], pS = [], onde = local(N, r.por, r.ps.map((_, i) => i)), tst = v => ({ T: r.ps[v].T, B: As[r.ps[v].ai] });
       for (let i = 0; i < r.por.length; i++) { const v = r.por[i], q = onde(...meioDe(N, i * 4))[0], fs = menosFaltas(N, i * 4, [...new Set(v >= 0 ? [v, ...q] : q)].map(tst)); if (fs.length) parte(entrou, N, i * 4, um, fs); }
       const igual = (t, x, y, l) => { const k = nor(t.s), d = Math.max(1, t.h * 0.6); return l.some(o => Math.hypot(o.x - x, o.y - y) < d && nor(o.s) === k); };
       const saiu = [], tSai = [];
+      // o que saiu junto de um pedaço que não fica ali na folha nova (detalhe tirado, carimbo que andou) só faz sentido na anterior
+      const alheio = (q, x, y) => { if (x < 0 || y < 0 || x > N.w || y > N.h) return true; const [l, d] = onde(x, y); return d < 12 && !l.includes(q); };
       for (let ai = 0; ai < As.length; ai++) {
         if (dono[ai] !== ni && ai !== b.ai) continue; const A = As[ai], u = r.uso[ai], meus = r.ps.map((_, i) => i).filter(i => r.ps[i].ai === ai); if (!meus.length) continue;
         const acha = local(A, u, meus), inv = r.ps.map(p => INV(p.T));
         for (let i = 0; i < u.length; i++) {
           const [q, d] = acha(...meioDe(A, i * 4)); if (u[i] < 0 && d > 2 && (dono[ai] !== ni || res.some((o, j) => j !== ni && o.uso[ai][i] >= 0))) continue;
-          const v = u[i], fs = menosFaltas(A, i * 4, [...new Set(v >= 0 ? [v, ...q] : q)].map(p => ({ T: inv[p], B: N, q: p }))); if (fs.length) parte(saiu, A, i * 4, inv[fs.q], fs);
+          const v = u[i], fs = menosFaltas(A, i * 4, [...new Set(v >= 0 ? [v, ...q] : q)].map(p => ({ T: inv[p], B: N, q: p }))); if (fs.length) { const n = saiu.length; parte(saiu, A, i * 4, inv[fs.q], fs); const f = alheio(fs.q, saiu[n], saiu[n + 1]) ? fs.q : -1; for (let j = n; j < saiu.length; j += 4) pS[j] = f; }
         }
-        A.textos.forEach((t, j) => { if (r.t.uso[ai][j]) return; const [q, d] = acha(t.x, t.y); if (d > 2 && (dono[ai] !== ni || res.some((o, z) => z !== ni && o.t.uso[ai][j]))) return; const I = inv[q[0]], x = t.x * I.e + I.x, y = t.y * I.e + I.y; if (!igual(t, x, y, N.textos)) tSai.push({ ...t, x, y, h: t.h * I.e, w: t.w * I.e }); });
+        A.textos.forEach((t, j) => { if (r.t.uso[ai][j]) return; const [q, d] = acha(t.x, t.y); if (d > 2 && (dono[ai] !== ni || res.some((o, z) => z !== ni && o.t.uso[ai][j]))) return; const I = inv[q[0]], x = t.x * I.e + I.x, y = t.y * I.e + I.y; if (!igual(t, x, y, N.textos)) tSai.push({ ...t, x, y, h: t.h * I.e, w: t.w * I.e, ai, so: alheio(q[0], x, y) ? q[0] : -1 }); });
       }
       // imagens: mesmo arquivo no mesmo lugar (as de fora do desenho são comparadas só entre si)
       const iEnt = [], iSai = [], mesmo = (a, I, b) => a.cx.every((v, j) => Math.abs(v * I.e + (j % 2 ? I.y : I.x) - b.cx[j]) < 1.5) && a.m === b.m;
@@ -11123,11 +11174,24 @@ function mudFabrica() {
       const noutra = a => res.some((o, j) => j !== ni && o.ps.some(p => p.ai === b.ai && Ns[j].imgs.some(q => mesmo(a, INV(p.T), q))));   // folha antiga dividida em duas
       for (const a of As[b.ai].imgs) if (!noutra(a) && !r.ps.some(p => p.ai === b.ai && N.imgs.some(o => mesmo(a, INV(p.T), o)))) { const I = INV(r.ps[local(As[b.ai], r.uso[b.ai], r.ps.map((_, i) => i).filter(i => r.ps[i].ai === b.ai))((a.cx[0] + a.cx[2]) / 2, (a.cx[1] + a.cx[3]) / 2)[0][0]].T); iSai.push(a.cx.map((v, j) => v * I.e + (j % 2 ? I.y : I.x))); }
       const tEnt = r.t.entrou.map(i => N.textos[i]).filter(t => { const p = r.ps[onde(t.x, t.y)[0][0]]; return !igual(t, t.x * p.T.e + p.T.x, t.y * p.T.e + p.T.y, As[p.ai].textos); });
-      // texto que só mudou de posição existe nas duas folhas na mesma quantidade: novo = false
-      const conta = l => { const m = new Map(); for (const t of l) { const k = nor(t.s); m.set(k, (m.get(k) || 0) + 1); } return m; }, nN = conta(N.textos), nA = conta([...new Set(r.ps.map(p => p.ai))].flatMap(ai => As[ai].textos));
-      const marcar = (l, a, b) => l.map(t => ({ ...t, novo: (a.get(nor(t.s)) || 0) > (b.get(nor(t.s)) || 0) })), naPlanta = plantas(N);
-      const lug = lugares(entrou, saiu, tEnt, tSai, iEnt, iSai); for (const q of lug) { const x = (q.cx[0] + q.cx[2]) / 2, y = (q.cx[1] + q.cx[3]) / 2, p = r.ps[onde(x, y)[0][0]]; q.T = p.T; q.de = p.ai; q.planta = naPlanta(x, y) && [[0, 1], [0, 3], [2, 1], [2, 3]].filter(([a, b]) => naPlanta((q.cx[a] + x) / 2, (q.cx[b] + y) / 2)).length > 1; }   // moldura da folha tem o centro na planta, mas não o corpo
-      return { par: b.ai, geral: { escala: 1 / b.T.e, T: b.T }, movidos: movidos(r.ps), entrou: Float32Array.from(entrou), saiu: Float32Array.from(saiu), tEnt: marcar(tEnt, nN, nA), tSai: marcar(tSai, nA, nN), iEnt, iSai, lugares: lug };
+      // texto que só mudou de posição existe nas duas folhas na mesma quantidade: novo = false. Cada folha antiga conta sozinha (o carimbo se repete em todas)
+      const conta = l => { const m = new Map(); for (const t of l) { const k = nor(t.s); m.set(k, (m.get(k) || 0) + 1); } return m; }, nN = conta(N.textos), nA = new Map([...new Set(r.ps.map(p => p.ai))].map(ai => [ai, conta(As[ai].textos)]));
+      const quantos = (m, t) => m.get(nor(t.s)) || 0, naPlanta = plantas(N), plantaAnt = new Map();
+      const mEnt = tEnt.map(t => ({ ...t, novo: [...nA.values()].every(m => quantos(nN, t) > quantos(m, t)) })), mSai = tSai.map(t => ({ ...t, novo: quantos(nA.get(t.ai), t) > quantos(nN, t) }));
+      const noCorpo = (c, f) => { const x = (c[0] + c[2]) / 2, y = (c[1] + c[3]) / 2; return f(x, y) && [[0, 1], [0, 3], [2, 1], [2, 3]].filter(([a, b]) => f((c[a] + x) / 2, (c[b] + y) / 2)).length > 1; };   // moldura da folha tem o centro na planta, mas não o corpo
+      const lug = lugares(entrou, saiu, tEnt, tSai, iEnt, iSai, (tipo, j) => (tipo === 'sai' ? pS[j] : tipo === 'tSai' ? tSai[j].so : -1) < 0);
+      for (const q of lug) { const p = r.ps[onde((q.cx[0] + q.cx[2]) / 2, (q.cx[1] + q.cx[3]) / 2)[0][0]]; q.T = p.T; q.de = p.ai; q.planta = noCorpo(q.cx, naPlanta); q.igual = mesmaLetra(q, N, As[p.ai], entrou, saiu, INV(p.T)); delete q.jE; delete q.jS; }
+      const soAnt = []; for (const f of new Set([...pS.filter(v => v >= 0), ...tSai.map(t => t.so).filter(v => v >= 0)])) for (const q of lugares([], saiu, [], tSai, [], [], (tipo, j) => (tipo === 'sai' ? pS[j] : tSai[j].so) === f)) {
+        const { T, ai } = r.ps[f]; if (!plantaAnt.has(ai)) plantaAnt.set(ai, plantas(As[ai])); q.T = T; q.de = ai; q.soAnt = true; q.planta = noCorpo(q.cx.map((v, k) => v * T.e + (k % 2 ? T.y : T.x)), plantaAnt.get(ai)); delete q.jE; delete q.jS; soAnt.push(q);
+      }
+      // uma tira de detalhes que sumiu é um lugar só, mesmo que tenha caído em pedaços diferentes
+      const VAO = 10, naAnt = q => q.cx.map((v, k) => v * q.T.e + (k % 2 ? q.T.y : q.T.x)); soAnt.sort((a, b) => b.L - a.L);
+      for (let i = 0; i < soAnt.length; i++) for (let j = i + 1; j < soAnt.length; j++) {
+        const a = soAnt[i], b = soAnt[j], u = naAnt(a), v = naAnt(b); if (a.de !== b.de || u[0] > v[2] + VAO || v[0] > u[2] + VAO || u[1] > v[3] + VAO || v[1] > u[3] + VAO) continue;
+        const I = INV(a.T); a.cx = [Math.min(u[0], v[0]), Math.min(u[1], v[1]), Math.max(u[2], v[2]), Math.max(u[3], v[3])].map((w, k) => w * I.e + (k % 2 ? I.y : I.x)); a.sai += b.sai; a.L += b.L; a.tSai = a.tSai.concat(b.tSai); a.planta ||= b.planta; soAnt.splice(j, 1); j = i;
+      }
+      lug.push(...soAnt);
+      return { par: b.ai, geral: { escala: 1 / b.T.e, T: b.T }, movidos: movidos(r.ps), entrou: Float32Array.from(entrou), saiu: Float32Array.from(saiu), tEnt: mEnt, tSai: mSai, iEnt, iSai, lugares: lug };
     });
     return { folhas, semPar: As.map((_, i) => i).filter(i => !res.some(r => r.ps.some(p => p.ai === i))) };
   }
@@ -11143,7 +11207,7 @@ const Mudancas = mudFabrica();
 // esquerda. Só lê o Drive: não grava nada e não muda o desenho do arquivo.
 // As contas ficam em mudancas.js e rodam num Worker, para a tela não travar. Só guarda o resultado enquanto o arquivo está aberto.
 const CompPranchas = (() => {
-  const COR = { ent: '#0a9d3c', sai: '#e0162b', mud: '#c2410c', mov: '#1769d2' }, PEQUENA = 5;   // PEQUENA: menos de 5 mm de traço no papel
+  const COR = { ent: '#0a9d3c', sai: '#e0162b', mud: '#c2410c', mov: '#1769d2' }, PEQUENA = 5, IGUAL = 0.12;   // PEQUENA: menos de 5 mm de traço no papel
   const VER = { ent: true, sai: true, fundo: true };   // o que aparece por cima da folha, na vista sobreposta
   const LADO = 'rev.v.comparar.sobrepor';   // guardado só quando o analista prefere uma sobre a outra
   let lado = true; try { lado = localStorage.getItem(LADO) !== '1'; } catch (e) {}
@@ -11211,19 +11275,20 @@ const CompPranchas = (() => {
     return c;
   }
   // separa o que o analista precisa ver (planta e textos trocados) do resto (moldura, carimbo, tabela, legenda, detalhe, exportação)
-  function arrumarLista(F, folha, refeita) {
+  function arrumarLista(F, folha, refeita, f) {
     const novos = (l, ks) => [...new Set(ks.filter(i => l[i].novo).map(i => l[i].s.replace(/\s+/g, ' ')).filter(t => /[\p{L}\d]/u.test(t)))].join(' · ');
-    const l = [], resto = [];
+    const l = [], resto = [], iguais = [];
     for (const q of F.lugares) {
       q.antes = novos(F.tSai, q.tSai); q.agora = novos(F.tEnt, q.tEnt);
       q.grupo = q.antes || q.agora ? (q.planta ? 'planta' : 'texto') : q.planta && (q.L > PEQUENA || q.tEnt.length + q.tSai.length) ? 'planta' : 'resto';
+      if (q.igual || igualNaTela(F, q, f)) q.grupo = 'igual';
       const area = c => (c[2] - c[0]) * (c[3] - c[1]), grande = area(q.cx) > 0.25 * folha.w * folha.h, trocados = [...q.tEnt.map(i => F.tEnt[i]), ...q.tSai.map(i => F.tSai[i])].filter(t => t.novo);
       if (trocados.length && (grande || q.grupo === 'texto')) q.cx = caixaTextos(trocados);   // a moldura fica só nos textos trocados
       else if (grande) q.grupo = 'resto';   // moldura da folha ou desenho todo refeito: não aponta lugar nenhum
-      (q.grupo === 'resto' ? resto : l).push(q);
+      (q.grupo === 'igual' ? iguais : q.grupo === 'resto' ? resto : l).push(q);
     }
     l.sort((a, b) => (a.grupo === 'texto') - (b.grupo === 'texto'));   // planta primeiro
-    return { ...F, l, resto, refeita };
+    return { ...F, l, resto, iguais, refeita };
   }
   // f: { id, name, n } do Drive ou { name, blob } do computador
   async function comparar(f, sel, vista) {
@@ -11245,7 +11310,7 @@ const CompPranchas = (() => {
       dizer(0, Ns.length);
       const r = await contas(As, Ns, dizer); if (!valido(e)) return;
       e.semPar = r.semPar;
-      e.folhas = r.folhas.map((x, i) => x.par < 0 ? { nova: true, l: [], resto: [], movidos: [] } : arrumarLista(x, V.arq.pranchas[i], x.entrou.length > tracos[i] / 2));
+      e.folhas = r.folhas.map((x, i) => x.par < 0 ? { nova: true, l: [], resto: [], iguais: [], movidos: [] } : arrumarLista(x, V.arq.pranchas[i], x.entrou.length > tracos[i] / 2, i));
       if (sel && e.folhas[sel.f]?.l[sel.i]) e.sel = sel;
       e.total = e.folhas.reduce((s, x) => s + x.l.length, 0);
       const parado = vista && V.vista === vista;   // F5: a vista guardada já era a da metade da tela
@@ -11267,8 +11332,8 @@ const CompPranchas = (() => {
 
   // ---------- 4) desenho por cima da folha ----------
   function caminho(l) { const p = new Path2D(); for (let i = 0; i < l.length; i += 4) { p.moveTo(l[i], l[i + 1]); p.lineTo(l[i + 2], l[i + 3]); } return p; }
-  // sel: { f: folha, i | mov | res: posição na lista das mudanças, das partes movidas ou do resto }
-  const lugar = sel => { const F = sel && E.folhas[sel.f]; return F && (sel.mov != null ? F.movidos[sel.mov] : sel.res != null ? F.resto[sel.res] : F.l[sel.i]); };
+  // sel: { f: folha, i | mov | res | igu: posição na lista das mudanças, das partes movidas ou do resto }
+  const lugar = sel => { const F = sel && E.folhas[sel.f]; return F && (sel.mov != null ? F.movidos[sel.mov] : sel.res != null ? F.resto[sel.res] : sel.igu != null ? F.iguais[sel.igu] : F.l[sel.i]); };
   const tipo = q => { const ent = q.ent > 0 || q.tEnt?.length, sai = q.sai > 0 || q.tSai?.length; return !q.tEnt || q.andou ? 'mov' : ent && !sai && !q.img ? 'ent' : sai && !ent && !q.img ? 'sai' : 'mud'; };
   // caixa: [x0, y0, x1, y1] em mm da folha de V.vista
   function moldura(g, d, c, cor, forte) {
@@ -11280,7 +11345,7 @@ const CompPranchas = (() => {
   function molduras(g, d, naAnterior) {
     const F = E.folhas[V.pi], sel = E.sel?.f === V.pi ? lugar(E.sel) : null, de = folhaVelha().i, folha = (naAnterior ? E.velho.arq.pranchas[de] : V.arq.pranchas[V.pi]);
     for (const q of [...F.l.filter(q => q !== sel), sel].filter(Boolean)) {
-      if (naAnterior && q.de !== de) continue;
+      if (naAnterior ? q.de !== de : q.soAnt) continue;   // soAnt: naquele ponto da folha nova há outro desenho
       const c = naAnterior ? q.cx.map((v, k) => v * q.T.e + (k % 2 ? q.T.y : q.T.x)) : q.cx;
       if (c[2] < 0 || c[3] < 0 || c[0] > folha.w || c[1] > folha.h) continue;   // fora do papel: ali só existe na outra folha
       moldura(g, d, c, COR[tipo(q)], q === sel);
@@ -11330,6 +11395,39 @@ const CompPranchas = (() => {
     cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); p = { x: e.clientX, y: e.clientY, v: { ...V.vista } }; });
     cv.addEventListener('pointermove', e => { if (!p) return; V.mexeu = true; V.vista = { s: p.v.s, x: p.v.x - (e.clientX - p.x) / p.v.s, y: p.v.y + (e.clientY - p.y) / p.v.s }; vPedirDesenho(); });
     for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => { p = null; });
+  }
+  // ---------- conferência pela imagem ----------
+  // O mesmo desenho pode vir como texto num arquivo e como traço ou figura no outro ("20º" da placa S17). Quando só um lado tem o texto
+  // (ou os dois têm as mesmas letras, repartidas de outro jeito),
+  // desenha os dois recortes e compara de letra em letra, sem ligar para cor, nitidez ou um pequeno deslocamento. Na dúvida, false
+  function igualNaTela(F, q, f) {
+    const novos = [...q.tEnt.map(i => F.tEnt[i]), ...q.tSai.map(i => F.tSai[i])].filter(t => t.novo); const signos = t => [...t.replace(/[\s·]/g, '')].sort().join('');
+    if (!novos.length || q.antes && q.agora && signos(q.antes) !== signos(q.agora) || q.soAnt || q.img) return false;
+    const hs = novos.map(t => t.h), h = Math.min(...hs), b = caixaTextos(novos), M = 0.15 * h, folga = 0.6 * h, c = [b[0] - M, b[1] - M, b[2] + M, b[3] + M], w = c[2] - c[0], a = c[3] - c[1];
+    if (h < 0.5 || Math.max(...hs) > 3 * h || Math.max(w, a) > 60 || [0, 1].some(k => q.cx[k] < b[k] - 0.7 * h || q.cx[k + 2] > b[k + 2] + 0.7 * h)) return false;   // há desenho mudado fora do texto
+    const s = Math.max(6, Math.min(40, 16 / h)), T = q.T, n = Math.round(folga * s), W = Math.ceil(w * s), H = Math.ceil(a * s); if (W * H > 4e5) return false;
+    const foto = () => { const p = vPreparar(V.pi); if (p.imgs?.some(m => !m.bm) || V.arq.tipo === 'xps' && (!p.bms || [...p.bms.values()].some(m => !m.bm))) return null;   // figura ainda abrindo
+      const cv = document.createElement('canvas'); cv.width = W + 2 * n; cv.height = H + 2 * n; const g = cv.getContext('2d', { willReadFrequently: true }); vDesenharFolha(g, 1);
+      const d = g.getImageData(0, 0, cv.width, cv.height).data, o = new Float32Array(cv.width * cv.height); for (let i = 0; i < o.length; i++) o[i] = (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11) / 255; return borrar(o, cv.width, cv.height, 1); };
+    const g = [V.pi, V.vista, V.camOff, V.escuro], x = c[0] - folga, y = c[3] + folga; let N, A;
+    try { V.pi = f; V.vista = { s, x, y }; V.camOff = new Set(); V.escuro = false; N = foto(); A = noVelho(E.velho, q.de, { s: s / T.e, x: x * T.e + T.x, y: y * T.e + T.y }, foto); } finally { [V.pi, V.vista, V.camOff, V.escuro] = g; }
+    if (!N || !A) return false;
+    let m = 1; const L = Math.max(4, Math.round(s * h * 0.7)); for (let dx = -n; dx <= n; dx++) for (let dy = -n; dy <= n; dy++) m = Math.min(m, piorPedaco(N, A, W, H, n, dx, dy, L, m));
+    q.dif = m; return m < IGUAL;
+  }
+  function borrar(o, W, H, r) {
+    const t = new Float32Array(o.length); for (const [de, para, n, m, u, v] of [[o, t, W, H, 1, W], [t, o, H, W, W, 1]]) for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { let q = 0, k = 0; for (let z = Math.max(0, i - r); z <= Math.min(n - 1, i + r); z++) { q += de[j * v + z * u]; k++; } para[j * v + i * u] = q / k; }
+    return o;
+  }
+  // 1 − semelhança do pior quadradinho de lado L (0 = igual); para cedo se já passou de "chega". n: folga em volta do recorte
+  function piorPedaco(N, A, W, H, n, dx, dy, L, chega) {
+    const X = W + 2 * n, vazio = 1e-4; let pior = 0; const passos = t => { const l = []; for (let i = 0; i + L < t; i += L >> 1) l.push(i); l.push(Math.max(0, t - L)); return l; };
+    for (const y of passos(H)) for (const x of passos(W)) {
+      let a = 0, b = 0, aa = 0, bb = 0, ab = 0, k = 0; for (let j = y; j < Math.min(H, y + L); j++) for (let i = x; i < Math.min(W, x + L); i++) { const u = N[(j + n) * X + i + n], v = A[(j + n + dy) * X + i + n + dx]; a += u; b += v; aa += u * u; bb += v * v; ab += u * v; k++; }
+      const va = aa / k - (a / k) ** 2, vb = bb / k - (b / k) ** 2; if (va < vazio && vb < vazio) continue;
+      const p = 1 - (ab / k - a / k * b / k) / Math.sqrt(Math.max(va, vazio) * Math.max(vb, vazio)); if (p > pior) { pior = p; if (pior >= chega) return pior; }
+    }
+    return pior;
   }
   function trocarVista(l) { lado = l; try { l ? localStorage.removeItem(LADO) : localStorage.setItem(LADO, '1'); } catch (e) {} arrumar(); vDesenharPainel(); vPedirDesenho(); }
 
@@ -11397,7 +11495,7 @@ const CompPranchas = (() => {
     return q.perto = corta(r.replace(/\s+/g, ' '), 40);
   }
   function medida(mm, c) { const e = V.arq ? vEscalaEm([(c[0] + c[2]) / 2, (c[1] + c[3]) / 2]) : null; return e ? vFmtM(mm / e.mmPorM) + ' m' : mm.toFixed(0) + ' mm no papel'; }
-  // item da lista: k = 'i', 'mov' ou 'res' (ver lugar)
+  // item da lista: k = 'i', 'mov', 'res' ou 'igu' (ver lugar)
   const item = (k, i, ...conteudo) => h('button', { class: 'mp-item' + (E.sel?.f === V.pi && E.sel[k] === i ? ' on' : ''), onclick: () => irPara({ f: V.pi, [k]: i }) }, ...conteudo);
   function linha(F, q, i, k = 'i') {
     const cl = tipo(q), p = q.antes || q.agora ? '' : perto(F, q);
@@ -11423,15 +11521,16 @@ const CompPranchas = (() => {
     cx.append(h('div', { class: 'mp-modo' }, vista(true, 'Lado a lado', 'A anterior à esquerda e a nova à direita, movendo juntas'), vista(false, 'Sobrepostas', 'Uma sobre a outra: o que saiu em vermelho e o que entrou em verde')));
     if (!lado) cx.append(h('div', { class: 'mp-vers' }, ver('sai', 'mp-t mp-sai', 'Saiu'), ver('ent', 'mp-t mp-ent', 'Entrou'), ver('fundo', '', 'Resto em cinza')));
     if (e.semPar.length) cx.append(h('p', { class: 'mp-av' }, `⚠ Folha que só existia na anterior: ${e.semPar.map(i => e.nomesAnt[i]).join('; ')}.`));
-    if (!total && !e.semPar.length && !e.folhas.some(x => x.nova || outraEscala(x) || x.movidos.length || x.resto.length)) { cx.append(h('p', { class: 'mp-av' }, 'Não achei nenhuma mudança: os dois arquivos têm o mesmo desenho. O projetista pode não ter enviado prancha nova neste retorno.')); return cx; }
+    if (!total && !e.semPar.length && !e.folhas.some(x => x.nova || outraEscala(x) || x.movidos.length || x.resto.length || x.iguais.length)) { cx.append(h('p', { class: 'mp-av' }, 'Não achei nenhuma mudança: os dois arquivos têm o mesmo desenho. O projetista pode não ter enviado prancha nova neste retorno.')); return cx; }
     cx.append(h('div', { class: 'mp-nav' }, h('button', { title: 'Mudança anterior', 'aria-label': 'Mudança anterior', disabled: !total, onclick: () => passar(-1) }, '‹'), h('span', { class: 'small' }, F.nova ? 'folha nova' : e.folhas.length > 1 ? `${F.l.length} na folha · ${total} no total` : `${total} no total`), h('button', { title: 'Próxima mudança', 'aria-label': 'Próxima mudança', disabled: !total, onclick: () => passar(1) }, '›')));
     if (F.nova) { cx.append(h('p', { class: 'mp-av' }, '⚠ Não achei esta folha na análise anterior: é nova ou foi toda refeita. Confira por inteiro.')); return cx; }
     if (outraEscala(F)) cx.append(h('p', { class: 'mp-av' }, `⚠ O desenho desta folha está ${F.geral.escala.toFixed(2).replace('.', ',')}× o tamanho do anterior no papel. Confira se a escala escrita também mudou.`));
     if (F.refeita) cx.append(h('p', { class: 'mp-av' }, '⚠ Mais da metade desta folha é diferente da anterior. A lista fica longa: confira a folha por inteiro.'));
-    if (!F.l.length) cx.append(h('p', { class: 'small muted' }, F.resto.length || F.movidos.length ? 'Nada mudou na planta nem nos textos desta folha. Veja abaixo o resto.' : 'Nada mudou nesta folha.'));
+    if (!F.l.length) cx.append(h('p', { class: 'small muted' }, F.resto.length || F.movidos.length || F.iguais.length ? 'Nada mudou na planta nem nos textos desta folha. Veja abaixo o resto.' : 'Nada mudou nesta folha.'));
     for (const [g, t] of [['planta', 'Na planta'], ['texto', 'Textos trocados']]) { const l = F.l.map((q, i) => q.grupo === g ? linha(F, q, i) : null).filter(Boolean); if (l.length) cx.append(h('div', { class: 'mp-sec' }, `${t} (${l.length})`), ...l); }
     cx.append(...[
       grupo('res', 'Moldura, carimbo, tabelas, legendas e detalhes', F.resto.map((q, i) => linha(F, q, i, 'res')), 'Fora da planta e sem troca de texto. Aqui ficam também as diferenças muito pequenas, que quase sempre são da exportação'),
+      grupo('igu', 'Parece igual nas duas', F.iguais.map((q, i) => linha(F, q, i, 'igu')), 'O texto ou a letra foi gravado de outro jeito no arquivo, mas o desenho parece o mesmo'),
       grupo('mov', 'Mudou de lugar, desenho igual', F.movidos.map(movido), 'Partes que o projetista só deslocou na folha ou trouxe de outra folha')].filter(Boolean),
       h('p', { class: 'small muted' }, 'Não aponta troca só de cor.'));
     return cx;
