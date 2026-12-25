@@ -262,7 +262,12 @@ body.v-aberto{overflow:hidden}
 .v-abas{display:flex;border-bottom:1px solid var(--bd)}.v-abas button{flex:1;border:0;border-radius:0;background:none;height:30px;font-weight:600;border-bottom:3px solid transparent}.v-abas button.on{border-bottom-color:#1f4e79}
 /* v93: comparar com a prancha da análise anterior */
 .mp{padding:6px 8px;display:flex;flex-direction:column;gap:4px}.mp p{margin:2px 0}.mp-vers{display:flex;flex-wrap:wrap;gap:2px 10px}.mp-ver{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
-.v-abas button:nth-last-child(n+3),.v-abas button:nth-last-child(n+3)~button{font-size:12px;padding:0 2px;white-space:nowrap}.mp-t{font-weight:700}.mp-ent{color:var(--ok)}.mp-sai{color:var(--er)}.mp-mov{color:var(--ac)}
+.v-abas button:nth-last-child(n+3),.v-abas button:nth-last-child(n+3)~button{font-size:12px;padding:0 2px;white-space:nowrap}#v-canvas-ant{position:absolute;left:0;top:0;touch-action:none;cursor:grab}
+.v-rot{position:absolute;top:0;padding:3px 10px;font-size:12px;font-weight:700;border-radius:0 0 6px 0;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-top:0;pointer-events:none}#v-rot-ant{left:0;background:#ffe58f;color:#3d2f00}#v-rot-nova{left:50%}
+.mp-modo{display:flex}.mp-modo button{flex:1;height:28px;padding:0 4px;font-size:12.5px;border-radius:6px 0 0 6px;margin:0}.mp-modo button+button{border-radius:0 6px 6px 0;border-left:0}.mp-modo button.on{background:#1f4e79;color:#fff}
+.mp-sec{font-weight:700;margin-top:4px}
+.v-pasta{border:1px solid var(--bd);border-radius:8px}.v-pasta summary{cursor:pointer;padding:9px 12px;font-weight:700;list-style:none}.v-pasta summary::-webkit-details-marker{display:none}.v-pasta summary::before{content:'📁';margin-right:7px}.v-pasta[open] summary::before{content:'📂'}.v-pasta button{display:block;width:calc(100% - 20px);margin:0 10px 7px;text-align:left}
+.mp-t{font-weight:700}.mp-mud{color:var(--wa)}.mp-ent{color:var(--ok)}.mp-sai{color:var(--er)}.mp-mov{color:var(--ac)}
 .mp-nav{display:flex;align-items:center;justify-content:space-between;gap:4px;position:sticky;top:0;background:var(--card);padding:3px 0;border-bottom:1px solid var(--bd)}.mp-nav button{height:26px;padding:0 12px;font-size:16px}
 .mp-item{text-align:left;height:auto;width:100%;padding:4px 6px;border:1px solid var(--bd);border-radius:6px;background:none;white-space:normal;overflow-wrap:anywhere;font-size:13px;line-height:1.3;margin:0}.mp-item:hover{background:var(--bg)}.mp-item.on{outline:2px solid var(--ac);background:var(--bg)}
 .mp-n{color:var(--mu);font-size:11px;margin-right:5px}.mp-x{display:block;font-size:12px}.mp-op{text-align:left;height:auto;white-space:normal;padding:6px 8px}
@@ -583,7 +588,8 @@ html[data-tema=escuro]{--ac-usada:#338ced;--ac-naocobrada:#0f9d8a;--ac-editada:#
   <div id="v-corpo">
     <aside id="v-esq" class="v-lado"></aside><button id="v-esq-tg" class="v-tg" title="Ocultar o painel das folhas">‹</button>
     <div id="v-area">
-      <canvas id="v-canvas"></canvas>
+      <canvas id="v-canvas-ant" hidden></canvas><canvas id="v-canvas"></canvas>
+      <div id="v-rot-ant" class="v-rot" hidden></div><div id="v-rot-nova" class="v-rot" hidden></div>
       <div id="v-inicio" class="box"></div>
       <div id="v-sel" hidden><span id="v-sel-txt"></span> <button id="v-sel-apagar" class="link" style="color:var(--er)">Apagar (Delete)</button></div>
     </div>
@@ -8306,7 +8312,11 @@ async function vListarDrive(doc) {
           h('button', { onclick: () => $('#v-arq').click() }, '📂 Abrir arquivo')));
       return;
     }
-    const ul = h('div', { class: 'v-lista-arq' }, itens.map(f => h('button', { onclick: () => vAbrirDrive(f) }, `📐 ${f.name}`, h('span', { class: 'muted small' }, ` · ${f.sub.name}` + (f.size ? ` · ${(f.size / 1048576).toFixed(1)} MB` : '')))));
+    // uma pasta por análise; a que está aberta no app já vem aberta
+    const pastas = subs.map(s => ({ s, l: itens.filter(f => f.sub === s) })).filter(p => p.l.length), aberta = (pastas.find(p => p.s.n === V.ctx.analise_n) || pastas[0]).s, ordem = f => ({ PSCIP: 0, ARQ: 1 })[vDoc(f.name)] ?? 2;
+    const ul = h('div', { class: 'v-lista-arq' }, pastas.map(({ s, l }) => h('details', { class: 'v-pasta', open: s === aberta },
+      h('summary', {}, s.name.trim(), h('span', { class: 'muted small' }, ` · ${l.length} arquivo${l.length > 1 ? 's' : ''}`)),
+      l.sort((a, b) => ordem(a) - ordem(b)).map(f => h('button', { onclick: () => vAbrirDrive(f) }, `📐 ${f.name}`, f.size ? h('span', { class: 'muted small' }, ` · ${(f.size / 1048576).toFixed(1)} MB`) : null)))));
     if (V_DOCS[doc]) {
       const q = itens.filter(f => vDoc(f.name) === doc), n = q.some(f => f.sub.n === V.ctx.analise_n) ? V.ctx.analise_n : q[0]?.sub.n, c = q.filter(f => f.sub.n === n);
       if (c.length === 1) {
@@ -8416,9 +8426,9 @@ async function vImagem(o) {
 
 // ---------- vista ----------
 function vRedimensionar() {
-  const cv = $('#v-canvas'), r = cv.parentElement.getBoundingClientRect(), d = devicePixelRatio || 1;
-  cv.width = Math.max(1, Math.round(r.width * d)); cv.height = Math.max(1, Math.round(r.height * d)); cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px';
-  V.W = r.width; V.H = r.height; if (V.arq && !V.mexeu) vAjustar(); vPedirDesenho();
+  const cv = $('#v-canvas'), r = cv.parentElement.getBoundingClientRect(), d = devicePixelRatio || 1, esq = CompPranchas.largura(r.width), W = r.width - esq;   // esq: folha anterior ao lado
+  cv.width = Math.max(1, Math.round(W * d)); cv.height = Math.max(1, Math.round(r.height * d)); cv.style.width = W + 'px'; cv.style.height = r.height + 'px'; cv.style.left = esq + 'px';
+  V.W = W; V.H = r.height; if (V.arq && !V.mexeu) vAjustar(); vPedirDesenho();
 }
 function vIrPrancha(i) {
   if (!V.arq) return;
@@ -8482,9 +8492,16 @@ function vCorTraço(c, cheio) { // cores como no Design Review; no fundo escuro,
 }
 function vDesenhar() {
   const cv = $('#v-canvas'); if (!cv || !V.aberto) return;
-  const g = cv.getContext('2d'), d = devicePixelRatio || 1, { s, x, y } = V.vista;
+  const g = cv.getContext('2d'), d = devicePixelRatio || 1;
+  if (!vDesenharFolha(g, d)) return;
+  CompPranchas.desenhar(g, d);
+  vDesenharMarcas(g, d);
+}
+// fundo, papel e desenho da folha aberta, sem marcações (compranchas.js também usa, para a folha anterior)
+function vDesenharFolha(g, d) {
+  const cv = g.canvas, { s, x, y } = V.vista;
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = V.escuro ? '#1e1f22' : '#8a8f98'; g.fillRect(0, 0, cv.width, cv.height);
-  const p = V.arq?.pranchas[V.pi]; if (!p) return;
+  const p = V.arq?.pranchas[V.pi]; if (!p) return false;
   const c = vPreparar(V.pi);
   // papel
   g.setTransform(d * s, 0, 0, -d * s, -x * s * d, y * s * d);
@@ -8512,8 +8529,7 @@ function vDesenhar() {
       g.save(); g.translate(sx, sy); g.rotate(-t.rot); g.scale(ws, 1); g.fillStyle = vCss(vCorTraço(t.cor)); g.fillText(t.s, 0, 0); g.restore();
     }
   }
-  CompPranchas.desenhar(g, d);
-  vDesenharMarcas(g, d);
+  return true;
 }
 // a fonte está instalada? (mede com ela e sem ela; igual = não tem). Guardado por nome.
 const V_FONTES = new Map();
@@ -9155,7 +9171,7 @@ function vComando(txt) {
 // caixinha de texto flutuante (sem prompt do navegador)
 function vTextoAbrir(pt, fim, ph) {
   vTextoFechar(); const [sx, sy] = vTela(pt[0], pt[1]);
-  const inp = h('input', { id: 'v-txt', placeholder: ph || 'Texto', style: `left:${Math.min(V.W - 220, sx + 8)}px;top:${Math.max(4, sy - 14)}px` });
+  const inp = h('input', { id: 'v-txt', placeholder: ph || 'Texto', style: `left:${$('#v-canvas').offsetLeft + Math.min(V.W - 220, sx + 8)}px;top:${Math.max(4, sy - 14)}px` });
   inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { const v = inp.value.trim(); vTextoFechar(); if (fim) fim(v); else if (v) vAdd({ tipo: 'texto', c: pt, texto: v }); } else if (e.key === 'Escape') { vTextoFechar(); if (fim) fim(''); } };
   $('#v-area').append(inp); setTimeout(() => inp.focus(), 0);
 }
@@ -9466,7 +9482,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!$('#t-pranchas')) return;
   vIniciarEventos();
   $('#v-fechar').onclick = vFechar;
-  $('#v-procurar').onclick = () => vListarDrive(); $('#v-outra').onclick = vAbrirOutro; $('#v-comparar').onclick = CompPranchas.abrir;
+  $('#v-procurar').onclick = () => vListarDrive(); $('#v-outra').onclick = vAbrirOutro; $('#v-comparar').onclick = CompPranchas.alternar; CompPranchas.iniciar();
   $('#v-prot').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') vListarDrive(); };
   $('#v-arq').onchange = e => { if (e.target.files[0]) vAbrirLocal(e.target.files[0]); e.target.value = ''; };
   $('#v-ajustar').onclick = vAjustar;
@@ -10780,6 +10796,27 @@ if (typeof globalThis !== 'undefined') globalThis.Comparar = Comparar;
 // 4) lugares: junta o que mudou em regiões, para a lista.
 function mudFabrica() {
   const TOL = 0.35, CEL = 2;
+  // Área pintada vem picada em triângulos, e cada exportação pica de um jeito. A emenda entre dois pedaços da mesma cor não se vê no
+  // desenho: fica só o contorno de verdade. s: traços da folha (muda aqui); cheios: cor → [contorno de cada pedaço], com partes = [de, até…] em s
+  function semEmendas(s, cheios) {
+    const C = 2, FOLGA = 0.06, novos = []; let tirou = false;
+    for (const l of cheios.values()) {
+      const m = new Map(), larga = []; for (const e of l) {
+        if (e.length > 1600) continue; const b = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < e.length; i += 2) { b[0] = Math.min(b[0], e[i]); b[1] = Math.min(b[1], e[i + 1]); b[2] = Math.max(b[2], e[i]); b[3] = Math.max(b[3], e[i + 1]); }
+        const f = { b, e }, x0 = Math.floor(b[0] / C), x1 = Math.floor(b[2] / C), y0 = Math.floor(b[1] / C), y1 = Math.floor(b[3] / C); if ((x1 - x0 + 1) * (y1 - y0 + 1) > 400) { larga.push(f); continue; }
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = x * 100003 + y, c = m.get(k); if (c) c.push(f); else m.set(k, [f]); }
+      }
+      const dentro = ({ b, e }, x, y) => { if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) return false; let d = false; for (let i = 0; i < e.length; i += 4) { const y0 = e[i + 1], y1 = e[i + 3]; if ((y0 > y) !== (y1 > y) && x < (e[i + 2] - e[i]) * (y - y0) / (y1 - y0) + e[i]) d = !d; } return d; };
+      const pintado = (x, y) => { const c = m.get(Math.floor(x / C) * 100003 + Math.floor(y / C)); return !!c && c.some(f => dentro(f, x, y)) || larga.some(f => dentro(f, x, y)); };
+      for (let p = 0; p < l.partes.length; p += 2) for (let i = l.partes[p]; i < l.partes[p + 1]; i += 4) {
+        const x = s[i], y = s[i + 1], dx = s[i + 2] - x, dy = s[i + 3] - y, L = Math.hypot(dx, dy), n = Math.max(1, Math.min(400, Math.ceil(L / 0.8))), u = -dy / L * FOLGA, v = dx / L * FOLGA; let ini = 0, esc = 0;
+        const guarda = j => { if (j > ini) novos.push(x + dx * ini / n, y + dy * ini / n, x + dx * j / n, y + dy * j / n); };
+        for (let j = 0; j < n; j++) { const t = (j + 0.5) / n, a = x + dx * t, b = y + dy * t; if (pintado(a + u, b + v) && pintado(a - u, b - v)) { guarda(j); ini = j + 1; esc++; } }
+        if (!esc) continue; guarda(n); s[i] = NaN; tirou = true;
+      }
+    }
+    if (!tirou) return; let w = 0; for (let i = 0; i < s.length; i += 4) if (s[i] === s[i]) { for (let j = 0; j < 4; j++) s[w + j] = s[i + j]; w += 4; } s.length = w; for (const q of novos) s.push(q);
+  }
   // traços e textos da prancha em mm de papel
   function extrair(p, tipo) {
     const s = [], textos = [], imgs = [], branco = c => !!c && c[0] > 249 && c[1] > 249 && c[2] > 249;
@@ -10788,10 +10825,12 @@ function mudFabrica() {
     const pintar = (b, cor) => { if ((b[2] - b[0]) * (b[3] - b[1]) < 1) return; const [x0, x1] = faixa(b[0], b[2]), [y0, y1] = faixa(b[1], b[3]), a = { b, branca: branco(cor) }; if ((x1 - x0) * (y1 - y0) > 40000) return; for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = x * 100003 + y, l = areas.get(k); if (l) l.push(a); else areas.set(k, [a]); } };
     const sobrePintado = (x, y) => { const l = areas.get(Math.floor(x / Q) * 100003 + Math.floor(y / Q)); if (l) for (let i = l.length - 1; i >= 0 && i > l.length - 400; i--) { const { b, branca } = l[i]; if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) return !branca; } return false; };
     // fim de um traço ou preenchimento: tira o branco que não aparece e guarda a área pintada, que é o fundo dos seguintes
-    const fechar = (n0, cor, cheio) => {
+    const cheios = new Map();   // cor → contornos dos preenchimentos (ver semEmendas)
+    const fechar = (n0, cor, cheio, tris) => {
       const b = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = n0; i < s.length; i += 2) { b[0] = Math.min(b[0], s[i]); b[1] = Math.min(b[1], s[i + 1]); b[2] = Math.max(b[2], s[i]); b[3] = Math.max(b[3], s[i + 1]); }
       if (branco(cor) && !sobrePintado((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)) s.length = n0;
       if (cheio && b[2] > b[0]) pintar(b, cor);
+      if (cheio && s.length > n0) { const k = String(cor), l = cheios.get(k) || cheios.set(k, []).get(k); if (tris) l.push(...tris); else l.push(s.slice(n0)); (l.partes ||= []).push(n0, s.length); }
     };
     const marca = d => { let v = 2166136261; const n = d ? d.length : 0, e = Math.max(1, Math.floor(n / 4000)); for (let i = 0; i < n; i += e) v = Math.imul(v ^ d[i], 16777619); return n + ':' + (v >>> 0); };
     const ad = (a, b, c, d) => { if (a !== c || b !== d) s.push(a, b, c, d); };
@@ -10840,12 +10879,14 @@ function mudFabrica() {
           if (!branco(o.cor) || sobrePintado(t.x + Math.cos(t.r) * t.w / 2, t.y + Math.sin(t.r) * t.w / 2)) textos.push(t);
         }
         else if (o.t === 'I') imgs.push({ cx: [Math.min(X(o.a), X(o.b)), Math.min(Y(o.a), Y(o.b)), Math.max(X(o.a), X(o.b)), Math.max(Y(o.a), Y(o.b))], m: marca(o.dados || o.bits?.dados) });
-        fechar(n0, o.cor, o.t === 'G' || o.t === 'K' || o.t === 'T' || !!o.cheio);
+        let tris; if (o.t === 'T') { tris = []; for (let j = 0; j + 2 < o.p.length; j++) { const [a, b, c] = [o.p[j], o.p[j + 1], o.p[j + 2]].map(q => [X(q), Y(q)]); tris.push([...a, ...b, ...b, ...c, ...c, ...a]); } }
+        fechar(n0, o.cor, o.t === 'G' || o.t === 'K' || o.t === 'T' || !!o.cheio, tris);
       }
     }
+    semEmendas(s, cheios);
     // tira repetidos exatos
     const v = new Set(), r = []; for (let i = 0; i < s.length; i += 4) { let a = s[i], b = s[i + 1], c = s[i + 2], d = s[i + 3]; if (a > c || (a === c && b > d)) { [a, c] = [c, a];[b, d] = [d, b]; } const q = Math.round(a * 20) + ',' + Math.round(b * 20) + ',' + Math.round(c * 20) + ',' + Math.round(d * 20); if (!v.has(q)) { v.add(q); r.push(a, b, c, d); } }
-    return { w: p.w, h: p.h, s: Float64Array.from(r), textos, imgs, vps: (p.vps || []).map(x => x.esc * p.k) };
+    return { w: p.w, h: p.h, s: Float64Array.from(r), textos, imgs, vps: (p.vps || []).map(x => x.esc * p.k), janelas: tipo === 'xps' ? [] : (p.vps || []).filter(v => v.pts.length > 2).map(v => { const x = v.pts.map(q => q[0] * p.k + p.ox), y = v.pts.map(q => q[1] * p.k + p.oy); return { r: v.esc * p.k, b: [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)] }; }) };
   }
   // grade de traços para perguntar "tem tinta aqui, nesta direção?"
   function grade(F) {
@@ -10939,13 +10980,14 @@ function mudFabrica() {
     const livre = () => { idx = idx.filter(i => por[i >> 2] < 0); };
     const testar = (T, ai, passo) => { let c = 0, t = 0; for (let j = 0; j < idx.length; j += passo) { t++; if (coberto(N, idx[j], T, As[ai], TOL, uso[ai], -1) > 0.8) c++; } return t ? c / t : 0; };
     const gastar = p => { const I = INV(p.T), pi = ps.indexOf(p), u = uso[p.ai]; for (const i of todos[p.ai]) if (u[i >> 2] < 0 && coberto(As[p.ai], i, I, N, TOL, por, pi, true) > 0.8) u[i >> 2] = pi; };
-    for (let volta = 0; volta < 12 && idx.length > (volta ? 60 : 0); volta++) {
+    const ruins = [];   // deslocamentos que ganharam a votação mas não formaram nenhum pedaço: tenta os outros
+    for (let volta = 0; volta < 12 + ruins.length && idx.length > (volta ? 60 : 0); volta++) {
       let mel = null; const passo = Math.max(1, Math.floor(idx.length / 1200)), base = ps[0];
       As.forEach((v, ai) => {
         if (volta && ai !== base.ai && volta > 5) return;
         const es = volta ? [...new Set([1, ...ps.map(p => p.T.e), ...escalas(N, v).slice(0, 2)])] : escalas(N, v), liv = volta ? Uint8Array.from(uso[ai], x => x < 0 ? 1 : 0) : null;
         const c = es.flatMap(e => votar(N, idx, v, e, liv)).sort((a, b) => b.p - a.p), u = [];
-        for (const T of c) { if (u.length >= 6) break; if (u.some(o => Math.abs(o.e - T.e) < 1e-6 && Math.hypot(o.x - T.x, o.y - T.y) < 0.2)) continue; u.push(T); const q = testar(T, ai, passo) * (volta && ai !== base.ai ? 0.7 : 1); if (!mel || q > mel.q) mel = { q, T, ai }; }
+        for (const T of c) { if (u.length >= 6) break; if (ruins.some(o => o.ai === ai && Math.abs(o.T.e - T.e) < 1e-6 && Math.hypot(o.T.x - T.x, o.T.y - T.y) < 0.5) || u.some(o => Math.abs(o.e - T.e) < 1e-6 && Math.hypot(o.x - T.x, o.y - T.y) < 0.2)) continue; u.push(T); const q = testar(T, ai, passo) * (volta && ai !== base.ai ? 0.7 : 1); if (!mel || q > mel.q) mel = { q, T, ai }; }
       });
       if (!mel || (!volta && mel.q < (nS > 60 ? 0.08 : 0.3))) break;
       const ok = idx.filter(i => coberto(N, i, mel.T, As[mel.ai], TOL, uso[mel.ai], -1) > 0.8);
@@ -10960,7 +11002,7 @@ function mudFabrica() {
         if (!rico && !tabela) continue;   // pequeno (um símbolo, uma porta): fica como "saiu" + "entrou"
         const p = { T: mel.T, ai: mel.ai, n: it.length }; ps.push(p); for (const i of it) por[i >> 2] = ps.length - 1; gastar(p); fez = true;
       }
-      if (!fez) break; livre();
+      if (fez) livre(); else if (ruins.push(mel) > 3) break;
     }
     if (!ps.length) { const p = soTextos(N, As); if (p) { ps.push(p); gastar(p); } }
     // o que sobrou solto mas acompanhou algum pedaço (paredes longas, bordas de tabela)
@@ -11028,9 +11070,26 @@ function mudFabrica() {
     const b = ps[0], m = [];
     for (const p of ps.slice(1)) {
       if (!(p.cx[2] > p.cx[0])) continue; const mesmo = p.ai === b.ai && Math.abs(p.T.e - b.T.e) < 1e-4; if (mesmo && Math.hypot(p.T.x - b.T.x, p.T.y - b.T.y) <= TOL) continue;
-      m.push({ cx: p.cx, n: p.n, de: p.ai, escala: b.T.e / p.T.e, dx: mesmo ? (b.T.x - p.T.x) / p.T.e : null, dy: mesmo ? (b.T.y - p.T.y) / p.T.e : null });
+      m.push({ cx: p.cx, n: p.n, de: p.ai, T: p.T, escala: b.T.e / p.T.e, dx: mesmo ? (b.T.x - p.T.x) / p.T.e : null, dy: mesmo ? (b.T.y - p.T.y) / p.T.e : null });
     }
     return m.sort((x, y) => y.n - x.n);
+  }
+  // Onde fica a planta na folha: as janelas de 1:50 para menos; sem elas, os desenhos grandes. O resto é moldura, carimbo, tabela, legenda, detalhe.
+  function plantas(N) {
+    const folha = N.w * N.h, area = b => (b[2] - b[0]) * (b[3] - b[1]), emM = r => r < 0.05 ? r * 1000 : r < 0.5 ? r * 100 : r;   // desenho em mm ou cm
+    // janela só com tabela (simbologia, quadro de placas) também vem em escala de planta: quem diz é o título no alto dela. Na dúvida é planta, para nada ficar escondido
+    const TABELA = /^\s*(SIMBOLOGIA|LEGENDA|QUADRO D|TABELA|CLASSIFICACAO|SINALIZACAO DE|INFORMACOES SOBRE)/, DESENHO = /PLANTA|CORTE|PAVIMENTO|FACHADA|ISOMETRIC|IMPLANTACAO|SITUACAO|\bA ?= ?\d|\bPD ?=/;
+    const dentro = (b, x, y) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3], limpo = t => t.s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    const tabela = b => { const l = N.textos.filter(t => dentro(b, t.x, t.y)); return l.some(t => t.y > b[3] - (b[3] - b[1]) / 4 && TABELA.test(limpo(t))) && !l.some(t => DESENHO.test(limpo(t))); };
+    const j = N.janelas.filter(v => { const r = emM(v.r); return r > 1.5 && r < 20.5 && area(v.b) < 0.7 * folha && area(v.b) > 0.01 * folha; }).map(v => v.b).filter(b => !tabela(b));
+    if (j.length) return (x, y) => j.some(b => dentro(b, x, y));
+    const C = 6, S = new Set(), s = N.s, ch = (x, y) => Math.floor((x + 400) / C) * 2003 + Math.floor((y + 400) / C);
+    for (let i = 0; i < s.length; i += 4) { const L = Math.hypot(s[i + 2] - s[i], s[i + 3] - s[i + 1]); if (L < 60) for (let q = 0, n = Math.ceil(L / C); q <= n; q++) S.add(ch(s[i] + (s[i + 2] - s[i]) * q / n, s[i + 1] + (s[i + 3] - s[i + 1]) * q / n)); }
+    const boas = new Set(); for (const g of grupos(S, 2003, 1)) {
+      const xs = g.map(k => Math.floor(k / 2003) * C), ys = g.map(k => k % 2003 * C), f = (m, l) => l.reduce((a, b) => Math[m](a, b)), w = f('max', xs) - f('min', xs) + C, h = f('max', ys) - f('min', ys) + C;
+      if (w * h > 0.05 * folha && Math.min(w, h) > 0.15 * Math.min(N.w, N.h)) for (const k of g) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) boas.add(k + a * 2003 + b);
+    }
+    return (x, y) => boas.has(ch(x, y));
   }
   // As, Ns: folhas de extrair(). Devolve uma entrada por folha nova + folhas antigas sem par
   function comparar(As, Ns, progresso) {
@@ -11064,7 +11123,11 @@ function mudFabrica() {
       const noutra = a => res.some((o, j) => j !== ni && o.ps.some(p => p.ai === b.ai && Ns[j].imgs.some(q => mesmo(a, INV(p.T), q))));   // folha antiga dividida em duas
       for (const a of As[b.ai].imgs) if (!noutra(a) && !r.ps.some(p => p.ai === b.ai && N.imgs.some(o => mesmo(a, INV(p.T), o)))) { const I = INV(r.ps[local(As[b.ai], r.uso[b.ai], r.ps.map((_, i) => i).filter(i => r.ps[i].ai === b.ai))((a.cx[0] + a.cx[2]) / 2, (a.cx[1] + a.cx[3]) / 2)[0][0]].T); iSai.push(a.cx.map((v, j) => v * I.e + (j % 2 ? I.y : I.x))); }
       const tEnt = r.t.entrou.map(i => N.textos[i]).filter(t => { const p = r.ps[onde(t.x, t.y)[0][0]]; return !igual(t, t.x * p.T.e + p.T.x, t.y * p.T.e + p.T.y, As[p.ai].textos); });
-      return { par: b.ai, geral: { escala: 1 / b.T.e }, movidos: movidos(r.ps), entrou: Float32Array.from(entrou), saiu: Float32Array.from(saiu), tEnt, tSai, iEnt, iSai, lugares: lugares(entrou, saiu, tEnt, tSai, iEnt, iSai) };
+      // texto que só mudou de posição existe nas duas folhas na mesma quantidade: novo = false
+      const conta = l => { const m = new Map(); for (const t of l) { const k = nor(t.s); m.set(k, (m.get(k) || 0) + 1); } return m; }, nN = conta(N.textos), nA = conta([...new Set(r.ps.map(p => p.ai))].flatMap(ai => As[ai].textos));
+      const marcar = (l, a, b) => l.map(t => ({ ...t, novo: (a.get(nor(t.s)) || 0) > (b.get(nor(t.s)) || 0) })), naPlanta = plantas(N);
+      const lug = lugares(entrou, saiu, tEnt, tSai, iEnt, iSai); for (const q of lug) { const x = (q.cx[0] + q.cx[2]) / 2, y = (q.cx[1] + q.cx[3]) / 2, p = r.ps[onde(x, y)[0][0]]; q.T = p.T; q.de = p.ai; q.planta = naPlanta(x, y) && [[0, 1], [0, 3], [2, 1], [2, 3]].filter(([a, b]) => naPlanta((q.cx[a] + x) / 2, (q.cx[b] + y) / 2)).length > 1; }   // moldura da folha tem o centro na planta, mas não o corpo
+      return { par: b.ai, geral: { escala: 1 / b.T.e, T: b.T }, movidos: movidos(r.ps), entrou: Float32Array.from(entrou), saiu: Float32Array.from(saiu), tEnt: marcar(tEnt, nN, nA), tSai: marcar(tSai, nA, nN), iEnt, iSai, lugares: lug };
     });
     return { folhas, semPar: As.map((_, i) => i).filter(i => !res.some(r => r.ps.some(p => p.ai === i))) };
   }
@@ -11074,19 +11137,27 @@ const Mudancas = mudFabrica();
 
 </script>
 <script>
-// ---------- Comparar as pranchas com a análise anterior (v93) ----------
-// LEO Review, só no retorno: a prancha nova por cima da anterior, com o que saiu em vermelho e o que entrou em verde, e a lista
-// das mudanças na aba "Mudanças" do painel da esquerda. Só lê o Drive: não grava nada e não muda o desenho do arquivo.
+// ---------- Comparar as pranchas com a análise anterior (v93, v94) ----------
+// LEO Review, só no retorno: a prancha anterior ao lado da nova, movendo juntas, com uma moldura em cada lugar que mudou; ou uma
+// sobre a outra, com o que saiu em vermelho e o que entrou em verde. A lista das mudanças fica na aba "Mudanças" do painel da
+// esquerda. Só lê o Drive: não grava nada e não muda o desenho do arquivo.
 // As contas ficam em mudancas.js e rodam num Worker, para a tela não travar. Só guarda o resultado enquanto o arquivo está aberto.
 const CompPranchas = (() => {
-  const COR = { ent: '#0a9d3c', sai: '#e0162b', mov: '#1769d2' }, PEQUENA = 5;   // PEQUENA: menos de 5 mm de traço no papel
-  const VER = { ent: true, sai: true, fundo: true };   // o que aparece por cima da folha
-  let E = null, W = null;   // E: comparação do arquivo aberto { arq, fase, msg, opcoes, ant, folhas, semPar, sel }
+  const COR = { ent: '#0a9d3c', sai: '#e0162b', mud: '#c2410c', mov: '#1769d2' }, PEQUENA = 5;   // PEQUENA: menos de 5 mm de traço no papel
+  const VER = { ent: true, sai: true, fundo: true };   // o que aparece por cima da folha, na vista sobreposta
+  const LADO = 'rev.v.comparar.sobrepor';   // guardado só quando o analista prefere uma sobre a outra
+  let lado = true; try { lado = localStorage.getItem(LADO) !== '1'; } catch (e) {}
+  let E = null, W = null, dirFechado = false;   // E: comparação do arquivo aberto { arq, fase, msg, opcoes, ant, velho, folhas, semPar, sel }
   const valido = e => E === e && e.arq === V.arq;
   const atual = () => { if (E && E.arq !== V.arq) limpar(); return E; };   // abriu outro arquivo: a comparação era do anterior
   const pronta = () => atual()?.fase === 'pronto' ? E : null;
   function pararConta() { W?.terminate(); W = null; }
-  function limpar() { pararConta(); E = null; $('#v-comparar')?.classList.remove('on'); }
+  function limpar() {
+    pararConta(); if (E?.velho) noVelho(E.velho, 0, V.vista, vSoltarXps);
+    E = null; $('#v-comparar')?.classList.remove('on'); arrumar();
+  }
+  function encerrar() { limpar(); V.abaEsq = 'folhas'; vDesenharPainel(); vPedirDesenho(); }
+  const alternar = () => atual() ? encerrar() : abrir();   // o botão liga e desliga
   // vPainelSemAtrapalhar: as mensagens chegam enquanto o analista usa a prancha e não podem apagar o que ele está digitando
   function mostrar(e, fase, msg) { if (!valido(e)) return; Object.assign(e, { fase, msg }); vPainelSemAtrapalhar(); vPedirDesenho(); }
 
@@ -11100,12 +11171,11 @@ const CompPranchas = (() => {
     if (!V.arq) { aviso('Abra primeiro a prancha nova do retorno.', 'info', 4000); return; }
     if ($('#v-esq').hidden) $('#v-esq-tg').click();
     V.abaEsq = 'mudancas';
-    if (atual() && E.fase !== 'escolher') { vDesenharPainel(); return; }   // parou num aviso: procura de novo
     return procurar(true);
   }
   // direto: com um só arquivo na análise imediatamente anterior, já compara; senão mostra a lista para escolher
   async function procurar(direto) {
-    pararConta();
+    limpar();
     const e = E = { arq: V.arq, sel: null }, { protocolo, analise_n: n } = V.ctx || {}, doc = vDoc(V.arq.nome), o = V_DOCS[doc]?.o || 'o DWF';
     $('#v-comparar').classList.add('on');
     if (!protocolo) return mostrar(e, 'escolher', 'Digite o protocolo no campo do topo e abra a prancha pelo Drive, ou escolha no computador o DWF da análise anterior.');
@@ -11135,10 +11205,31 @@ const CompPranchas = (() => {
       w.postMessage({ As, Ns }, [...As, ...Ns].map(f => f.s.buffer));
     });
   }
+  function caixaTextos(l) {
+    const c = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const t of l) { const co = Math.cos(t.r || 0), se = Math.sin(t.r || 0); for (const [u, v] of [[0, 0], [t.w, 0], [0, t.h], [t.w, t.h]]) { const x = t.x + u * co - v * se, y = t.y + u * se + v * co; c[0] = Math.min(c[0], x); c[1] = Math.min(c[1], y); c[2] = Math.max(c[2], x); c[3] = Math.max(c[3], y); } }
+    return c;
+  }
+  // separa o que o analista precisa ver (planta e textos trocados) do resto (moldura, carimbo, tabela, legenda, detalhe, exportação)
+  function arrumarLista(F, folha, refeita) {
+    const novos = (l, ks) => [...new Set(ks.filter(i => l[i].novo).map(i => l[i].s.replace(/\s+/g, ' ')).filter(t => /[\p{L}\d]/u.test(t)))].join(' · ');
+    const l = [], resto = [];
+    for (const q of F.lugares) {
+      q.antes = novos(F.tSai, q.tSai); q.agora = novos(F.tEnt, q.tEnt);
+      q.grupo = q.antes || q.agora ? (q.planta ? 'planta' : 'texto') : q.planta && (q.L > PEQUENA || q.tEnt.length + q.tSai.length) ? 'planta' : 'resto';
+      const area = c => (c[2] - c[0]) * (c[3] - c[1]), grande = area(q.cx) > 0.25 * folha.w * folha.h, trocados = [...q.tEnt.map(i => F.tEnt[i]), ...q.tSai.map(i => F.tSai[i])].filter(t => t.novo);
+      if (trocados.length && (grande || q.grupo === 'texto')) q.cx = caixaTextos(trocados);   // a moldura fica só nos textos trocados
+      else if (grande) q.grupo = 'resto';   // moldura da folha ou desenho todo refeito: não aponta lugar nenhum
+      (q.grupo === 'resto' ? resto : l).push(q);
+    }
+    l.sort((a, b) => (a.grupo === 'texto') - (b.grupo === 'texto'));   // planta primeiro
+    return { ...F, l, resto, refeita };
+  }
   // f: { id, name, n } do Drive ou { name, blob } do computador
-  async function comparar(f, sel) {
+  async function comparar(f, sel, vista) {
     if (!V.arq) return;
-    const e = E = { arq: V.arq, ant: { id: f.id, name: f.name, n: f.n, chave: f.id ? null : f.chave || vId() }, opcoes: atual()?.opcoes, sel: null }, t0 = performance.now();
+    const opcoes = atual()?.opcoes; limpar();
+    const e = E = { arq: V.arq, ant: { id: f.id, name: f.name, n: f.n, chave: f.id ? null : f.chave || vId() }, opcoes, sel: null }, t0 = performance.now();
     $('#v-comparar').classList.add('on');
     mostrar(e, 'espera', `Abrindo ${f.name}${f.n ? ` da ${f.n}ª Análise` : ''}…`);
     try {
@@ -11148,15 +11239,18 @@ const CompPranchas = (() => {
       if (!a.pranchas.length) throw new Error('o arquivo não tem folhas.');
       const As = a.pranchas.map(p => Mudancas.extrair(p, a.tipo)), Ns = V.arq.pranchas.map(p => Mudancas.extrair(p, V.arq.tipo)), tracos = Ns.map(x => x.s.length);
       e.nomesAnt = a.pranchas.map(p => p.nome);
+      const fontes = a.tipo === 'xps' ? await vFontesXps(a.fontes) : new Map(); if (!valido(e)) { for (const { face } of fontes.values()) document.fonts.delete(face); return; }
+      e.velho = { arq: { nome: f.name, tipo: a.tipo, pranchas: a.pranchas }, cache: [], fontes };
       const dizer = (i, n) => mostrar(e, 'espera', `Comparando a folha ${i + 1} de ${n}. Você pode continuar usando a prancha.`);
       dizer(0, Ns.length);
       const r = await contas(As, Ns, dizer); if (!valido(e)) return;
       e.semPar = r.semPar;
-      e.folhas = r.folhas.map((x, i) => x.par < 0 ? { nova: true, l: [], pequenas: [], movidos: [] } : { ...x, l: x.lugares.filter(q => q.L > PEQUENA || q.tEnt.length || q.tSai.length), pequenas: x.lugares.filter(q => !(q.L > PEQUENA || q.tEnt.length || q.tSai.length)), refeita: x.entrou.length > tracos[i] / 2 });
+      e.folhas = r.folhas.map((x, i) => x.par < 0 ? { nova: true, l: [], resto: [], movidos: [] } : arrumarLista(x, V.arq.pranchas[i], x.entrou.length > tracos[i] / 2));
       if (sel && e.folhas[sel.f]?.l[sel.i]) e.sel = sel;
       e.total = e.folhas.reduce((s, x) => s + x.l.length, 0);
-      mostrar(e, 'pronto', '');
-      vStatus(`Comparação pronta em ${((performance.now() - t0) / 1000).toFixed(0)} s: ${e.total} lugar(es) com mudança.`);
+      const parado = vista && V.vista === vista;   // F5: a vista guardada já era a da metade da tela
+      mostrar(e, 'pronto', ''); arrumar(); if (parado) V.vista = vista;
+      vStatus(`Comparação pronta em ${((performance.now() - t0) / 1000).toFixed(0)} s: ${e.total} mudança(s) para conferir.`);
     } catch (x) { mostrar(e, 'escolher', `Não consegui comparar com ${f.name}: ${x.message} Tente outro arquivo.`); }
   }
 
@@ -11164,19 +11258,86 @@ const CompPranchas = (() => {
   const guardarLocal = async (chave, buf) => { try { await tIdb('readwrite', s => s.put({ chave, buf }, 'v_anterior')); } catch (e) {} };   // o do Drive é baixado de novo
   const sessao = () => { const e = atual(); return e?.ant && e.fase !== 'escolher' ? { ...e.ant, sel: e.sel } : null; };
   async function restaurar(s) {
-    if (s.id) return comparar(s, s.sel);
+    if (s.id) return comparar(s, s.sel, V.vista);
     let u; try { u = await tIdb('readonly', b => b.get('v_anterior')); } catch (e) {}
-    if (u && u.chave === s.chave) return comparar({ name: s.name, chave: s.chave, blob: new Blob([u.buf]) }, s.sel);
+    if (u && u.chave === s.chave) return comparar({ name: s.name, chave: s.chave, blob: new Blob([u.buf]) }, s.sel, V.vista);
     // outra guia comparou com outro arquivo do computador: este não está mais guardado
     E = { arq: V.arq, sel: null }; $('#v-comparar').classList.add('on'); mostrar(E, 'escolher', `Para comparar de novo, escolha outra vez o arquivo ${s.name} no computador.`);
   }
 
   // ---------- 4) desenho por cima da folha ----------
   function caminho(l) { const p = new Path2D(); for (let i = 0; i < l.length; i += 4) { p.moveTo(l[i], l[i + 1]); p.lineTo(l[i + 2], l[i + 3]); } return p; }
-  // sel: { f: folha, i | mov | peq: posição na lista das mudanças, das partes movidas ou das pequenas }
-  const alvo = sel => { const F = sel && E.folhas[sel.f]; return F && (sel.mov != null ? F.movidos[sel.mov] : sel.peq != null ? F.pequenas[sel.peq] : F.l[sel.i])?.cx; };
+  // sel: { f: folha, i | mov | res: posição na lista das mudanças, das partes movidas ou do resto }
+  const lugar = sel => { const F = sel && E.folhas[sel.f]; return F && (sel.mov != null ? F.movidos[sel.mov] : sel.res != null ? F.resto[sel.res] : F.l[sel.i]); };
+  const tipo = q => { const ent = q.ent > 0 || q.tEnt?.length, sai = q.sai > 0 || q.tSai?.length; return !q.tEnt || q.andou ? 'mov' : ent && !sai && !q.img ? 'ent' : sai && !ent && !q.img ? 'sai' : 'mud'; };
+  // caixa: [x0, y0, x1, y1] em mm da folha de V.vista
+  function moldura(g, d, c, cor, forte) {
+    const [x0, y0] = vTela(c[0], c[3]), [x1, y1] = vTela(c[2], c[1]), f = forte ? 9 : 5; g.setTransform(d, 0, 0, d, 0, 0);
+    if (forte) { g.fillStyle = cor; g.globalAlpha = .08; g.fillRect(x0 - f, y0 - f, x1 - x0 + 2 * f, y1 - y0 + 2 * f); g.globalAlpha = 1; }
+    g.strokeStyle = cor; g.lineWidth = forte ? 4 : 1.5; g.strokeRect(x0 - f, y0 - f, x1 - x0 + 2 * f, y1 - y0 + 2 * f);
+  }
+  // as molduras da folha: as da lista e a escolhida. Na anterior, q.T leva o lugar para lá
+  function molduras(g, d, naAnterior) {
+    const F = E.folhas[V.pi], sel = E.sel?.f === V.pi ? lugar(E.sel) : null, de = folhaVelha().i, folha = (naAnterior ? E.velho.arq.pranchas[de] : V.arq.pranchas[V.pi]);
+    for (const q of [...F.l.filter(q => q !== sel), sel].filter(Boolean)) {
+      if (naAnterior && q.de !== de) continue;
+      const c = naAnterior ? q.cx.map((v, k) => v * q.T.e + (k % 2 ? q.T.y : q.T.x)) : q.cx;
+      if (c[2] < 0 || c[3] < 0 || c[0] > folha.w || c[1] > folha.h) continue;   // fora do papel: ali só existe na outra folha
+      moldura(g, d, c, COR[tipo(q)], q === sel);
+    }
+  }
+
+  // ---------- lado a lado ----------
+  // a folha anterior usa o mesmo desenho do LEO Review: troca o arquivo aberto só enquanto f roda
+  function noVelho(v, pi, vista, f) {
+    const g = [V.arq, V.cache, V.pi, V.vista, V.camOff, vFontesX];
+    try { V.arq = v.arq; V.cache = v.cache; V.pi = pi; V.vista = vista; V.camOff = v.semCam ||= new Set(); vFontesX = v.fontes; return f(); }
+    finally { [V.arq, V.cache, V.pi, V.vista, V.camOff, vFontesX] = g; }
+  }
+  const aoLado = () => lado && !!pronta();
+  const largura = w => aoLado() ? Math.floor(w / 2) : 0;   // da folha anterior, na área do desenho
+  // folha anterior que acompanha a nova: a do lugar escolhido (que pode ter andado ou vindo de outra folha) ou o par da folha
+  function folhaVelha() {
+    const F = E.folhas[V.pi], q = E.sel?.f === V.pi && lugar(E.sel); if (F.nova) return null;
+    return q?.T ? { i: q.de, T: q.T } : { i: F.par, T: F.geral.T };
+  }
+  let feito = '';
+  function desenharAnterior(d) {
+    const cv = $('#v-canvas-ant'); if (cv.hidden) return;
+    const w = Math.max(1, Math.round((largura(cv.parentElement.clientWidth) - 2) * d)), a = Math.max(1, Math.round(V.H * d)), fv = folhaVelha();
+    const imgs = E.velho.cache.reduce((n, c) => n + (c?.imgs?.filter(m => m.bm).length || 0) + [...(c?.bms?.values() || [])].filter(m => m.bm).length, 0);
+    const chave = JSON.stringify([w, a, V.vista, V.pi, E.sel, V.escuro, imgs, fv]); if (chave === feito) return; feito = chave;   // mexer o mouse não redesenha
+    if (cv.width !== w || cv.height !== a) { cv.width = w; cv.height = a; cv.style.width = w / d + 'px'; cv.style.height = V.H + 'px'; }
+    const g = cv.getContext('2d'); if (!fv) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = V.escuro ? '#1e1f22' : '#8a8f98'; g.fillRect(0, 0, w, a); return; }
+    const { s, x, y } = V.vista, T = fv.T, pi = V.pi;
+    noVelho(E.velho, fv.i, { s: s / T.e, x: x * T.e + T.x, y: y * T.e + T.y }, () => { vDesenharFolha(g, d); V.pi = pi; g.save(); molduras(g, d, true); g.restore(); });
+  }
+  // mostra ou esconde a folha anterior, mantendo no meio da tela o que estava no meio
+  function arrumar() {
+    const cv = $('#v-canvas-ant'); if (!cv) return; const on = aoLado(), mudou = cv.hidden === on; feito = '';
+    cv.hidden = $('#v-rot-ant').hidden = $('#v-rot-nova').hidden = !on;
+    if (on) { $('#v-rot-ant').textContent = 'ANTERIOR' + (E.ant.n ? ` – ${E.ant.n}ª Análise` : ''); $('#v-rot-nova').textContent = 'NOVA' + (V.ctx.analise_n ? ` – ${V.ctx.analise_n}ª Análise` : ''); }
+    // as duas folhas precisam de espaço: o painel da contagem fecha e depois volta como estava
+    const dir = $('#v-dir'), chave = 'rev.v.painel.dir', antes = localStorage.getItem(chave);
+    if (on && !dir.hidden && mudou && !dir.contains(document.activeElement)) { $('#v-dir-tg').click(); dirFechado = true; } else if (!on && dirFechado) { if (dir.hidden) $('#v-dir-tg').click(); dirFechado = false; }
+    if (antes == null) localStorage.removeItem(chave); else localStorage.setItem(chave, antes);
+    if (!mudou || !V.arq) return;
+    const [x, y] = vPapel(V.W / 2, V.H / 2); vRedimensionar(); if (V.mexeu) V.vista = { s: V.vista.s, x: x - V.W / 2 / V.vista.s, y: y + V.H / 2 / V.vista.s };
+  }
+  function iniciar() {   // a folha anterior também arrasta e dá zoom, levando a nova
+    const cv = $('#v-canvas-ant'); let p = null;
+    cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); vZoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015)), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); p = { x: e.clientX, y: e.clientY, v: { ...V.vista } }; });
+    cv.addEventListener('pointermove', e => { if (!p) return; V.mexeu = true; V.vista = { s: p.v.s, x: p.v.x - (e.clientX - p.x) / p.v.s, y: p.v.y + (e.clientY - p.y) / p.v.s }; vPedirDesenho(); });
+    for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => { p = null; });
+  }
+  function trocarVista(l) { lado = l; try { l ? localStorage.removeItem(LADO) : localStorage.setItem(LADO, '1'); } catch (e) {} arrumar(); vDesenharPainel(); vPedirDesenho(); }
+
+  // ---------- na folha nova ----------
   function desenhar(g, d) {
-    const F = pronta()?.folhas[V.pi]; if (!F || F.nova) return;
+    const F = pronta()?.folhas[V.pi]; if (!F) return;
+    if (lado) { desenharAnterior(d); if (!F.nova) { g.save(); molduras(g, d, false); g.restore(); } return; }
+    if (F.nova) return;
     const { s, x, y } = V.vista, p = V.arq.pranchas[V.pi];
     const papel = () => g.setTransform(d * s, 0, 0, -d * s, -x * s * d, y * s * d);
     if (!F.letras) {   // a letra verde na mesma largura que a prancha usa, para cair em cima da original
@@ -11184,7 +11345,10 @@ const CompPranchas = (() => {
       for (const t of F.tEnt) { const o = t.ws && m.get(k(t)); if (o?.fi) t.ws = o.ws * o.fi.larg; }
     }
     g.save(); papel();
-    if (VER.fundo) { g.fillStyle = V.escuro && V.arq.tipo !== 'xps' ? 'rgba(0,0,0,.7)' : 'rgba(255,255,255,.7)'; g.fillRect(0, 0, p.w, p.h); }
+    if (VER.fundo) {   // tira a cor e clareia o que não mudou: vermelho e verde ficam só para as mudanças
+      g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(0, 0, p.w, p.h); g.globalCompositeOperation = 'source-over';
+      g.fillStyle = V.escuro && V.arq.tipo !== 'xps' ? 'rgba(0,0,0,.7)' : 'rgba(255,255,255,.6)'; g.fillRect(0, 0, p.w, p.h);
+    }
     g.lineCap = 'round';
     for (const [k, traços, textos, imgs] of [['sai', 'saiu', 'tSai', 'iSai'], ['ent', 'entrou', 'tEnt', 'iEnt']]) {
       if (!VER[k]) continue;
@@ -11200,12 +11364,11 @@ const CompPranchas = (() => {
         g.restore();
       }
     }
-    const caixa = (c, cor, tr) => { const [x0, y0] = vTela(c[0], c[3]), [x1, y1] = vTela(c[2], c[1]), f = 7; g.setTransform(d, 0, 0, d, 0, 0); g.strokeStyle = cor; g.lineWidth = 2; g.setLineDash(tr); g.strokeRect(x0 - f, y0 - f, x1 - x0 + 2 * f, y1 - y0 + 2 * f); g.setLineDash([]); };
-    const q = E.sel, c = q?.f === V.pi && alvo(q); if (c) caixa(c, COR.mov, q.mov != null ? [] : [7, 5]);
+    const q = E.sel?.f === V.pi && lugar(E.sel); if (q) moldura(g, d, q.cx, COR.mov, true);
     g.restore();
   }
   function irPara(sel) {
-    const e = pronta(), c = e && alvo(sel); if (!c) return;
+    const e = pronta(), c = e && lugar(sel)?.cx; if (!c) return;
     e.sel = sel; if (sel.f !== V.pi) vIrPrancha(sel.f);
     const w = Math.max(c[2] - c[0], 50) * 1.5, a = Math.max(c[3] - c[1], 35) * 1.5, s = Math.min(V.W / w, V.H / a);   // folga em volta, para ver onde fica
     V.mexeu = true; V.vista = { s, x: (c[0] + c[2]) / 2 - V.W / 2 / s, y: (c[1] + c[3]) / 2 + V.H / 2 / s };
@@ -11221,26 +11384,25 @@ const CompPranchas = (() => {
   }
 
   // ---------- 5) aba "Mudanças" ----------
-  const TIPO = q => { const ent = q.ent > 0 || q.tEnt.length, sai = q.sai > 0 || q.tSai.length; return q.andou ? ['mov', 'Andou'] : ent && sai ? ['mud', 'Mudou'] : ent ? ['ent', 'Entrou'] : sai ? ['sai', 'Saiu'] : ['mud', 'Imagem']; };
+  const NOME = { ent: 'Entrou', sai: 'Saiu', mud: 'Mudou', mov: 'Andou' };
   const corta = (t, n) => t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t;
-  // textos do lugar que não estão também no outro lado: o que ficou igual só mudou de posição
-  const textos = (F, k, q) => [...new Set(q[k].map(i => F[k][i].s.replace(/\s+/g, ' ')).filter(t => /[\p{L}\d]/u.test(t)))];
-  const juntos = (l, outro) => corta(l.filter(t => !outro.includes(t)).join(' · '), 90);
   // texto do desenho mais perto do lugar, para o analista se achar ("perto de COZINHA")
   function perto(F, q) {
     if (q.perto !== undefined) return q.perto;
     const x = (q.cx[0] + q.cx[2]) / 2, y = (q.cx[1] + q.cx[3]) / 2; let m = 60, r = '';
-    for (const t of vPreparar(V.pi).textos) { if (!/\p{L}{3}/u.test(t.s)) continue; const D = Math.hypot(t.x - x, t.y - y); if (D < m) { m = D; r = t.s; } }
+    const textos = vPreparar(V.pi).textos;
+    // texto repetido na folha toda não localiza nada
+    if (!F.vezes) { F.vezes = new Map(); for (const t of textos) F.vezes.set(t.s, (F.vezes.get(t.s) || 0) + 1); }
+    for (const t of textos) { if (!/\p{L}{3}/u.test(t.s) || F.vezes.get(t.s) > 4) continue; const D = Math.hypot(t.x - x, t.y - y); if (D < m) { m = D; r = t.s; } }
     return q.perto = corta(r.replace(/\s+/g, ' '), 40);
   }
   function medida(mm, c) { const e = V.arq ? vEscalaEm([(c[0] + c[2]) / 2, (c[1] + c[3]) / 2]) : null; return e ? vFmtM(mm / e.mmPorM) + ' m' : mm.toFixed(0) + ' mm no papel'; }
-  // item da lista: k = 'i', 'mov' ou 'peq' (ver alvo)
+  // item da lista: k = 'i', 'mov' ou 'res' (ver lugar)
   const item = (k, i, ...conteudo) => h('button', { class: 'mp-item' + (E.sel?.f === V.pi && E.sel[k] === i ? ' on' : ''), onclick: () => irPara({ f: V.pi, [k]: i }) }, ...conteudo);
-  function linha(F, q, i) {
-    const [cl, nome] = TIPO(q), tS = textos(F, 'tSai', q), tE = textos(F, 'tEnt', q), antes = juntos(tS, tE), agora = juntos(tE, tS), mesmo = tS.length && !antes && !agora ? corta(tS.join(' · '), 60) : '', p = antes || agora || mesmo ? '' : perto(F, q);
-    const det = q.andou ? medida(Math.hypot(...q.andou), q.cx) : '';
-    return item('i', i, h('span', { class: 'mp-n' }, i + 1), h('span', { class: 'mp-t mp-' + cl }, nome), det ? ' ' + det : '', q.img && nome !== 'Imagem' ? ' (com imagem)' : '',
-      antes ? h('span', { class: 'mp-x' }, h('b', {}, 'antes: '), antes) : null, agora ? h('span', { class: 'mp-x' }, h('b', {}, 'agora: '), agora) : null, mesmo ? h('span', { class: 'mp-x muted' }, 'mesmo texto, em outra posição: ' + mesmo) : null, p ? h('span', { class: 'mp-x muted' }, 'perto de ' + p) : null);
+  function linha(F, q, i, k = 'i') {
+    const cl = tipo(q), p = q.antes || q.agora ? '' : perto(F, q);
+    return item(k, i, h('span', { class: 'mp-n' }, i + 1), h('span', { class: 'mp-t mp-' + cl }, NOME[cl]), q.andou ? ' ' + medida(Math.hypot(...q.andou), q.cx) : '',
+      q.antes ? h('span', { class: 'mp-x' }, h('b', {}, 'antes: '), corta(q.antes, 90)) : null, q.agora ? h('span', { class: 'mp-x' }, h('b', {}, 'agora: '), corta(q.agora, 90)) : null, q.antes || q.agora ? null : h('span', { class: 'mp-x muted' }, p ? 'perto de ' + p : 'só desenho, sem texto perto'));
   }
   const outraEscala = F => !F.nova && Math.abs(F.geral.escala - 1) > 0.004;
   function movido(m, i) {
@@ -11252,29 +11414,32 @@ const CompPranchas = (() => {
     const e = atual(), cx = h('div', { class: 'mp' });
     const outros = () => [...(e?.opcoes || []).map(f => h('button', { class: 'mp-op', onclick: () => comparar(f) }, `📐 ${f.name}`, h('span', { class: 'muted small' }, ` · ${f.n}ª Análise`))), h('button', { class: 'mp-op', onclick: escolherNoComputador }, '📂 Escolher no computador…')];
     if (!e) { cx.append(h('p', { class: 'small muted' }, 'Compara esta prancha com a da análise anterior.'), h('button', { class: 'prim', onclick: abrir }, '⇄ Comparar')); return cx; }
-    if (e.fase === 'espera') { cx.append(h('p', { class: 'mp-esp', role: 'status' }, e.msg), h('button', { class: 'link', onclick: () => { limpar(); vDesenharPainel(); } }, 'Cancelar')); return cx; }
-    if (e.fase === 'escolher') { cx.append(h('p', { class: 'small', role: 'status' }, e.msg), ...outros()); return cx; }
+    if (e.fase === 'espera') { cx.append(h('p', { class: 'mp-esp', role: 'status' }, e.msg), h('button', { class: 'link', onclick: encerrar }, 'Cancelar')); return cx; }
+    if (e.fase === 'escolher') { cx.append(h('p', { class: 'small', role: 'status' }, e.msg), !e.opcoes?.length && V.ctx?.protocolo && V.ctx.analise_n !== 1 ? h('button', { class: 'mp-op', onclick: () => procurar(true) }, '🔎 Procurar de novo no Drive') : '', ...outros(), h('button', { class: 'link', onclick: encerrar }, 'Voltar à prancha')); return cx; }
     const F = e.folhas[V.pi], total = e.total, ver = (k, cl, t) => h('label', { class: 'mp-ver' }, h('input', { type: 'checkbox', checked: VER[k], onchange: ev => { VER[k] = ev.target.checked; vPedirDesenho(); } }), h('span', { class: cl }, t));
-    cx.append(h('div', { class: 'small' }, 'Comparado com ', h('b', {}, e.ant.n ? `${e.ant.n}ª Análise` : e.ant.name), ' ', h('button', { class: 'link', title: 'Compara com outro arquivo', onclick: () => procurar(false) }, 'trocar'), ' · ', h('button', { class: 'link', title: 'Volta a mostrar só a prancha', onclick: () => { limpar(); V.abaEsq = 'folhas'; vDesenharPainel(); vPedirDesenho(); } }, 'encerrar')));
+    cx.append(h('div', { class: 'small' }, 'Comparado com ', h('b', {}, e.ant.n ? `${e.ant.n}ª Análise` : e.ant.name), ' ', h('button', { class: 'link', title: 'Compara com outro arquivo', onclick: () => procurar(false) }, 'trocar'), ' · ', h('button', { class: 'link', title: 'Volta a mostrar só a prancha', onclick: encerrar }, 'encerrar')));
     if (e.ant.n && V.ctx.analise_n - e.ant.n > 1 && !e.opcoes?.some(f => f.n === V.ctx.analise_n - 1 && vDoc(f.name) === vDoc(e.ant.name))) cx.append(h('p', { class: 'mp-av' }, `⚠ A ${V.ctx.analise_n - 1}ª Análise não tem este DWF no Drive. Comparei com a ${e.ant.n}ª.`));
-    cx.append(h('div', { class: 'mp-vers' }, ver('sai', 'mp-t mp-sai', 'Saiu'), ver('ent', 'mp-t mp-ent', 'Entrou'), ver('fundo', '', 'Clarear o resto')));
+    const vista = (l, t, d) => h('button', { class: lado === l ? 'on' : '', 'aria-pressed': String(lado === l), title: d, onclick: () => trocarVista(l) }, t);
+    cx.append(h('div', { class: 'mp-modo' }, vista(true, 'Lado a lado', 'A anterior à esquerda e a nova à direita, movendo juntas'), vista(false, 'Sobrepostas', 'Uma sobre a outra: o que saiu em vermelho e o que entrou em verde')));
+    if (!lado) cx.append(h('div', { class: 'mp-vers' }, ver('sai', 'mp-t mp-sai', 'Saiu'), ver('ent', 'mp-t mp-ent', 'Entrou'), ver('fundo', '', 'Resto em cinza')));
     if (e.semPar.length) cx.append(h('p', { class: 'mp-av' }, `⚠ Folha que só existia na anterior: ${e.semPar.map(i => e.nomesAnt[i]).join('; ')}.`));
-    if (!total && !e.semPar.length && !e.folhas.some(x => x.nova || outraEscala(x) || x.movidos.length || x.pequenas.length)) { cx.append(h('p', { class: 'mp-av' }, 'Não achei nenhuma mudança: os dois arquivos têm o mesmo desenho. O projetista pode não ter enviado prancha nova neste retorno.')); return cx; }
+    if (!total && !e.semPar.length && !e.folhas.some(x => x.nova || outraEscala(x) || x.movidos.length || x.resto.length)) { cx.append(h('p', { class: 'mp-av' }, 'Não achei nenhuma mudança: os dois arquivos têm o mesmo desenho. O projetista pode não ter enviado prancha nova neste retorno.')); return cx; }
     cx.append(h('div', { class: 'mp-nav' }, h('button', { title: 'Mudança anterior', 'aria-label': 'Mudança anterior', disabled: !total, onclick: () => passar(-1) }, '‹'), h('span', { class: 'small' }, F.nova ? 'folha nova' : e.folhas.length > 1 ? `${F.l.length} na folha · ${total} no total` : `${total} no total`), h('button', { title: 'Próxima mudança', 'aria-label': 'Próxima mudança', disabled: !total, onclick: () => passar(1) }, '›')));
     if (F.nova) { cx.append(h('p', { class: 'mp-av' }, '⚠ Não achei esta folha na análise anterior: é nova ou foi toda refeita. Confira por inteiro.')); return cx; }
     if (outraEscala(F)) cx.append(h('p', { class: 'mp-av' }, `⚠ O desenho desta folha está ${F.geral.escala.toFixed(2).replace('.', ',')}× o tamanho do anterior no papel. Confira se a escala escrita também mudou.`));
     if (F.refeita) cx.append(h('p', { class: 'mp-av' }, '⚠ Mais da metade desta folha é diferente da anterior. A lista fica longa: confira a folha por inteiro.'));
-    if (!F.l.length) cx.append(h('p', { class: 'small muted' }, 'Nada mudou nesta folha' + (F.pequenas.length || F.movidos.length ? ', fora o que está abaixo.' : '.')));
-    cx.append(...F.l.map((q, i) => linha(F, q, i)), ...[
-      grupo('mov', 'Mudou de lugar, desenho igual', F.movidos.map(movido), 'Partes que o projetista só deslocou na folha ou trouxe de outra folha'),
-      grupo('peq', 'Muito pequenas', F.pequenas.map((q, i) => item('peq', i, h('span', { class: 'mp-t mp-' + TIPO(q)[0] }, TIPO(q)[1]), ` ${perto(F, q) ? 'perto de ' + perto(F, q) : ''}`)), `Menos de ${PEQUENA} mm de traço no papel. Quase sempre é diferença de exportação`)].filter(Boolean),
-      h('p', { class: 'small muted' }, 'Não aponta troca só de cor. Hachura, tabela ou carimbo refeitos podem aparecer como mudança.'));
+    if (!F.l.length) cx.append(h('p', { class: 'small muted' }, F.resto.length || F.movidos.length ? 'Nada mudou na planta nem nos textos desta folha. Veja abaixo o resto.' : 'Nada mudou nesta folha.'));
+    for (const [g, t] of [['planta', 'Na planta'], ['texto', 'Textos trocados']]) { const l = F.l.map((q, i) => q.grupo === g ? linha(F, q, i) : null).filter(Boolean); if (l.length) cx.append(h('div', { class: 'mp-sec' }, `${t} (${l.length})`), ...l); }
+    cx.append(...[
+      grupo('res', 'Moldura, carimbo, tabelas, legendas e detalhes', F.resto.map((q, i) => linha(F, q, i, 'res')), 'Fora da planta e sem troca de texto. Aqui ficam também as diferenças muito pequenas, que quase sempre são da exportação'),
+      grupo('mov', 'Mudou de lugar, desenho igual', F.movidos.map(movido), 'Partes que o projetista só deslocou na folha ou trouxe de outra folha')].filter(Boolean),
+      h('p', { class: 'small muted' }, 'Não aponta troca só de cor.'));
     return cx;
   }
   // número de mudanças ao lado do nome na aba Folhas
-  function selo(i) { const F = pronta()?.folhas[i]; return F ? h('span', { class: 'mp-selo' + (F.nova || F.l.length ? '' : ' zero'), title: F.nova ? 'Folha sem par na análise anterior' : `${F.l.length} lugar(es) com mudança` }, F.nova ? 'nova' : F.l.length) : null; }
+  function selo(i) { const F = pronta()?.folhas[i]; return F ? h('span', { class: 'mp-selo' + (F.nova || F.l.length ? '' : ' zero'), title: F.nova ? 'Folha sem par na análise anterior' : `${F.l.length} mudança(s) para conferir` }, F.nova ? 'nova' : F.l.length) : null; }
   const conta = () => { const e = pronta(); return e ? ` (${e.total})` : ''; };
-  return { abrir, desenhar, painel, selo, conta, sessao, restaurar, ativa: () => !!atual(), estado: () => atual() };
+  return { alternar, iniciar, largura, desenhar, painel, selo, conta, sessao, restaurar, ativa: () => !!atual(), estado: () => atual() };
 })();
 if (typeof globalThis !== 'undefined') globalThis.CompPranchas = CompPranchas;
 
