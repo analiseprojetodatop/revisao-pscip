@@ -286,7 +286,7 @@ body.v-aberto{overflow:hidden}
 #v-sel{position:absolute;left:10px;bottom:10px;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:5px 10px;font-size:13px}
 #v-txt{position:absolute;z-index:3;width:210px;border:2px solid #d6007a}
 #v-salvo.erro{color:var(--wa)}
-.pr-aviso{margin:8px 0;padding:8px 12px;border:1px solid var(--wa);border-left-width:5px;border-radius:6px;background:var(--card);color:var(--tx);font-weight:600;font-size:14px}.pr-aviso[hidden]{display:none}#v-pend .pr-aviso{margin:6px 10px}
+.pr-aviso{margin:8px 0;padding:8px 12px;border:1px solid var(--wa);border-left-width:5px;border-radius:6px;background:var(--card);color:var(--tx);font-weight:600;font-size:14px}.pr-aviso[hidden]{display:none}.rf-aviso button{margin:4px 4px 0 0}#v-pend .pr-aviso{margin:6px 10px}
 /* v39: letra maior nos cartões; etiqueta Analisando azul como no Trello */
 .k-col{flex-basis:310px}
 .k-card{font-size:15px;padding:10px 12px}
@@ -537,6 +537,7 @@ html[data-tema=escuro]{--ac-usada:#338ced;--ac-naocobrada:#0f9d8a;--ac-editada:#
     <div class="barra"><button id="b-voltar-topo" class="voltar">← Voltar à lista</button><div><h2 id="rev-titulo" style="margin:0"></h2><div id="rev-sub" class="muted small"></div></div>
       <span class="grow"></span><span id="rev-ro" class="chip ok" hidden>Finalizada – somente leitura</span></div>
     <div class="pr-aviso" role="status" hidden></div>
+    <div class="pr-aviso rf-aviso" role="status" hidden></div>
     <div id="contadores" class="muted small"></div>
     <div id="ant-resumo" class="ant-resumo" hidden></div>
     <div id="cartoes"></div>
@@ -581,6 +582,7 @@ html[data-tema=escuro]{--ac-usada:#338ced;--ac-naocobrada:#0f9d8a;--ac-editada:#
     <aside id="v-pend" hidden aria-label="Pendências da revisão"><div id="v-pend-puxar" title="Arraste para mudar a largura"></div>
       <div class="vp-topo"><b id="vp-tit">Pendências</b><span class="grow"></span><span id="vp-salvo" class="muted small"></span><button id="vp-fechar" class="nm-x" title="Fechar" aria-label="Fechar as pendências">×</button></div>
       <div class="pr-aviso" role="status" hidden></div>
+      <div class="pr-aviso rf-aviso" role="status" hidden></div>
       <div id="vp-conta" class="muted small"></div>
       <div id="vp-msg" hidden></div>
       <div id="vp-corpo" tabindex="-1">
@@ -1266,9 +1268,22 @@ const G = {
     this.token = r.token; this.exp = Date.now() + ((r.expira_em || 3000) - 120) * 1000; this.email = r.email || this.email;
     this.lembrar();
   },
+  // O Google recusou por excesso de pedidos: espera e tenta de novo (1, 2, 4 e 8 s). Recusado não chegou a ser feito, então vale para gravar também;
+  // erro passageiro do servidor (502 a 504) só repete leitura, porque a gravação pode ter sido feita
+  async insistir(pedir, leitura) {
+    for (let n = 0; ; n++) {
+      const r = await pedir(); if (r.ok || n === 4) return r;
+      let cheio = r.status === 429;
+      if (r.status === 403) { try { cheio = /^(user)?rateLimitExceeded$/i.test((await r.clone().json()).error.errors[0].reason); } catch (e) { /* outra recusa */ } }
+      if (!cheio && !(leitura && r.status >= 502 && r.status <= 504)) return r;
+      await new Promise(ok => setTimeout(ok, 1000 * 2 ** n + Math.random() * 500));   // sorteio: os computadores não voltam todos juntos
+    }
+  },
+  // op.umaVez: gravação conferida antes contra o Drive (fila, rascunho). Se for recusada, quem chamou confere tudo de novo antes de repetir
   async api(url, op = {}, tentou) {
     if (!this.token || Date.now() > this.exp) { try { await this.entrar('silencioso'); marcarConectado(); } catch (e) { this.esquecer(); marcarDesconectado('A conexão com o Google expirou.'); throw e; } }
-    const r = await fetch(url, Object.assign({}, op, { headers: Object.assign({ Authorization: 'Bearer ' + this.token }, op.headers || {}) }));
+    const pedir = () => fetch(url, Object.assign({}, op, { headers: Object.assign({ Authorization: 'Bearer ' + this.token }, op.headers || {}) }));
+    const r = op.umaVez ? await pedir() : await this.insistir(pedir, !op.method || op.method === 'GET');
     if (r.status === 401 && !tentou) { this.esquecer(); return this.api(url, op, true); }
     if (!r.ok) {
       let m = r.status + ''; try { m += ' – ' + (await r.json()).error.message; } catch (e) {}
@@ -1306,10 +1321,10 @@ const G = {
     return (await this.api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,modifiedTime',
       { method: 'POST', body: corpo, headers: { 'Content-Type': 'multipart/related; boundary=' + b } })).json();
   },
-  async atualizar(id, conteudo, props) {
+  async atualizar(id, conteudo, props, umaVez) {
     const { b, corpo } = this.multipart({ properties: props || {} }, conteudo);
     return (await this.api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=multipart&supportsAllDrives=true&fields=id,name,modifiedTime`,
-      { method: 'PATCH', body: corpo, headers: { 'Content-Type': 'multipart/related; boundary=' + b } })).json();
+      { method: 'PATCH', umaVez, body: corpo, headers: { 'Content-Type': 'multipart/related; boundary=' + b } })).json();
   },
   // Converte o .docx em PDF pelo próprio Google (mesma aparência do Word): sobe uma cópia temporária como Documento Google,
   // exporta em PDF e apaga a cópia na hora. Precisa estar conectado ao Drive.
@@ -1342,7 +1357,7 @@ const G = {
     if (![ARQ.rasc, ARQ.p2, ARQ.status, 'anotacoes_pranchas.json'].includes(nome)) throw new Error('O app só grava os próprios arquivos.');
     const ex = await this.listar(`'${pai}' in parents and name='${nome}' and trashed=false`);
     const conteudo = JSON.stringify(obj, null, 2);
-    return ex.length ? this.atualizar(ex[0].id, conteudo, props) : this.criar(nome, pai, conteudo, props);
+    return ex.length ? this.atualizar(ex[0].id, conteudo, props, nome === ARQ.rasc || nome === 'anotacoes_pranchas.json') : this.criar(nome, pai, conteudo, props);
   },
 };
 
@@ -1732,11 +1747,11 @@ window.addEventListener('storage', e => {
   // quem mudou é que grava no Drive; se em 8 s ela não gravou (ex.: sem conexão lá), grava daqui
   clearTimeout(salvarTimer); sujo = false; delete n._pendenteDrive;
   salvarTimer = setTimeout(() => { const l = S && !S.soLeitura && lerLocal(S.protocolo, S.subpasta_id); if (l && l._pendenteDrive && l.atualizado_em === S.atualizado_em) { sujo = true; salvarRascunho(); } }, 8000);
-  const ids = l => l.map(p => p.id).join();
+  const ids = l => JSON.stringify(l.map(p => [p.id, p.chave, p.origem, p.local, p.texto_original]));
   if (ids(n.pendencias) !== ids(S.pendencias)) { S = Object.assign(n, { soLeitura: false }); redesenhar(); return; }
   const P = S.pendencias; n.pendencias.forEach((q, i) => Object.assign(P[i], q));
   Object.assign(S, n, { pendencias: P, soLeitura: false });
-  P.forEach(p => espelhar(p)); espelharObsRel(); desenharObs(); Anterior.desenhar(); atualizarContadores(); estadoSalvo('Atualizado pela outra janela ' + hora(S.atualizado_em));
+  P.forEach(p => espelhar(p)); espelharObsRel(); desenharObs(); Anterior.desenhar(); Refeita.avaliar(); atualizarContadores(); estadoSalvo('Atualizado pela outra janela ' + hora(S.atualizado_em));
 });
 function esquecerAberta() { localStorage.removeItem('rev.aberta'); }
 let rolTimer = null;
@@ -1802,7 +1817,7 @@ async function voltarLista() {
     clearTimeout(salvarTimer);
     for (let i = 0; salvando && i < 100; i++) await new Promise(r => setTimeout(r, 100));
     if (sujo) await salvarRascunho();
-    if (sujo && !confirm('Não foi possível salvar as últimas alterações no Drive. Sair mesmo assim? (Use "Baixar backup" antes, se quiser guardar.)')) return;
+    if ((sujo || salvando) && !confirm('Não foi possível salvar as últimas alterações no Drive. Sair mesmo assim? (Use "Baixar backup" antes, se quiser guardar.)')) return;
   }
   sujo = false; S = null; esquecerAberta(); G.modoTeste = false; telaLista();
 }
@@ -1957,7 +1972,7 @@ function desenharRevisao() {
   $('#b-reabrir').hidden = !(S.soLeitura && itemAberto && itemAberto.p2);
   $('#b-comparar').hidden = !(S.analise_n > 1);
   VISTAS.forEach(desenharVista);
-  desenharObs(); atualizarContadores(); Anterior.preparar();
+  desenharObs(); atualizarContadores(); Anterior.preparar(); Refeita.avaliar();
   estadoSalvo(S.soLeitura ? 'Somente leitura (finalizada)' : (G.modoTeste ? 'Modo teste – rascunho só neste navegador' : 'Rascunho no Drive: ' + hora(S.atualizado_em)));
 }
 
@@ -2326,6 +2341,67 @@ document.addEventListener('DOMContentLoaded', () => {
 
 </script>
 <script>
+// v88: avisa quando o LEO analisou de novo (pendencias.json refeito) depois que o analista já tinha começado a revisar.
+// Compara o conteúdo, não a data: o rascunho guarda o texto original de cada pendência. Quem chama é o sinal por minuto (presenca.js).
+const Refeita = (() => {
+  let visto = '', lida = null, nova = null;   // visto = análise + data do pendencias.json já lido; lida = { sub, arq1, marca }; nova = a lida, quando é diferente da revisão
+  const doLeo = est => est.pendencias.filter(p => !p.manual);
+  const chave = p => JSON.stringify([p.chave, p.item_nt_original, p.texto_original, p.local]);
+  const marcaDe = est => { let n = 0; for (const c of doLeo(est).map(chave).sort().join()) n = (n * 31 + c.charCodeAt(0)) | 0; return doLeo(est).length + ':' + n; };
+
+  async function conferir(sub, arq) {
+    if (!arq || visto === sub + arq.id + arq.modifiedTime) return;
+    const arq1 = JSON.parse(await G.texto(arq.id));
+    if (!S || S.soLeitura || S.subpasta_id !== sub) return;
+    visto = sub + arq.id + arq.modifiedTime;
+    lida = { sub, arq1, marca: marcaDe(novoEstado(arq1, {})) };
+    avaliar();
+    if (nova) aviso('O LEO analisou este processo de novo depois que esta revisão começou. Veja a faixa no alto da revisão.', 'erro', 15000);
+  }
+  // de novo a cada troca do que está na tela (backup importado, rascunho do Drive, outra janela)
+  function avaliar() {
+    const vale = lida && S && !S.soLeitura && S.subpasta_id === lida.sub && lida.marca !== marcaDe(S) && lida.marca !== S.refeita_vista;
+    nova = vale ? lida : null; mostrar();
+  }
+  function mostrar() {
+    for (const e of document.querySelectorAll('.rf-aviso')) {
+      e.innerHTML = ''; e.hidden = !nova;
+      if (nova) e.append(`O LEO analisou este processo de novo depois que esta revisão começou. Aqui ainda estão as ${doLeo(S).length} pendências antigas; a análise nova tem ${(nova.arq1.pendencias || []).length}. `,
+        h('button', { onclick: usar }, 'Usar as novas'), ' ', h('button', { onclick: manter }, 'Continuar com as antigas'));
+    }
+  }
+  const limpar = () => { nova = lida = null; visto = ''; mostrar(); };
+  function manter() { S.refeita_vista = nova.marca; avaliar(); marcarSujo(); }
+  // pendência igual nas duas análises mantém a decisão do analista; as acrescentadas por ele ficam todas
+  function juntar(est, arq1) {
+    const novo = novoEstado(arq1, {}), antigas = {}, obsAnt = new Map(est.observacoes.map(o => [o.texto, o])), ids = {};
+    let mantidas = 0;
+    for (const p of doLeo(est)) (antigas[chave(p)] ||= []).push(p);   // repetidas casam uma a uma, na ordem
+    for (const p of novo.pendencias) {
+      const a = antigas[chave(p)]?.shift(); if (!a) continue;
+      for (const k of ['item_nt', 'texto', 'usar', 'nao_cobrar', 'motivo', 'obs', 'itens_ant', 'ant_ok']) if (a[k] !== undefined) p[k] = a[k];
+      mantidas++;
+    }
+    for (const o of novo.observacoes) { const a = obsAnt.get(o.texto); if (a) { o.conferida = a.conferida; if (a.convertida) o.convertida = a.convertida; ids[a.id] = o.id; } }
+    const manuais = est.pendencias.filter(p => p.manual).map(p => p.de_observacoes ? { ...p, de_observacoes: p.de_observacoes.map(i => ids[i]).filter(Boolean) } : p);
+    // retorno: as marcas "conferida" dos itens do relatório anterior ficam
+    const ant = novo.anterior || est.anterior && { ...est.anterior }, conf = new Set((est.anterior?.itens || []).filter(i => i.conferida).map(i => i.n));
+    if (ant && !novo.anterior) for (const p of novo.pendencias) p.itens_ant ??= null;   // ligação achada pelo texto: nas novas, quem liga é o analista
+    if (ant) ant.itens = ant.itens.map(i => conf.has(i.n) ? { ...i, conferida: true } : i);
+    return { est: { ...est, processo: novo.processo, pendencias: [...novo.pendencias, ...manuais], observacoes: novo.observacoes, anterior: ant }, mantidas };
+  }
+  function usar() {
+    const r = juntar(S, nova.arq1), total = r.est.pendencias.filter(p => !p.manual).length;
+    if (!confirm(`Trocar as pendências desta revisão pelas da análise nova?\n\n${r.mantidas} de ${total} são iguais às antigas e mantêm o que você decidiu. As outras voltam para "não verificada". As pendências que você acrescentou ficam.\n\nAntes, o LEO baixa um backup da revisão como está agora.`)) return;
+    baixarBackup(); S = r.est; delete S.refeita_vista;
+    redesenhar(); marcarSujo();
+    aviso('Revisão trocada para as pendências novas. O backup da anterior foi baixado (dá para voltar com "Importar backup").', 'ok', 12000);
+  }
+  return { conferir, avaliar, limpar };
+})();
+
+</script>
+<script>
 // v87: avisa quando a mesma revisão está aberta em dois computadores (no Drive vale a última gravação, então um pode apagar o que o outro fez).
 // Cada computador deixa um sinal por minuto em "aberta_agora.json", na pasta da análise: uma propriedade do arquivo por janela, "hora|analista".
 // O Drive junta as propriedades uma a uma, então dois sinais ao mesmo tempo não se apagam. O conteúdo do arquivo não é usado.
@@ -2335,13 +2411,13 @@ const Presenca = (() => {
   let daqui = localStorage.getItem('rev.pc');   // código deste navegador: as janelas dele já se acompanham sozinhas
   if (!daqui) localStorage.setItem('rev.pc', daqui = 'pc_' + codigo());
   const pc = daqui + '_' + codigo();   // cada janela tem o seu sinal: fechar uma não apaga o da outra
-  let sub = null, batida = 0, ocupado = false, arqs = [], vistos = {}, comigo = '';
+  let sub = null, dono = null, batida = 0, ocupado = false, arqs = [], vistos = {}, comigo = '';
 
   const aberta = () => S && !S.soLeitura && !G.modoTeste && S.subpasta_id || null;
   const url = id => `https://www.googleapis.com/drive/v3/files/${id}?supportsAllDrives=true&fields=id,properties`;
   const marcar = properties => ({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ properties }) });
 
-  function mostrar(t) { for (const e of document.querySelectorAll('.pr-aviso')) { e.textContent = t; e.hidden = !t; } }
+  function mostrar(t) { for (const e of document.querySelectorAll('.pr-aviso:not(.rf-aviso)')) { e.textContent = t; e.hidden = !t; } }
   const nome = id => { const a = analistaPorId(id); return !a ? 'Outra pessoa' : id === analistaAtual() ? 'Alguém com o seu nome' : a.posto + ' ' + (a.nome_guerra || a.nome_completo); };
 
   // quem está com a revisão aberta: sinal de menos de 3 min, ou que mudou há menos de 3 min (o relógio do outro computador pode estar errado)
@@ -2367,17 +2443,18 @@ const Presenca = (() => {
 
   function sair(agoraMesmo) {
     for (const f of arqs) if (G.token) (agoraMesmo ? fetch(url(f), { ...marcar({ [pc]: null }), keepalive: true, headers: { Authorization: 'Bearer ' + G.token, 'Content-Type': 'application/json' } }) : G.api(url(f), marcar({ [pc]: null }))).catch(() => {});
-    arqs = []; sub = null; vistos = {}; comigo = ''; mostrar('');
+    arqs = []; sub = null; vistos = {}; comigo = ''; mostrar(''); Refeita.limpar();
   }
   async function bater() {
     const alvo = aberta();
     if (sub && sub !== alvo) sair();
     if (!alvo || !G.token || ocupado) return;
-    ocupado = true; sub = alvo; batida = Date.now();
+    ocupado = true; sub = alvo; dono = S; batida = Date.now();
     try {
-      const achados = await G.listar(`'${alvo}' in parents and name='${ARQUIVO}' and trashed=false`, 'id,properties');
+      const fs = await G.listar(qNoDrive(alvo, ARQUIVO, ARQ.p1)), achados = fs.filter(f => f.name === ARQUIVO);
       const props = Object.assign({}, ...achados.map(f => f.properties)), meu = { [pc]: Date.now() + '|' + analistaAtual() };
       if (aberta() !== alvo) return;
+      Refeita.conferir(alvo, fs.find(f => f.name === ARQ.p1)).catch(() => {});
       if (achados.length) {
         for (const [k, v] of Object.entries(achados[0].properties || {})) if (k.startsWith('pc_') && k !== pc && Date.now() - parseInt(v) > VELHO) meu[k] = null;   // o Drive aceita só 30 por arquivo
         const r = await (await G.api(url(achados[0].id), marcar(meu))).json(); Object.assign(props, r.properties);
@@ -2388,8 +2465,8 @@ const Presenca = (() => {
     } catch (e) { /* sem Drive agora: tenta no próximo minuto */ }
     finally { ocupado = false; }
   }
-  // confere a cada segundo se a revisão aberta mudou; o sinal vai na troca e depois a cada minuto
-  setInterval(() => { if (aberta() !== sub || (sub && Date.now() - batida > BATE)) bater(); }, 1000);
+  // confere a cada segundo se a revisão aberta mudou (ou foi aberta de novo); o sinal vai na troca e depois a cada minuto
+  setInterval(() => { if (aberta() !== sub || (sub && (S !== dono || Date.now() - batida > BATE))) bater(); }, 1000);
   window.addEventListener('pagehide', () => { if (sub) sair(true); });
   return { bater };
 })();
@@ -2858,17 +2935,28 @@ const kPorProtocolo = (q, p) => q.cartoes.find(c => c.protocolo && c.protocolo =
 // sair de "Em análise" (à mão ou pelo SIAPI) = tira a etiqueta "Analisando".
 const kEhAnalisando = e => kSemAcento(e) === 'analisando';
 // siapi = { n, desde }: movido pela leitura do SIAPI, que manda no nº da análise e na data de entrada
+// O SIAPI manda na coluna: cartão tirado de "Em análise" à mão volta na leitura seguinte. Como não saiu de verdade, volta com o prazo, o nº e a etiqueta
+// que tinha (c.saida_mao). Trazido de volta à mão também, enquanto o SIAPI
+// disser que está em análise; sem SIAPI, só na 1ª hora: depois disso é um retorno de verdade, com nº e prazo novos.
+const K_DESFAZ = 3600e3, kNoSiapiEmAnalise = c => K_MAPA_SIAPI[kSemAcento(c.siapi_coluna || '')] === 'analise';
+function kVoltaMesma(c, siapi) {
+  const m = c.saida_mao; if (!m) return null;
+  return (siapi ? !siapi.n || siapi.n === m.siapi_n : kNoSiapiEmAnalise(c) || Date.now() - Date.parse(m.em) < K_DESFAZ) ? m : null;
+}
 function kMover(c, destino, siapi) {
   if (c.coluna === destino) return;
-  const de = c.coluna;
+  const de = c.coluna, mesma = destino === 'analise' && kVoltaMesma(c, siapi);
+  if (de === 'analise' && !siapi) c.saida_mao = { em: agora(), prazo: c.prazo, n: c.analise_n || 1, siapi_n: c.analise_n || 1, etq: (c.etiquetas || []).filter(kEhAnalisando) };
   if (de === 'pendencia' && (destino === 'analise' || destino === 'triagem')) c.analise_n = (c.analise_n || 1) + 1;
   if (siapi?.n) c.analise_n = siapi.n;
-  if (destino === 'analise') c.prazo = kSomarUteis(siapi?.desde || kHojeIso(), (c.analise_n || 1) > 1 ? K_PRAZO.retorno : K_PRAZO.novo);
+  if (mesma) { c.analise_n = mesma.n; c.prazo = mesma.prazo; c.etiquetas = [...new Set([...(c.etiquetas || []), ...mesma.etq])]; }
+  else if (destino === 'analise') c.prazo = kSomarUteis(siapi?.desde || kHojeIso(), (c.analise_n || 1) > 1 ? K_PRAZO.retorno : K_PRAZO.novo);
+  if (destino === 'analise') { delete c.saida_mao; if (mesma && !siapi) c.volta_mao = true; else delete c.volta_mao; }   // volta_mao: se o SIAPI mostrar um nº maior, era retorno
   if (de === 'fora') delete c.fora_manual;
   const tirar = de === 'analise' && (c.etiquetas || []).some(kEhAnalisando);
   if (tirar) c.etiquetas = c.etiquetas.filter(e => !kEhAnalisando(e));
   c.coluna = destino; c.movido = agora();
-  kHist(c, `${kNomeCol(de)} → ${kNomeCol(destino)}` + (destino === 'analise' ? ` (${c.analise_n || 1}ª análise, prazo ${kDataBR(c.prazo)})` : '') + (tirar ? ' (−Analisando)' : ''));
+  kHist(c, `${kNomeCol(de)} → ${kNomeCol(destino)}` + (destino === 'analise' ? ` (${c.analise_n || 1}ª análise, ${mesma ? 'mantido o prazo' : 'prazo'} ${kDataBR(c.prazo)})` : '') + (tirar ? ' (−Analisando)' : ''));
 }
 const kNomeCol = id => (K_COLUNAS.find(x => x.id === id) || {}).nome || id || '—';
 
@@ -2889,7 +2977,7 @@ async function kAcharArquivo() {
   return a[0] || null;
 }
 // uma leitura por vez, e nunca no meio de uma gravação: quadro, versão e data entram juntos
-function kCarregar() { return K.carregando ||= kCarregarAgora().finally(() => { K.carregando = null; }); }
+function kCarregar() { return K.carregando ||= kCarregarAgora().finally(() => { K.carregando = null; if (K.ativo && kModoDrive() && !K.conferida) { K.conferida = true; aConferir(); } }); }   // 1ª leitura: já olha as análises em andamento
 async function kCarregarAgora() {
   if (!kModoDrive()) { K.q = (K.pendentes.length && K.q) || kLerLocal() || kNovoQuadro(); kDesenhar(); return; }
   try {
@@ -2955,7 +3043,7 @@ async function kGravar() {
       envio = { id: Math.random().toString(36).slice(2, 10), t: Date.now(), ops, certo: false };
       base.atualizado = agora(); base.gravacoes = [...(base.gravacoes || []), envio.id].slice(-K_GRAVACOES);
       K.recentes.push(envio);
-      const r = await G.atualizar(K.arqId, JSON.stringify(base, null, 2), { versao: String(vRemota + 1) });
+      const r = await G.atualizar(K.arqId, JSON.stringify(base, null, 2), { versao: String(vRemota + 1) }, true);
       envio.certo = true; mod = r?.modifiedTime; versao = vRemota + 1;
       kConferirEm(5000);
     }
@@ -3202,6 +3290,7 @@ function kOpSiapi(itens, origem, soNovos) {
       let destino = mapa || 'fora';
       let c = kPorProtocolo(q, s.protocolo);
       if (c && soNovos) continue;
+      if (c && mapa !== 'analise') delete c.saida_mao;   // saiu de "Em análise" no SIAPI também: a próxima entrada é de verdade
       if (!c && destino === 'fora') continue; // fora da fila e nunca esteve nela: não entra
       if (c && c.fora_manual) { if (c.siapi_coluna === s.coluna) destino = 'fora'; else delete c.fora_manual; } // tirado à mão: só volta se mudar de coluna no SIAPI
       const desde = kIso(new Date(Date.parse(hj + 'T12:00:00Z') - s.dias * 864e5));
@@ -3217,7 +3306,13 @@ function kOpSiapi(itens, origem, soNovos) {
         kMover(c, destino, { n: s.analise_n, desde });
         c.hist.at(-1).acao += ' – pelo SIAPI (' + s.coluna + ')';
         destino === 'fora' ? res.retirados++ : res.movidos++;
-      } else res.atualizados++;
+      } else {
+        if (c.volta_mao && destino === 'analise') {
+          if (s.analise_n > (c.analise_n || 1)) { c.prazo = kSomarUteis(desde, K_PRAZO.retorno); kHist(c, `${s.analise_n}ª análise no SIAPI: prazo ${kDataBR(c.prazo)}`); }
+          delete c.volta_mao;
+        }
+        res.atualizados++;
+      }
       // dados do SIAPI (o analista NÃO vem do SIAPI: fica só como informação no cartão)
       Object.assign(c, { interessado: s.interessado || c.interessado, cnpj: s.cnpj, servico: s.servico, siapi_url: s.url, siapi_coluna: s.coluna,
         siapi_analista: s.usuario, siapi_dias: s.dias, siapi_lido: agora(), analise_n: s.analise_n || c.analise_n });
@@ -3363,7 +3458,7 @@ async function kExtInstalar(trocar) {
 }
 
 // ---------- tela ----------
-async function kAbrirTela() { K.ativo = true; tela('kanban'); if (!K.q || kModoDrive()) await kCarregar(); else kDesenhar(); kSincronizar(); }
+async function kAbrirTela() { K.ativo = true; tela('kanban'); if (!K.q || kModoDrive()) await kCarregar(); else kDesenhar(); kSincronizar(); aConferir(); }
 function kFiltrados() {
   const b = K.filtro.busca.trim().toLowerCase();
   return K.q.cartoes.filter(c => {
@@ -3565,7 +3660,10 @@ function kEditar(id, v0, orig = null) {
       }
       const eraAnalise = x.coluna === 'analise';
       if (mudou('analise_n')) x.analise_n = v.analise_n;
-      if (mudou('coluna') && v.coluna !== x.coluna) { kMover(x, v.coluna); if (v.prazo && mudou('prazo')) x.prazo = v.prazo; if (v.coluna === 'fora') x.fora_manual = true; }
+      // prazo ou nº corrigido aqui enquanto o cartão está fora de "Em análise": é com ele que o cartão volta
+      const corrigir = () => { if (x.saida_mao) { if (mudou('analise_n')) x.saida_mao.n = v.analise_n; if (v.prazo && mudou('prazo')) x.saida_mao.prazo = v.prazo; } };
+      corrigir();
+      if (mudou('coluna') && v.coluna !== x.coluna) { kMover(x, v.coluna); corrigir(); if (v.prazo && mudou('prazo')) x.prazo = v.prazo; if (v.coluna === 'fora') x.fora_manual = true; }
       else if (mudou('prazo')) { kHist(x, 'Prazo: ' + kDataBR(v.prazo)); x.prazo = v.prazo; }
       if (mudou('analista_id')) { kHist(x, 'Analista: ' + ((analistaPorId(v.analista_id) || {}).nome_guerra || 'ninguém')); x.analista_id = v.analista_id; }
       if (mudou('interessado')) x.interessado = v.interessado;
@@ -5595,6 +5693,7 @@ async function aDispararDeNovo(id, semPerguntar) { // v31: semPerguntar = o anal
     aviso(noDrive ? 'Análise disparada.' : 'Análise disparada de novo.', 'ok');
   } catch (e) {
     // sem resposta da ponte, a tarefa pode ter começado: o estado fica no Drive e o aConferir acerta o cartão se ela gravar
+    if (antes) aMarcar(id, 'disparada', { motivo: '' }, 'Análise automática disparada de novo, sem resposta da ponte');
     if (antes) aviso(`A ponte não respondeu (${e.message}). A análise pode ter começado: espere alguns minutos antes de disparar de novo. Se ela começou, o cartão muda sozinho.`, 'erro', 15000);
     else aviso('Não disparou: ' + e.message, 'erro', 10000);
   }
@@ -5604,6 +5703,20 @@ let aConferindo = false;
 async function aConferir() {
   if (aConferindo) return; aConferindo = true;
   try { await aConferirAgora(); } finally { aConferindo = false; }
+  if (K.ativo && K.q && !document.hidden) aAvisarParadas();
+}
+// análise que não terminou: o normal é menos de meia hora
+const A_PARADA = 2 * 3600e3, aHoras = a => Math.floor((Date.now() - Date.parse(a.em)) / 3600e3);
+// só vale depois de olhar no Drive (aVistas): ao abrir a fila, a análise pode ter terminado com o LEO fechado
+const aVistas = new Set(), aChave = c => c.id + c.analise_auto.em;
+const aParada = c => { const a = c.analise_auto; return (a.estado === 'enviando' || ['na_fila', 'disparada', 'rodando'].includes(a.estado) && aVistas.has(aChave(c))) && Date.now() - Date.parse(a.em) > A_PARADA; };
+const aSuperada = c => (c.analise_auto.analise_n || Infinity) < (c.analise_n || 1);   // o processo já está numa análise maior
+const aAvisadas = new Set();   // cada análise avisa uma vez por página aberta; a etiqueta no cartão continua
+function aAvisarParadas() {
+  const ps = K.q.cartoes.filter(c => c.analise_auto && ['triagem', 'analise'].includes(c.coluna) && aParada(c) && !aSuperada(c) && !aAvisadas.has(aChave(c)));
+  if (!ps.length) return;
+  ps.forEach(c => aAvisadas.add(aChave(c))); kDesenhar();
+  aviso(`${ps.length === 1 ? 'Esta análise do LEO não terminou e pode ter parado' : 'Estas análises do LEO não terminaram e podem ter parado'}: ${ps.map(c => `${c.protocolo} (há ${aHoras(c.analise_auto)} h)`).join(', ')}. O cartão mostra o que fazer.`, 'erro', 20000);
 }
 async function aConferirAgora() {
   if (!K.ativo || !kModoDrive() || !K.q || document.hidden) return;
@@ -5628,10 +5741,12 @@ async function aConferirAgora() {
         aMarcar(c.id, 'pronta', { pendencias: pend, observacoes: obs }, (c.analise_auto.estado === 'no_drive' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''), de);
       }
       else if (j?.estado === 'rodando' && c.analise_auto.estado !== 'rodando') aMarcar(c.id, 'rodando', null, null, de);
+      else if (de !== 'erro') aVistas.add(aChave(c));
     } catch (e) { /* tenta no próximo minuto */ }
   }
 }
 setInterval(aConferir, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) aConferir(); });
 // v60: o resultado ("LEO encontrou N pendências") é de uma análise anterior quando o processo já está numa Nª Análise maior,
 // ou quando voltou para a Triagem depois que ele saiu. Só deixa de aparecer: os dados do cartão e do Drive ficam.
 function aResultadoAnterior(c) {
@@ -5643,6 +5758,10 @@ function aResultadoAnterior(c) {
 }
 function aChip(c) {
   const a = c.analise_auto; if (!a || aResultadoAnterior(c)) return null;
+  if (aParada(c) && aSuperada(c)) return null;
+  if (aParada(c)) return h('div', { class: 'small', onclick: e => e.stopPropagation() },
+    h('span', { class: 'chip warn', title: 'desde ' + hora(a.em) }, `${a.estado === 'enviando' ? 'Envio ao Drive' : 'Análise do LEO'} sem terminar há ${aHoras(a)} h`), ' ',
+    a.pasta_id ? h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, 'disparar de novo') : 'Envie os arquivos de novo pelo cartão.');
   const cls = a.estado === 'pronta' ? 'ok' : a.estado === 'erro' ? 'warn' : 'novo';
   const txt = A_ROTULO[a.estado] || 'Análise: ' + a.estado;
   return h('div', { class: 'small', onclick: e => e.stopPropagation() },
