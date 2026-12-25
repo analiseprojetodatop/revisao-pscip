@@ -5725,19 +5725,26 @@ function aAvisarParadas() {
 // "só enviar ao Drive" = o envio; análise disparada = o disparo (e já tem 10 min, para dar tempo de a própria tarefa gravar o fim); erro = o registro do erro
 function aFeitaDepois(p1, j, est, a) {
   const feito = Date.parse(p1.modifiedTime), depois = t => !t || feito > Date.parse(t);
-  if (!j || j.estado === 'no_drive') return depois(j?.enviado_em || a.enviado_em);
+  if (!j || j.estado === 'no_drive') return depois(j?.enviado_em || a.enviado_em || (a.estado === 'no_drive' ? '' : a.em));
   if (j.estado === 'erro') return depois(est.modifiedTime);
-  return ['na_fila', 'disparada', 'rodando'].includes(j.estado) && depois(j.disparada_em || j.pedido_em) && Date.now() - feito > 10 * 60000;
+  return ['enviando', 'na_fila', 'disparada', 'rodando'].includes(j.estado) && depois(j.disparada_em || j.pedido_em) && Date.now() - feito > 10 * 60000;
+}
+// cartão sem a pasta guardada (o envio falhou, ou o erro é de versão antiga): acha pelo protocolo e pela Nª Análise, sem criar nada
+async function aPastaDoCartao(c) {
+  const ach = async (nome, pai) => (await G.listar(`'${pai}' in parents and name='${nome.replace(/'/g, "\\'")}' and mimeType='${PASTA}' and trashed=false`, 'id'))[0]?.id;
+  const prot = await ach(c.protocolo, cfg().pastaRaiz);
+  return prot && await ach(tNomeAnalise(c.analise_auto.analise_n || c.analise_n || 1), prot);
 }
 async function aConferirAgora() {
   if (!K.ativo || !kModoDrive() || !K.q || document.hidden) return;
   // erro também, uma vez por página aberta (alguém pode ter analisado à parte) e, nas 3 primeiras horas, a cada minuto: quando a ponte não responde, a análise pode ter começado mesmo assim
   const recente = a => Date.now() - Date.parse(a.em || 0) < 3 * 3600e3;
-  const abertos = K.q.cartoes.filter(c => { const a = c.analise_auto; return a?.pasta_id && (['disparada', 'rodando', 'na_fila', 'no_drive'].includes(a.estado) || (a.estado === 'erro' && (recente(a) || !aVistas.has(aChave(c))))); }).filter(c => c.analise_auto.estado !== 'erro' || !aResultadoAnterior(c));
+  const abertos = K.q.cartoes.filter(c => { const a = c.analise_auto; return a && (a.pasta_id && ['disparada', 'rodando', 'na_fila', 'no_drive'].includes(a.estado) || (a.estado === 'erro' && (a.pasta_id && recente(a) || !aVistas.has(aChave(c)))) || (a.estado === 'enviando' && aParada(c) && !aVistas.has(aChave(c)))); }).filter(c => c.analise_auto.estado !== 'erro' || !aResultadoAnterior(c));
   for (const c of abertos) {
     const de = c.analise_auto.estado;
     try {
-      const fs = await G.listar(`'${c.analise_auto.pasta_id}' in parents and (name='${A_AUTO}' or name='${ARQ.p1}') and trashed=false`, 'id,name,properties,modifiedTime');
+      const sub = c.analise_auto.pasta_id || await aPastaDoCartao(c); if (!sub) { aVistas.add(aChave(c)); continue; }
+      const fs = await G.listar(`'${sub}' in parents and (name='${A_AUTO}' or name='${ARQ.p1}') and trashed=false`, 'id,name,properties,modifiedTime');
       const p1 = fs.find(f => f.name === ARQ.p1), est = fs.find(f => f.name === A_AUTO);
       let j = null; if (est) try { j = JSON.parse(await G.texto(est.id)); } catch (e) {}
       const p1Novo = !!p1 && aFeitaDepois(p1, j, est, c.analise_auto);
@@ -5746,9 +5753,9 @@ async function aConferirAgora() {
       else if (p1 && (!j || j.estado === 'pronta' || p1Novo)) {
         let pend = j?.estado === 'pronta' ? j.pendencias ?? null : null, obs = j?.estado === 'pronta' ? j.observacoes ?? null : null;
         if (pend == null) try { const pj = JSON.parse(await G.texto(p1.id)); if (Array.isArray(pj.pendencias)) pend = pj.pendencias.length; if (Array.isArray(pj.observacoes)) obs = pj.observacoes.length; } catch (e) {}
-        aMarcar(c.id, 'pronta', { pendencias: pend, observacoes: obs }, (j && j.estado !== 'pronta' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''), de);
+        aMarcar(c.id, 'pronta', { pasta_id: sub, pendencias: pend, observacoes: obs }, (j && j.estado !== 'pronta' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''), de);
       }
-      else if (j?.estado === 'rodando' && c.analise_auto.estado !== 'rodando') aMarcar(c.id, 'rodando', null, null, de);
+      else if (j?.estado === 'rodando' && c.analise_auto.estado !== 'rodando') aMarcar(c.id, 'rodando', { pasta_id: sub }, null, de);
       else if (de !== 'erro') aVistas.add(aChave(c));
     } catch (e) { /* tenta no próximo minuto */ }
   }
