@@ -5610,9 +5610,9 @@ async function aGravarEstado(sub, obj) {
   const conteudo = JSON.stringify(obj, null, 2);
   return ex ? G.atualizar(ex.id, conteudo, { estado: obj.estado }) : G.criar(A_AUTO, sub, conteudo, { estado: obj.estado });
 }
-// de = estado que o cartão tinha: se outro navegador já mudou, não faz nada (senão o histórico repete a linha)
+// de = estado que o cartão tinha (ou uma condição): se outro navegador já mudou, não faz nada (senão o histórico repete a linha)
 function aMarcar(id, est, extra, hist, de) {
-  kAplicar(q => { const x = kCartao(q, id); if (x && (!de || x.analise_auto?.estado === de)) { x.analise_auto = Object.assign({}, x.analise_auto, { estado: est, em: agora(), tentativa_parou: undefined }, extra || {}); if (hist) kHist(x, hist); } });
+  kAplicar(q => { const x = kCartao(q, id); if (x && (!de || (typeof de === 'function' ? de(x) : x.analise_auto?.estado === de))) { x.analise_auto = Object.assign({}, x.analise_auto, { estado: est, em: agora(), tentativa_parou: undefined }, extra || {}); if (hist) kHist(x, hist); } });
 }
 async function aPonte(corpo) {
   const senha = localStorage.getItem('rev.ponte.senha') || '';
@@ -5705,7 +5705,7 @@ async function aDispararDeNovo(id, semPerguntar) { // v31: semPerguntar = o anal
 let aConferindo = false;
 async function aConferir() {
   if (aConferindo) return; aConferindo = true;
-  try { await aConferirAgora(); } finally { aConferindo = false; }
+  try { await aConferirAgora(); if (K.ativo && kModoDrive() && K.q && !document.hidden) await aProcurarSemRegistro(); } finally { aConferindo = false; }
   if (K.ativo && K.q && !document.hidden) aAvisarParadas();
 }
 // análise que não terminou: o normal é menos de meia hora
@@ -5730,10 +5730,33 @@ function aFeitaDepois(p1, j, est, a) {
   return ['enviando', 'na_fila', 'disparada', 'rodando'].includes(j.estado) && depois(j.disparada_em || j.pedido_em) && Date.now() - feito > 10 * 60000;
 }
 // cartão sem a pasta guardada (o envio falhou, ou o erro é de versão antiga): acha pelo protocolo e pela Nª Análise, sem criar nada
-async function aPastaDoCartao(c) {
+async function aPastaDoCartao(c, n) {
   const ach = async (nome, pai) => (await G.listar(`'${pai}' in parents and name='${nome.replace(/'/g, "\\'")}' and mimeType='${PASTA}' and trashed=false`, 'id'))[0]?.id;
   const prot = await ach(c.protocolo, cfg().pastaRaiz);
-  return prot && await ach(tNomeAnalise(c.analise_auto.analise_n || c.analise_n || 1), prot);
+  return prot && await ach(tNomeAnalise(n), prot);
+}
+// v92: cartão "Em análise" sem registro nenhum desta Nª Análise (o envio se perdeu na gravação da fila, ou foi feito fora do LEO): o Drive é quem sabe.
+// Confere ao abrir a fila e a cada 15 min
+const aSemRegistro = c => { const a = c.analise_auto; return c.coluna === 'analise' && (!a || aResultadoAnterior(c) || a.estado !== 'enviando' && aSuperada(c)); };
+const aProcurados = new Map(), A_PROCURAR = 15 * 60000;
+async function aProcurarSemRegistro() {
+  for (const c of K.q.cartoes.filter(aSemRegistro)) {
+    const n = c.analise_n || 1, chave = c.id + '/' + n;
+    if (Date.now() - (aProcurados.get(chave) || 0) < A_PROCURAR) continue;
+    try {
+      const sub = await aPastaDoCartao(c, n); aProcurados.set(chave, Date.now()); if (!sub) continue;
+      const fs = await G.listar(`'${sub}' in parents and (name='${A_AUTO}' or name='${ARQ.p1}' or name='${A_ENTRADA}') and trashed=false`, 'id,name,modifiedTime');
+      const p1 = fs.find(f => f.name === ARQ.p1), est = fs.find(f => f.name === A_AUTO), ent = fs.find(f => f.name === A_ENTRADA);
+      let j = null; if (est) j = JSON.parse(await G.texto(est.id));
+      const base = { pasta_id: sub, entrada_id: ent?.id || null, analise_n: n, enviado_em: j?.enviado_em || '', sessao_url: j?.sessao_url || '', motivo: '', pendencias: null, observacoes: null };
+      const ainda = x => aSemRegistro(x) && (x.analise_n || 1) === n;
+      if (p1 && (!j || j.estado === 'pronta' || aFeitaDepois(p1, j, est, {}) || aTentativaParou(j, est, {}))) {
+        const pj = JSON.parse(await G.texto(p1.id)), pend = Array.isArray(pj.pendencias) ? pj.pendencias.length : null;
+        aMarcar(c.id, 'pronta', { ...base, pendencias: pend, observacoes: Array.isArray(pj.observacoes) ? pj.observacoes.length : null }, `Análise encontrada no Drive, de ${hora(p1.modifiedTime)}` + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''), ainda);
+      } else if (['no_drive', 'na_fila', 'disparada', 'rodando', 'erro'].includes(j?.estado))
+        aMarcar(c.id, j.estado, { ...base, motivo: j.motivo || '', em: j.disparada_em || j.enviado_em || j.pedido_em || est.modifiedTime }, 'Envio encontrado no Drive: ' + (A_ROTULO[j.estado] || j.estado), ainda);
+    } catch (e) { /* tenta no próximo minuto */ }
+  }
 }
 // a análise do Drive é de antes do disparo, mas a tentativa nova não terminou (ou deu erro) e já passou do prazo: o resultado que existe continua valendo
 const aTentativaParou = (j, est, a) => a.estado !== 'no_drive' && !['no_drive', 'pronta'].includes(j?.estado) && [a.em, est?.modifiedTime].every(t => !t || Date.now() - Date.parse(t) > A_PARADA);
@@ -5745,7 +5768,7 @@ async function aConferirAgora() {
   for (const c of abertos) {
     const de = c.analise_auto.estado;
     try {
-      const sub = c.analise_auto.pasta_id || await aPastaDoCartao(c); if (!sub) { aVistas.add(aChave(c)); continue; }
+      const sub = c.analise_auto.pasta_id || await aPastaDoCartao(c, c.analise_auto.analise_n || c.analise_n || 1); if (!sub) { aVistas.add(aChave(c)); continue; }
       const fs = await G.listar(`'${sub}' in parents and (name='${A_AUTO}' or name='${ARQ.p1}') and trashed=false`, 'id,name,properties,modifiedTime');
       const p1 = fs.find(f => f.name === ARQ.p1), est = fs.find(f => f.name === A_AUTO);
       let j = null; if (est) try { j = JSON.parse(await G.texto(est.id)); } catch (e) {}
