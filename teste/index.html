@@ -833,16 +833,17 @@ html[data-tema=escuro]{--ac-usada:#338ced;--ac-naocobrada:#0f9d8a;--ac-editada:#
 </dialog>
 <dialog id="dlg-refazer" style="max-width:640px">
   <h2 style="margin-top:0" id="rf-titulo">Refazer análise</h2>
-  <p class="small">O LEO baixa os documentos do SIAPI de novo e põe uma análise nova no lugar desta. A revisão recomeça do zero.</p>
+  <p class="small" id="rf-texto"></p>
   <h3>O que existe hoje</h3>
   <ul id="rf-hoje"></ul>
   <p id="rf-alerta" class="erro"></p>
-  <details><summary>Documentos que vão do SIAPI</summary><ul id="rf-docs"></ul></details>
+  <details><summary id="rf-docs-titulo"></summary><ul id="rf-docs"></ul></details>
+  <p id="rf-dica-siapi" class="small">Os documentos vão como estão no Drive. Para baixar tudo de novo do SIAPI e gerar os PDFs outra vez, cancele e use "Refazer análise", no cartão aberto.</p>
   <ul id="rf-avisos" class="erro small"></ul>
-  <p class="small">Nada é apagado: a análise de hoje, com a revisão e os documentos, fica guardada no Drive, na pasta "_Substituídas". As marcações do LEO Review continuam na análise nova. A pasta da rede não muda.</p>
+  <p class="small">Nada é apagado: a análise de hoje, <span id="rf-guarda"></span>, fica guardada no Drive, na pasta "_Substituídas". As marcações do LEO Review continuam na análise nova. A pasta da rede não muda.</p>
   <label class="k-campo"><span>Motivo (obrigatório)</span><input id="rf-motivo" maxlength="200" autocomplete="off" placeholder="ex.: análise feita antes da melhoria na leitura do DWF"></label>
   <label class="k-campo"><span id="rf-dica"></span><input id="rf-codigo" maxlength="4" autocomplete="off"></label>
-  <p><label><input type="checkbox" id="rf-iniciar"> Iniciar a análise do LEO logo depois do envio (usa o limite da assinatura do Claude)</label></p>
+  <p id="rf-linha-iniciar"><label><input type="checkbox" id="rf-iniciar"> Iniciar a análise do LEO logo depois do envio (usa o limite da assinatura do Claude)</label></p>
   <p><button id="rf-ok" class="prim" disabled>Refazer análise</button> <button id="rf-cancelar">Cancelar</button></p>
 </dialog>
 <dialog id="dlg-iniciar" style="max-width:520px">
@@ -5668,7 +5669,7 @@ const Limite = (() => {
     if (rodando) return; const ps = parados(); if (!ps.length) return conferir();
     if (!confirm(`Retomar ${ps.length === 1 ? 'esta análise' : 'estas análises'} agora?\n\n` + ps.map(c => `• ${c.protocolo}: ${temAndamento(c.analise_auto) ? 'continua de onde parou' : 'desde o começo'}`).join('\n') + '\n\nElas usam o limite da assinatura do Claude.' + (ps.length > 1 ? ' Se ele acabar de novo no meio, as que faltarem voltam para cá.' : ''))) return;
     rodando = true; conferir();
-    try { for (const { id } of ps) { const c = kCartao(K.q, id); if (c?.analise_auto?.estado === 'limite' && !ate()) { await aDispararDeNovo(id, true, temAndamento(c.analise_auto)); if (kCartao(K.q, id)?.analise_auto?.estado === 'limite') break; } } }
+    try { for (const { id } of ps) { const c = kCartao(K.q, id); if (c?.analise_auto?.estado === 'limite' && !ate()) { if (await aDispararDeNovo(id, true, temAndamento(c.analise_auto)) === 'confirmar') continue; if (kCartao(K.q, id)?.analise_auto?.estado === 'limite') break; } } }
     finally { rodando = false; conferir(); }
   }
   return { ate, recusou, esperar, avisar, chip, conferir, btRetomar };
@@ -5821,7 +5822,9 @@ async function aDispararDeNovo(id, semPerguntar, retomar) { // v31: semPerguntar
   if (!cfg().ponte) return aviso('Falta o endereço da ponte (⚙).', 'erro', 8000);
   const noDrive = a.estado === 'no_drive', ate = Limite.ate(), aindaNoLimite = ate ? `\n\n⚠ O limite do Claude só volta em ${hora(ate)}. Antes disso, a análise deve parar de novo.` : '';
   // o cartão pode estar atrasado: se já há uma análise no Drive, a pessoa decide sabendo disso
-  let pronta = null; if (!semPerguntar) try { pronta = (await G.listar(`'${a.pasta_id}' in parents and name='${ARQ.p1}' and trashed=false`))[0]; } catch (e) { return aviso('Não consegui conferir no Drive se já há uma análise: ' + e.message, 'erro', 10000); }
+  let pronta = null; try { pronta = (await G.listar(`'${a.pasta_id}' in parents and name='${ARQ.p1}' and trashed=false`))[0]; } catch (e) { return aviso('Não consegui conferir no Drive se já há uma análise: ' + e.message, 'erro', 10000); }
+  if (pronta && !retomar && semPerguntar) { aviso(`${c.protocolo} já tem uma análise pronta, de ${hora(pronta.modifiedTime)}, e não foi disparado. Para trocar, use o botão do cartão, que pede a confirmação.`, 'erro', 15000); return 'confirmar'; }   // em lote ninguém responde a janela
+  if (pronta && !retomar) return anRefazer(id, { doDrive: true, n: a.analise_n || c.analise_n });   // trocar uma análise pronta: só com a confirmação reforçada. Retomar continua a que parou no meio
   const troca = pronta ? `\n\n⚠ Já existe uma análise deste processo no Drive, de ${hora(pronta.modifiedTime)}. Ela será substituída pela nova.` : '';
   if (!semPerguntar && !confirm(noDrive ? `Disparar a análise automática na nuvem de ${c.protocolo}, com os arquivos que já estão no Drive?\n\nUse só se ninguém pediu esta análise ao Claude à parte. A análise usa o limite da assinatura do Claude.${aindaNoLimite}${troca}`
     : (retomar ? `Retomar a análise de ${c.protocolo} de onde ela parou?` : `Disparar a análise automática de ${c.protocolo} de novo, desde o começo?`) + aindaNoLimite + troca)) return;
@@ -7048,13 +7051,19 @@ async function anSoEnviar(id) {
 
 // v47: "Analisar" usa os arquivos que já estão no Drive (<protocolo>/<Nª Análise>/entrada), sem pedir a pasta da rede.
 // Se não estiverem lá (ou o envio não terminou), avisa e oferece "Mandar ao Drive a partir do SIAPI". Nunca usa a entrada de outra Nª Análise.
+// o que falta na "entrada" do Drive, sem impedir a análise
+function anFaltasNoDrive(n, nomes) {
+  const l = AN_DOCS.filter(d => d !== 'ART ARQ' && !nomes.some(x => anBase(x) === d && /\.(pdf|dwfx?)$/i.test(x))).map(d => `Não há "${d}" na pasta do Drive.`);
+  if (n > 1 && !nomes.some(x => x.startsWith(T_REL_ANTERIOR))) l.push(`Retorno sem o relatório da ${n - 1}ª análise na pasta: o LEO vai procurar nas outras pastas do Drive.`);
+  return l;
+}
 async function anAnalisar(id) {
   const c = kCartao(K.q, id); if (!c) return;
   if (c.coluna !== 'analise') return aviso('O botão Analisar só vale para processos em "Em análise".', 'erro');
   if (!kModoDrive()) return aviso('Para analisar, o app precisa estar conectado ao Drive.', 'erro', 8000);
   if (!cfg().ponte) return aviso('Falta o endereço da ponte (⚙).', 'erro', 8000);
   const t = anTravar('#kc-analisar', 'Analisar');
-  let doSiapi = false;
+  let doSiapi = false, refazer = null;
   try {
     t.passo('Procurando no Drive…');
     const dr = await anEstadoDrive(c.protocolo, c.analise_n);
@@ -7064,13 +7073,12 @@ async function anAnalisar(id) {
       : dr.auto?.estado === 'enviando' ? `O envio de ${c.protocolo} (${nomeSub}) ao Drive não terminou. Podem faltar arquivos.`
         : !tem('PSCIP') ? `A pasta de ${c.protocolo} (${nomeSub}) no Drive não tem as pranchas do PSCIP.` : '';
     if (falta) { doSiapi = await anAvisarSemDrive(falta, dr.analisada); return; }
-    const avisos = AN_DOCS.filter(d => d !== 'ART ARQ' && !tem(d)).map(d => `Não há "${d}" na pasta do Drive.`);
-    if (dr.n > 1 && !nomes.some(x => x.startsWith(T_REL_ANTERIOR))) avisos.push(`Retorno sem o relatório da ${dr.n - 1}ª análise na pasta: o LEO vai procurar nas outras pastas do Drive.`);
+    if (dr.analisada) { refazer = { doDrive: true, n: dr.n }; return; }   // já há análise pronta: só com a confirmação reforçada
+    const avisos = anFaltasNoDrive(dr.n, nomes);
     const msg = `Analisar ${c.protocolo} (${nomeSub}) com o LEO na nuvem?\n\nArquivos que já estão no Drive (${nomes.length}):\n` + nomes.sort().map(x => '• ' + x).join('\n')
       + (avisos.length ? '\n\nAtenção:\n' + avisos.map(a => '• ' + a).join('\n') : '')
       + ([c.analise_auto?.estado, dr.auto?.estado].some(e => ['disparada', 'rodando'].includes(e)) ? '\n\n⚠ Já há uma análise em andamento para este processo.' : '')
       + (dr.auto?.feitas?.length ? '\n\n⚠ A análise anterior parou no meio, e aqui ela recomeça do zero. Para continuar de onde parou, cancele e use "retomar", no cartão da Fila.' : '')
-      + (dr.analisada ? '\n\n⚠ Já existe uma análise pronta: o pendencias.json desta análise será substituído pelo novo.' : '')
       + '\n\nA análise usa o limite da assinatura do Claude.';
     if (!confirm(msg)) return;
     t.passo('Iniciando a análise…');
@@ -7079,7 +7087,7 @@ async function anAnalisar(id) {
     const estado = { ...antes, formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: dr.n, pedido_em: agora(), por: kQuem(), arquivos: nomes };
     if (await aDisparar(c, estado, dr.sub, dr.ent)) $('#dlg-cartao').close();
   } catch (e) { aviso('Analisar: ' + e.message, 'erro', 12000); }
-  finally { t.volta(); if (doSiapi) anDoSiapi(id); }
+  finally { t.volta(); if (doSiapi) anDoSiapi(id); else if (refazer) anRefazer(id, refazer); }
 }
 // trava os botões do cartão enquanto um deles trabalha; passo() mostra a etapa no botão clicado
 function anTravar(sel, nome) {
@@ -7400,7 +7408,7 @@ async function anDoSiapi(id) {
     const { vai, rel } = anPlanoSiapi(proc, n, avisos);
     passo('Conferindo o Drive…');
     const dr = await anEstadoDrive(c.protocolo, n);
-    if (dr.analisada) { volta(); return anRefazer(id, proc); }   // já há análise pronta: só com a confirmação reforçada
+    if (dr.analisada) { volta(); return anRefazer(id, { proc }); }   // já há análise pronta: só com a confirmação reforçada
     const msg = `${NOME}: ${c.protocolo} (${tNomeAnalise(n)})?\n\nDo SIAPI (versão mais recente de cada documento):\n`
       + vai.map(x => `• ${x.doc.nome}.${x.anexo.ext}  (enviado em ${x.anexo.data.slice(0, 16)}${x.anexo.bloco ? `, bloco ${x.anexo.bloco}` : ''})` + (/^dwfx?$/.test(x.anexo.ext) ? ' + PDF gerado pelo app' : '')).join('\n')
       + (rel ? `\n• ${T_REL_ANTERIOR}.${rel.ext || 'pdf'}  (${rel.tipo})` : '')
@@ -7435,6 +7443,7 @@ async function anDoSiapi(id) {
 // ===== "Refazer análise" (v100) =====
 // Troca uma análise que já está pronta no Drive por uma nova, com os documentos baixados de novo do SIAPI (PDFs dos DWF gerados outra vez).
 // Para não acontecer sem querer: janela com o que existe hoje, motivo obrigatório e 4 caracteres do protocolo digitados.
+// "Analisar" e "disparar de novo" passam por aqui quando já há análise pronta (v103), com os documentos que já estão no Drive: a "entrada" muda para a pasta nova.
 // Nada é apagado: a pasta "Nª Análise" inteira (análise, revisão, documentos) vai para "_Substituídas" › <protocolo>, com o substituicao.json,
 // e o envio cria uma "Nª Análise" nova. Se o envio falhar, a pasta antiga volta para o lugar. O LEO, os acertos e as skills não leem pastas com "_".
 const RF_GUARDA = '_Substituídas';
@@ -7465,13 +7474,18 @@ async function rfSituacao(sub) {
   return { arqs, p1, itens, alerta };
 }
 // janela de confirmação: devolve { motivo, iniciar } ou null
-function rfPerguntar(c, sub, sit, vai, rel, avisos) {
+// docs = documentos da análise nova (textos); doDrive = são os que já estão no Drive
+function rfPerguntar(c, sub, sit, docs, avisos, doDrive) {
   const d = $('#dlg-refazer'), mot = $('#rf-motivo'), cod = $('#rf-codigo'), ok = $('#rf-ok'), codigo = rfCodigo(c.protocolo);
   $('#rf-titulo').textContent = `Refazer a análise de ${c.protocolo} (${sub})`;
   const lista = (id, l) => $(id).replaceChildren(...l.map(t => h('li', {}, t)));
   lista('#rf-hoje', sit.itens);
   $('#rf-alerta').textContent = sit.alerta; $('#rf-alerta').hidden = !sit.alerta;
-  lista('#rf-docs', vai.map(x => `${x.doc.nome}.${x.anexo.ext} (enviado em ${x.anexo.data.slice(0, 16)})` + (/^dwfx?$/.test(x.anexo.ext) ? ', com o PDF gerado de novo' : '')).concat(rel ? [`Relatório da análise anterior (${rel.tipo})`] : []));
+  lista('#rf-docs', docs);
+  $('#rf-texto').textContent = doDrive ? 'Já existe uma análise pronta. O LEO analisa de novo os documentos que estão no Drive e põe a análise nova no lugar desta. A revisão recomeça do zero.'
+    : 'O LEO baixa os documentos do SIAPI de novo e põe uma análise nova no lugar desta. A revisão recomeça do zero.';
+  $('#rf-docs-titulo').textContent = doDrive ? 'Documentos que serão analisados' : 'Documentos que vão do SIAPI';
+  $('#rf-dica-siapi').hidden = !doDrive; $('#rf-guarda').textContent = doDrive ? 'com a revisão' : 'com a revisão e os documentos'; $('#rf-linha-iniciar').hidden = doDrive;
   lista('#rf-avisos', avisos); $('#rf-avisos').hidden = !avisos.length;
   $('#rf-dica').textContent = /^\d{4}$/.test(codigo) && /^AP\d{4}\./i.test(c.protocolo) ? 'Para confirmar, digite os 4 números que vêm depois de "AP" no protocolo:' : 'Para confirmar, digite os 4 últimos caracteres do protocolo:';
   mot.value = cod.value = ''; $('#rf-iniciar').checked = !!cfg().ponte; $('#rf-iniciar').disabled = !cfg().ponte;
@@ -7479,7 +7493,7 @@ function rfPerguntar(c, sub, sit, vai, rel, avisos) {
   mot.oninput = cod.oninput = () => { ok.disabled = !vale(); }; ok.disabled = true;
   return new Promise(fim => {
     let r = null;
-    ok.onclick = () => { if (vale()) { r = { motivo: mot.value.trim(), iniciar: $('#rf-iniciar').checked }; d.close(); } };
+    ok.onclick = () => { if (vale()) { r = { motivo: mot.value.trim(), iniciar: doDrive || $('#rf-iniciar').checked }; d.close(); } };
     $('#rf-cancelar').onclick = () => d.close();
     d.onclose = () => { d.onclose = null; fim(r); };
     d.showModal(); mot.focus();
@@ -7496,45 +7510,56 @@ async function rfFecharRevisao(sub) {
   }
   S = null; itemAberto = null; esquecerAberta();
 }
-async function anRefazer(id, procLido) {
+// op.proc = processo já lido no SIAPI; op.doDrive = usa os documentos que já estão no Drive (sem SIAPI e sem extensão); op.n = Nª Análise, se não for a do cartão
+async function anRefazer(id, { proc: procLido, doDrive, n: qual } = {}) {
   const c = kCartao(K.q, id); if (!c) return;
   const NOME = 'Refazer análise';
-  if (c.coluna !== 'analise') return aviso(`O botão "${NOME}" só vale para processos em "Em análise".`, 'erro');
+  if (!doDrive && c.coluna !== 'analise') return aviso(`O botão "${NOME}" só vale para processos em "Em análise".`, 'erro');
   if (!kModoDrive()) return aviso('Para refazer a análise, o app precisa estar conectado ao Drive.', 'erro', 8000);
-  if (!kTemExtensao()) return aviso('A extensão "PSCIP – Ponte SIAPI" não está instalada neste navegador (Ferramentas ▾ › Extensão).', 'erro', 10000);
+  if (!doDrive && !kTemExtensao()) return aviso('A extensão "PSCIP – Ponte SIAPI" não está instalada neste navegador (Ferramentas ▾ › Extensão).', 'erro', 10000);
   const { passo, volta } = anTravar('#kc-refazer', NOME), antes = c.analise_auto ? JSON.parse(JSON.stringify(c.analise_auto)) : null;
-  let guardada = null, enviado = false;   // guardada = { id, nome, prot, onde } depois que a pasta antiga saiu do lugar
+  let guardada = null, enviado = false;   // guardada = { id, nome, prot, onde, ent } depois que a pasta antiga saiu do lugar
   try {
     passo('Conferindo o Drive…');
-    const dr = await anEstadoDrive(c.protocolo, c.analise_n), n = dr.n, nomeSub = tNomeAnalise(n || 1);
+    const dr = await anEstadoDrive(c.protocolo, qual || c.analise_n), n = dr.n, nomeSub = tNomeAnalise(n || 1);
     if (!dr.analisada) throw new Error(`não há análise pronta de ${c.protocolo}${n ? ` (${nomeSub})` : ''} no Drive. Use "Mandar ao Drive a partir do SIAPI".`);
     const sit = await rfSituacao(dr.sub), a = dr.auto;
-    if (a && AN_RODANDO.includes(a.estado) && Date.now() - Date.parse(a.disparada_em || a.pedido_em) < A_PARADA && !aFeitaDepois(sit.p1, a, null, {})) throw new Error('já há uma análise em andamento para este processo. Espere ela terminar.');
-    passo('Lendo o processo no SIAPI…');
-    const proc = procLido || await tProcessoSiapi(c), avisos = [];
-    if (proc.blocos && n !== proc.blocos) avisos.push(`A análise do Drive é a ${n}ª e o SIAPI tem ${proc.blocos} bloco(s). Confira se os documentos abaixo são os desta análise.`);
-    const { vai, rel } = anPlanoSiapi(proc, n, avisos);
-    const r = await rfPerguntar(c, nomeSub, sit, vai, rel, avisos); if (!r) return;
+    const recusada = a?.estado === 'na_fila' && c.analise_auto?.estado === 'erro';   // a ponte não aceitou o disparo: nada está rodando
+    if (a && AN_RODANDO.includes(a.estado) && !recusada && Date.now() - Date.parse(a.disparada_em || a.pedido_em) < A_PARADA && !aFeitaDepois(sit.p1, a, null, {})) throw new Error('já há uma análise em andamento para este processo. Espere ela terminar.');
+    const avisos = [], nomes = dr.entrada.map(f => f.name).sort();
+    let proc = null, plano = null, docs = nomes;
+    if (doDrive) {
+      if (a?.estado === 'enviando' || !nomes.some(x => anBase(x) === 'PSCIP' && /\.(pdf|dwfx?)$/i.test(x))) throw new Error('os documentos desta análise não estão completos no Drive. No cartão, use "Mandar ao Drive a partir do SIAPI", que baixa tudo de novo.');
+      avisos.push(...anFaltasNoDrive(n, nomes));
+      if (a?.feitas?.length) avisos.push('A última tentativa parou no meio, e aqui a análise recomeça do zero. Para continuar de onde parou, cancele e use "retomar", no cartão da Fila.');
+    } else {
+      passo('Lendo o processo no SIAPI…');
+      proc = procLido || await tProcessoSiapi(c);
+      if (proc.blocos && n !== proc.blocos) avisos.push(`A análise do Drive é a ${n}ª e o SIAPI tem ${proc.blocos} bloco(s). Confira se os documentos abaixo são os desta análise.`);
+      const { vai, rel } = plano = anPlanoSiapi(proc, n, avisos);
+      docs = vai.map(x => `${x.doc.nome}.${x.anexo.ext} (enviado em ${x.anexo.data.slice(0, 16)})` + (/^dwfx?$/.test(x.anexo.ext) ? ', com o PDF gerado de novo' : '')).concat(rel ? [`Relatório da análise anterior (${rel.tipo})`] : []);
+    }
+    const r = await rfPerguntar(c, nomeSub, sit, docs, avisos, !!doDrive); if (!r) return;
     // baixa tudo antes de mexer no Drive: se o SIAPI falhar, nada mudou
-    const envio = await anEnvioSiapi(c, proc, n, { vai, rel, avisos }, passo, NOME);
+    const envio = doDrive ? null : await anEnvioSiapi(c, proc, n, { ...plano, avisos }, passo, NOME);
     passo('Guardando a análise antiga…');
     const dr2 = await anEstadoDrive(c.protocolo, n), foto = l => l.filter(f => [ARQ.p1, ARQ.rasc, ARQ.p2, ARQ.status].includes(f.name)).map(f => f.id + f.modifiedTime).sort().join();
-    if (dr2.sub !== dr.sub || foto(await G.listar(`'${dr.sub}' in parents and trashed=false`)) !== foto(sit.arqs)) throw new Error('a análise ou a revisão mudou no Drive enquanto os documentos eram baixados. Nada foi trocado. Confira com a equipe e tente de novo.');
+    if (dr2.sub !== dr.sub || foto(await G.listar(`'${dr.sub}' in parents and trashed=false`)) !== foto(sit.arqs)) throw new Error('a análise ou a revisão mudou no Drive enquanto esta janela estava aberta. Nada foi trocado. Confira com a equipe e tente de novo.');
     await rfFecharRevisao(dr.sub);
     const prot = await aPasta(c.protocolo, cfg().pastaRaiz), onde = await aPasta(c.protocolo, await aPasta(RF_GUARDA, cfg().pastaRaiz));
     const em = agora();
-    guardada = { id: dr.sub, nome: nomeSub, prot, onde };
+    guardada = { id: dr.sub, nome: nomeSub, prot, onde, ent: doDrive && dr.ent };
     await rfMover(dr.sub, `${nomeSub} (substituída em ${hora(em).replace(/[/:]/g, '-').replace(',', '')})`, prot, onde);
     await G.criar(ARQ.subst, dr.sub, JSON.stringify({ formato: 'substituicao-pscip/1', protocolo: c.protocolo, analise_n: n, em, por: kQuem(), motivo: r.motivo, situacao: sit.itens }, null, 2));   // só depois de mover: quem tem a revisão aberta e acha este arquivo fica só para leitura
     passo('Enviando ao Drive…');
-    enviado = await aAnalisar(c, envio, n, true, proc);
+    enviado = doDrive ? await rfAproveitar(c, n, nomeSub, prot, dr, nomes) : await aAnalisar(c, envio, n, true, proc);
     if (!enviado) throw new Error('o envio ao Drive falhou.');
     kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, `Análise refeita (${nomeSub}). Motivo: ${r.motivo}. A anterior (${sit.itens.join('; ')}) está em ${RF_GUARDA} › ${c.protocolo}`); });
     // as marcações do LEO Review são das pranchas, não da análise: vão junto
     const marcas = sit.arqs.find(f => f.name === V_ARQ), nova = kCartao(K.q, id)?.analise_auto?.pasta_id;
     if (marcas && nova && !(await G.listar(qNoDrive(nova, V_ARQ), 'id').catch(() => [])).length) await G.api(`https://www.googleapis.com/drive/v3/files/${marcas.id}/copy?supportsAllDrives=true&fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: V_ARQ, parents: [nova] }) })
       .catch(e => aviso(`As marcações do LEO Review não foram copiadas (${e.message}). Elas estão na pasta guardada.`, 'erro', 12000));
-    if (avisos.length) aviso('Enviado, com avisos: ' + avisos.join(' '), 'erro', 12000);
+    if (avisos.length && !doDrive) aviso('Enviado, com avisos: ' + avisos.join(' '), 'erro', 12000);
     if ($('#dlg-cartao').open) $('#dlg-cartao').close();
     if (r.iniciar) await aDispararDeNovo(id, true);
     else kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, 'Análise não iniciada (arquivos ficam no Drive)'); });
@@ -7544,10 +7569,21 @@ async function anRefazer(id, procLido) {
     aviso(`${NOME}: ${e.message}${fim}`, 'erro', 20000);
   } finally { volta(); }
 }
+// pasta nova com a "entrada" que já estava no Drive; o disparo vem depois, como em "No Drive: aguardando análise"
+async function rfAproveitar(c, n, nomeSub, prot, dr, nomes) {
+  const nova = await aPasta(nomeSub, prot), em = agora();
+  await rfMover(dr.ent, A_ENTRADA, dr.sub, nova);
+  await aGravarEstado(nova, { formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: n, estado: 'no_drive', pedido_em: em, enviado_em: em, por: kQuem(), arquivos: nomes });
+  aMarcar(c.id, 'no_drive', { pasta_id: nova, entrada_id: dr.ent, analise_n: n, enviado_em: em, sessao_url: '', motivo: '', pendencias: null, observacoes: null });
+  return true;
+}
 // o envio falhou: tira a pasta nova (incompleta) e põe a antiga de volta. Devolve o que dizer ao analista
 async function rfDesfazer(id, g, antes) {
   try {
-    for (const f of await G.listar(`'${g.prot}' in parents and name='${g.nome}' and mimeType='${PASTA}' and trashed=false`, 'id')) if (f.id !== g.id) await rfMudar(f.id, { trashed: true });
+    for (const f of await G.listar(`'${g.prot}' in parents and name='${g.nome}' and mimeType='${PASTA}' and trashed=false`, 'id')) if (f.id !== g.id) {
+      if (g.ent && (await G.listar(`'${f.id}' in parents and trashed=false`, 'id')).some(x => x.id === g.ent)) await rfMover(g.ent, A_ENTRADA, f.id, g.id);   // os documentos voltam antes de a pasta nova sair
+      await rfMudar(f.id, { trashed: true });
+    }
     for (const f of await G.listar(qNoDrive(g.id, ARQ.subst))) await rfMudar(f.id, { trashed: true });   // antes de voltar, senão a revisão ficaria só para leitura
     const dentro = await G.listar(`'${g.prot}' in parents and trashed=false`, 'id');
     if (!dentro.some(f => f.id === g.id)) await rfMover(g.id, g.nome, g.onde, g.prot);
