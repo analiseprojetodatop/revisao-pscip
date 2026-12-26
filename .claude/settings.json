@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "StopFailure": [
+      {
+        "hooks": [
+          { "type": "command", "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/leo/limite.py\" parou", "timeout": 120 }
+        ]
+      }
+    ]
+  }
+}
