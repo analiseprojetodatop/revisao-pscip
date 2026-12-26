@@ -210,7 +210,8 @@ header .cab-acoes{margin-left:auto}
 .k-siapi .k-fechar{margin-left:auto;border:0;background:none;color:var(--mu);font-size:18px;line-height:1;padding:0 4px;height:auto}
 .k-siapi .k-fechar:hover{color:var(--tx);background:none}
 #k-faixa-atrib{border-left-color:#1f4e79}
-#k-faixa-atrib button.prim{margin-left:auto;background:#1f4e79;border-color:#1f4e79}
+#k-faixa-limite{border-left-color:var(--wa)}
+#k-faixa-limite button.prim,#k-faixa-atrib button.prim{margin-left:auto;background:#1f4e79;border-color:#1f4e79}
 #k-faixa-atrib button.prim+span{margin-left:8px}
 .k-col-top .chip{font-weight:600}
 html[data-tema=escuro] .k-painel{background:none}
@@ -218,7 +219,7 @@ html[data-tema=escuro] .nav-n{background:#344054;color:#e4e7ec}
 html[data-tema=escuro] #estado-login.conectado{border-color:#1f6f47}
 html[data-tema=escuro] header button.sem-borda{background:none;border-color:transparent}
 html[data-tema=escuro] .k-toggle:has(input:checked){background:#2e6db4;border-color:#2e6db4;color:#fff}
-html[data-tema=escuro] #k-faixa-atrib button.prim{background:#2e6db4;border-color:#2e6db4}
+html[data-tema=escuro] #k-faixa-limite button.prim,html[data-tema=escuro] #k-faixa-atrib button.prim{background:#2e6db4;border-color:#2e6db4}
 html[data-tema=escuro] .k-siapi .k-fechar{background:none}
 .k-avisos>.k-siapi{font-size:13.5px;padding:6px 10px 6px 12px;gap:10px}
 .k-avisos>.k-siapi>span{flex:0 1 auto;min-width:0}
@@ -528,7 +529,7 @@ html[data-tema=escuro]{--ac-usada:#338ced;--ac-naocobrada:#0f9d8a;--ac-editada:#
       </details>
       <button id="k-atualizar" title="Atualizar a fila agora">↻ Atualizar</button>
     </div>
-    <div class="k-avisos"><div id="k-siapi" class="k-siapi"></div>
+    <div class="k-avisos"><div id="k-siapi" class="k-siapi"></div><div id="k-faixa-limite" class="k-siapi" role="status" hidden></div>
     </div>
     <div id="k-colunas"></div>
   </section>
@@ -1634,7 +1635,7 @@ function linhaLista(x) {
       x.p2 ? h('button', { onclick: () => baixarRelatorioFinalizado(x, { pdf: true }) }, 'Baixar PDF') : null,
       x.p2 ? h('button', { class: 'prim', onclick: () => reabrir(x) }, 'Reabrir para editar') : null);
   }
-  const estado = !x.arq1 ? (x.auto ? h('span', { class: 'chip novo' }, x.auto.properties?.estado === 'erro' ? 'Análise automática com erro' : x.auto.properties?.estado === 'no_drive' ? 'No Drive, aguardando análise' : 'Análise automática em andamento') : h('span', { class: 'chip' }, 'Sem pendencias.json'))
+  const estado = !x.arq1 ? (x.auto ? h('span', { class: 'chip novo' }, x.auto.properties?.estado === 'erro' ? 'Análise automática com erro' : x.auto.properties?.estado === 'limite' ? 'Análise parada no limite do Claude' : x.auto.properties?.estado === 'no_drive' ? 'No Drive, aguardando análise' : 'Análise automática em andamento') : h('span', { class: 'chip' }, 'Sem pendencias.json'))
     : x.rasc ? h('span', { class: 'chip warn' }, `${reaberta ? 'Reaberta' : 'Em revisão'}${quem ? ' – ' + quem.posto + ' ' + (quem.nome_guerra || quem.nome_completo) : ''} ${x.rasc.modifiedTime ? '(salvo ' + hora(x.rasc.modifiedTime) + ')' : ''}`)
     : h('span', { class: 'chip novo' }, 'Não iniciada');
   return h('div', { class: 'linha' },
@@ -3549,7 +3550,7 @@ function kOrdenarBase(col, cs) {
 }
 function kDesenhar() {
   if (!K.q || $('#t-kanban').hidden) return;
-  kFaixaAtribuir();
+  kFaixaAtribuir(); Limite.conferir();
   const alvo = $('#k-colunas');
   // v24: guarda onde a pessoa estava (página, rolagem lateral e de cada coluna) para não pular para o topo ao redesenhar
   const pos = { y: window.scrollY, x: alvo.scrollLeft, cols: {} };
@@ -5619,6 +5620,62 @@ document.addEventListener('DOMContentLoaded', () => {
 
 </script>
 <script>
+// ===== Análise que para no limite de uso do Claude (v102) =====
+// Na nuvem, o gancho .claude/leo/limite.py guarda o que já foi feito (andamento.zip na pasta "Nª Análise") e grava no analise_auto.json:
+// estado "limite", limite: { volta_em (ISO ou ''), tipo: 'sessao' | 'semanal' } e feitas: [skills que terminaram].
+// Aqui: etiqueta no cartão, faixa na Fila com a hora em que o limite volta e, depois dela, o botão de retomar. Nada dispara sozinho.
+const Limite = (() => {
+  const parados = () => (K.q?.cartoes || []).filter(c => c.analise_auto?.estado === 'limite' && c.analise_auto.pasta_id && ['triagem', 'analise'].includes(c.coluna) && !aResultadoAnterior(c));
+  const volta = c => c.analise_auto.limite?.volta_em || '', temAndamento = a => !!a.feitas?.length;
+  // hora em que o limite volta, se ainda não voltou. O limite é da conta: vale para todos os processos
+  function ate() { const l = parados().map(volta).filter(t => Date.parse(t) > Date.now()).sort(); return l.at(-1) || ''; }
+  const quando = t => new Date(t).toDateString() === new Date().toDateString() ? 'hoje, às ' + new Date(t).toLocaleTimeString('pt-BR', { timeStyle: 'short' }) : 'em ' + hora(t);
+  // a ponte devolve "Claude 429: …" quando o Claude recusa o disparo por limite
+  const recusou = erro => /^Claude 429\b|usage limit|hit your .*limit/i.test(erro || '');
+  const jaFeito = a => `Etapas que já terminaram e não serão refeitas: ${a.feitas.join(', ')}`;
+
+  // o disparo não aconteceu (ou foi recusado) por causa do limite: o processo fica esperando, com os arquivos no Drive
+  async function esperar(c, estado, onde, limite) {
+    await aGravarEstado(onde.pasta_id, { ...estado, estado: 'limite', limite, parou_em: agora() });
+    aMarcar(c.id, 'limite', { ...onde, motivo: '', limite, feitas: estado.feitas || [], sessao_url: '', pendencias: null, observacoes: null }, 'Análise não iniciada: o Claude está no limite de uso');
+    aviso(`O Claude está no limite de uso${limite.volta_em ? `, que volta ${quando(limite.volta_em)}` : ''}. ${c.protocolo} fica esperando, com os arquivos no Drive.`, 'erro', 15000);
+    conferir(); return true;
+  }
+  function avisar(c, j) { aviso(`O Claude atingiu o limite de uso e a análise de ${c.protocolo} parou.` + (j.limite?.volta_em ? ` O limite volta ${quando(j.limite.volta_em)}.` : ''), 'erro', 20000); }
+
+  const btRetomar = (c, txt = 'retomar') => { const a = c.analise_auto; return a.pasta_id && temAndamento(a) ? [h('button', { class: 'link', title: jaFeito(a), onclick: () => aDispararDeNovo(c.id, false, true) }, txt), ' '] : null; };
+  function chip(c) {
+    const a = c.analise_auto, t = ate(), feito = temAndamento(a);
+    return h('div', { class: 'small', onclick: e => e.stopPropagation() },
+      h('span', { class: 'chip warn', title: `Desde ${hora(a.em)}.` + (feito ? ' ' + jaFeito(a) : '') }, t ? `Limite do Claude: volta ${quando(t)}` : 'Parou no limite do Claude'), ' ', btRetomar(c, t ? 'retomar agora' : 'retomar'),
+      a.pasta_id ? h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, feito ? 'começar do zero' : t ? 'analisar agora' : 'analisar') : null);
+  }
+  // faixa na Fila. Redesenha só quando o texto muda, para o × continuar valendo
+  let antes = '';
+  function conferir() {
+    const el = $('#k-faixa-limite'); if (!el) return;
+    const ps = parados(), t = ate(), n = ps.length, chave = JSON.stringify([ps.map(c => [c.id, temAndamento(c.analise_auto)]), t, rodando]);
+    if (chave === antes) return; const virou = antes && !t && JSON.parse(antes)[1]; antes = chave;
+    el.innerHTML = ''; el.hidden = !n; if (!n) return;
+    const quais = `${n === 1 ? '1 análise parada' : n + ' análises paradas'}: ${ps.map(c => c.protocolo).join(', ')}.`;
+    if (t) el.append(h('span', {}, `⚠ O Claude atingiu o limite de uso. ${quais} O limite volta ${quando(t)}, e aqui aparece o botão para continuar.`));
+    else el.append(h('span', {}, ps.some(volta) ? `O limite do Claude já voltou. ${quais}` : `⚠ O Claude atingiu o limite de uso e não informou quando volta (costuma levar até 5 horas). ${quais}`),
+      h('button', { class: 'prim', disabled: rodando, onclick: retomarTodas }, rodando ? 'Retomando…' : n === 1 ? 'Retomar' : `Retomar as ${n}`));
+    if (virou) kDesenhar();   // os cartões trocam "volta às…" por "retomar"
+  }
+  let rodando = false;
+  async function retomarTodas() {
+    if (rodando) return; const ps = parados(); if (!ps.length) return conferir();
+    if (!confirm(`Retomar ${ps.length === 1 ? 'esta análise' : 'estas análises'} agora?\n\n` + ps.map(c => `• ${c.protocolo}: ${temAndamento(c.analise_auto) ? 'continua de onde parou' : 'desde o começo'}`).join('\n') + '\n\nElas usam o limite da assinatura do Claude.' + (ps.length > 1 ? ' Se ele acabar de novo no meio, as que faltarem voltam para cá.' : ''))) return;
+    rodando = true; conferir();
+    try { for (const { id } of ps) { const c = kCartao(K.q, id); if (c?.analise_auto?.estado === 'limite' && !ate()) { await aDispararDeNovo(id, true, temAndamento(c.analise_auto)); if (kCartao(K.q, id)?.analise_auto?.estado === 'limite') break; } } }
+    finally { rodando = false; conferir(); }
+  }
+  return { ate, recusou, esperar, avisar, chip, conferir, btRetomar };
+})();
+
+</script>
+<script>
 // ===== Análise automática (etapa 4) =====
 // Quando a triagem recorta os arquivos para o destino, o app:
 //  1) cria no Drive Análises PSCIP/<protocolo>/<Nª Análise>/entrada/ e sobe ali os PDFs, os DWF e o triagem.json;
@@ -5628,7 +5685,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // O app confere essas subpastas a cada minuto e mostra o estado no cartão.
 
 const A_AUTO = 'analise_auto.json', A_ENTRADA = 'entrada';
-const A_ROTULO = { enviando: 'Análise: enviando arquivos', na_fila: 'Análise: disparando', disparada: 'LEO está analisando…', rodando: 'LEO está analisando…', pronta: 'Análise do LEO pronta', erro: 'Análise do LEO: erro',
+const A_ROTULO = { enviando: 'Análise: enviando arquivos', na_fila: 'Análise: disparando', disparada: 'LEO está analisando…', rodando: 'LEO está analisando…', pronta: 'Análise do LEO pronta', erro: 'Análise do LEO: erro', limite: 'Parou no limite do Claude',
   no_drive: 'No Drive: aguardando análise' }; // v19: "Só enviar ao Drive" (análise pedida à parte, ex.: Claude Duet)
 // v29: o link "copiar pedido ao Claude" só aparece se o analista ligar a opção na ⚙ (só neste navegador; padrão desligado)
 const aMostrarPedido = () => localStorage.getItem('rev.pedidoClaude') === '1';
@@ -5686,7 +5743,7 @@ async function aGravarEstado(sub, obj) {
 }
 // de = estado que o cartão tinha (ou uma condição): se outro navegador já mudou, não faz nada (senão o histórico repete a linha)
 function aMarcar(id, est, extra, hist, de) {
-  kAplicar(q => { const x = kCartao(q, id); if (x && (!de || (typeof de === 'function' ? de(x) : x.analise_auto?.estado === de))) { x.analise_auto = Object.assign({}, x.analise_auto, { estado: est, em: agora(), tentativa_parou: undefined }, extra || {}); if (hist) kHist(x, hist); } });
+  kAplicar(q => { const x = kCartao(q, id); if (x && (!de || (typeof de === 'function' ? de(x) : x.analise_auto?.estado === de))) { x.analise_auto = Object.assign({}, x.analise_auto, { estado: est, em: agora(), tentativa_parou: undefined, limite: undefined, feitas: undefined }, extra || {}); if (hist) kHist(x, hist); } });
 }
 async function aPonte(corpo) {
   const senha = localStorage.getItem('rev.ponte.senha') || '';
@@ -5740,8 +5797,12 @@ async function aDisparar(c, estado, sub, ent) {
       estado.estado = 'no_drive'; estado.enviado_em = agora(); await aGravarEstado(sub, estado); aMarcar(c.id, 'no_drive', { ...onde, enviado_em: estado.enviado_em });
       await Varredura.antesDaAnalise(c.protocolo, estado.analise_n, sub);
     }
+    const ate = Limite.ate();
+    if (ate) return await Limite.esperar(c, estado, onde, { volta_em: ate });   // o Claude já está no limite: não gasta um disparo que pararia de novo
+    const { feitas } = estado; delete estado.feitas;   // análise nova, desde o começo; se o Claude recusar, o andamento antigo continua valendo
     estado.estado = 'na_fila'; await aGravarEstado(sub, estado);
     const r = await aPonte({ acao: 'analisar', protocolo: c.protocolo, ...onde });
+    if (!r.ok && Limite.recusou(r.erro)) return await Limite.esperar(c, { ...estado, feitas }, onde, {});
     if (!r.ok) throw new Error(r.erro === 'senha' ? 'senha da equipe recusada pela ponte' : (r.erro || 'a ponte não respondeu'));
     estado.estado = 'disparada'; estado.sessao_url = r.sessao_url || ''; estado.disparada_em = agora(); await aGravarEstado(sub, estado);
     aMarcar(c.id, 'disparada', { ...onde, sessao_url: estado.sessao_url, motivo: '', pendencias: null, observacoes: null }, `Análise automática disparada (${estado.arquivos.length} arquivos no Drive)`);
@@ -5754,17 +5815,19 @@ async function aDisparar(c, estado, sub, ent) {
 }
 const aComparando = new Set();   // cartões à espera da comparação com a análise anterior
 // dispara de novo, com os arquivos que já estão no Drive (botão no cartão)
-async function aDispararDeNovo(id, semPerguntar) { // v31: semPerguntar = o analista já respondeu "Sim" na janela "Iniciar análise?"
+// retomar = continua de onde parou (a tarefa traz o andamento.zip); sem ele, a análise recomeça do zero
+async function aDispararDeNovo(id, semPerguntar, retomar) { // v31: semPerguntar = o analista já respondeu "Sim" na janela "Iniciar análise?"
   const c = kCartao(K.q, id); const a = c?.analise_auto; if (!a?.pasta_id) return aviso('Ainda não há arquivos no Drive para este processo: use a triagem.', 'erro');
   if (!cfg().ponte) return aviso('Falta o endereço da ponte (⚙).', 'erro', 8000);
-  const noDrive = a.estado === 'no_drive';
+  const noDrive = a.estado === 'no_drive', ate = Limite.ate(), aindaNoLimite = ate ? `\n\n⚠ O limite do Claude só volta em ${hora(ate)}. Antes disso, a análise deve parar de novo.` : '';
   // o cartão pode estar atrasado: se já há uma análise no Drive, a pessoa decide sabendo disso
   let pronta = null; if (!semPerguntar) try { pronta = (await G.listar(`'${a.pasta_id}' in parents and name='${ARQ.p1}' and trashed=false`))[0]; } catch (e) { return aviso('Não consegui conferir no Drive se já há uma análise: ' + e.message, 'erro', 10000); }
   const troca = pronta ? `\n\n⚠ Já existe uma análise deste processo no Drive, de ${hora(pronta.modifiedTime)}. Ela será substituída pela nova.` : '';
-  if (!semPerguntar && !confirm(noDrive ? `Disparar a análise automática na nuvem de ${c.protocolo}, com os arquivos que já estão no Drive?\n\nUse só se ninguém pediu esta análise ao Claude à parte. A análise usa o limite da assinatura do Claude.${troca}`
-    : `Disparar a análise automática de ${c.protocolo} de novo?${troca}`)) return;
+  if (!semPerguntar && !confirm(noDrive ? `Disparar a análise automática na nuvem de ${c.protocolo}, com os arquivos que já estão no Drive?\n\nUse só se ninguém pediu esta análise ao Claude à parte. A análise usa o limite da assinatura do Claude.${aindaNoLimite}${troca}`
+    : (retomar ? `Retomar a análise de ${c.protocolo} de onde ela parou?` : `Disparar a análise automática de ${c.protocolo} de novo, desde o começo?`) + aindaNoLimite + troca)) return;
   const n = a.analise_n || c.analise_n || 1;
   const base = { formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: n };
+  const onde = { pasta_id: a.pasta_id, entrada_id: a.entrada_id, analise_n: n };
   if (aComparando.has(id)) return aviso('Esta análise já está sendo disparada.', 'info');
   const desde = a.em; aComparando.add(id); try { await Varredura.antesDaAnalise(c.protocolo, n, a.pasta_id); } finally { aComparando.delete(id); }
   if (kCartao(K.q, id)?.analise_auto?.em !== desde) return aviso(`O cartão de ${c.protocolo} mudou durante a comparação (outra pessoa pode ter disparado a análise). Confira antes de disparar de novo.`, 'erro', 12000);
@@ -5772,16 +5835,19 @@ async function aDispararDeNovo(id, semPerguntar) { // v31: semPerguntar = o anal
   try {
     // o estado no Drive também recomeça: com o "erro" antigo lá, o cartão voltaria para erro no minuto seguinte e a análise nova nunca apareceria
     const velho = await aLerEstado(a.pasta_id);
-    const { motivo, terminada_em, pendencias, observacoes, ...resto } = velho || {};
-    await aGravarEstado(a.pasta_id, { ...base, ...resto, estado: 'disparada', disparada_em: agora() });
+    if ((retomar || a.estado === 'limite') && velho && !['limite', 'erro'].includes(velho.estado)) { aviso(`A análise de ${c.protocolo} já foi retomada por outra pessoa.`, 'info', 8000); return aConferir(); }
+    if (semPerguntar && ate) return await Limite.esperar(c, velho || base, onde, { volta_em: ate });
+    const { motivo, terminada_em, pendencias, observacoes, limite, feitas, parou_em, retomar: _, ...resto } = velho || {};
+    await aGravarEstado(a.pasta_id, { ...base, ...resto, estado: 'disparada', disparada_em: agora(), retomar: !!retomar, ...(retomar ? { feitas } : {}) });   // as etapas prontas ficam anotadas até a retomada andar
     antes = velho || { ...base, estado: a.estado };
-    const r = await aPonte({ acao: 'analisar', protocolo: c.protocolo, analise_n: n, pasta_id: a.pasta_id, entrada_id: a.entrada_id });
+    const r = await aPonte({ acao: 'analisar', protocolo: c.protocolo, ...onde });
+    if (!r.ok && Limite.recusou(r.erro)) { const e = antes; antes = null; return await Limite.esperar(c, e, onde, ate ? { volta_em: ate } : {}); }
     if (!r.ok) { aGravarEstado(a.pasta_id, antes).catch(() => {}); antes = null; throw new Error(r.erro || 'a ponte recusou o pedido'); }
-    aMarcar(id, 'disparada', { sessao_url: r.sessao_url || '', motivo: '' }, noDrive ? 'Análise automática disparada (arquivos que já estavam no Drive)' : 'Análise automática disparada de novo');
-    aviso(noDrive ? 'Análise disparada.' : 'Análise disparada de novo.', 'ok');
+    aMarcar(id, 'disparada', { sessao_url: r.sessao_url || '', motivo: '', feitas: retomar ? a.feitas : undefined }, noDrive ? 'Análise automática disparada (arquivos que já estavam no Drive)' : retomar ? 'Análise automática retomada de onde parou' : 'Análise automática disparada de novo');
+    aviso(noDrive ? 'Análise disparada.' : retomar ? `Análise de ${c.protocolo} retomada.` : 'Análise disparada de novo.', 'ok'); return true;
   } catch (e) {
     // sem resposta da ponte, a tarefa pode ter começado: o estado fica no Drive e o aConferir acerta o cartão se ela gravar
-    if (antes) aMarcar(id, 'disparada', { motivo: '' }, 'Análise automática disparada de novo, sem resposta da ponte');
+    if (antes) aMarcar(id, 'disparada', { motivo: '', feitas: retomar ? a.feitas : undefined }, 'Análise automática disparada de novo, sem resposta da ponte');
     if (antes) aviso(`A ponte não respondeu (${e.message}). A análise pode ter começado: espere alguns minutos antes de disparar de novo. Se ela começou, o cartão muda sozinho.`, 'erro', 15000);
     else aviso('Não disparou: ' + e.message, 'erro', 10000);
   }
@@ -5791,7 +5857,7 @@ let aConferindo = false;
 async function aConferir() {
   if (aConferindo) return; aConferindo = true;
   try { await aConferirAgora(); if (K.ativo && kModoDrive() && K.q && !document.hidden) await aProcurarSemRegistro(); } finally { aConferindo = false; }
-  if (K.ativo && K.q && !document.hidden) aAvisarParadas();
+  if (K.ativo && K.q && !document.hidden) { aAvisarParadas(); Limite.conferir(); }
 }
 // análise que não terminou: o normal é menos de meia hora
 const A_PARADA = 2 * 3600e3, aHoras = a => Math.floor((Date.now() - Date.parse(a.em)) / 3600e3);
@@ -5811,6 +5877,7 @@ function aAvisarParadas() {
 function aFeitaDepois(p1, j, est, a) {
   const feito = Date.parse(p1.modifiedTime), depois = t => !t || feito > Date.parse(t);
   if (!j || j.estado === 'no_drive') return depois(j?.enviado_em || a.enviado_em || (a.estado === 'no_drive' ? '' : a.em));
+  if (j.estado === 'limite') return depois(j.parou_em || est?.modifiedTime);
   if (j.estado === 'erro') return depois(est.modifiedTime);
   return ['enviando', 'na_fila', 'disparada', 'rodando'].includes(j.estado) && depois(j.disparada_em || j.pedido_em) && Date.now() - feito > 10 * 60000;
 }
@@ -5838,18 +5905,18 @@ async function aProcurarSemRegistro() {
       if (p1 && (!j || j.estado === 'pronta' || aFeitaDepois(p1, j, est, {}) || aTentativaParou(j, est, {}))) {
         const pj = JSON.parse(await G.texto(p1.id)), pend = Array.isArray(pj.pendencias) ? pj.pendencias.length : null;
         aMarcar(c.id, 'pronta', { ...base, pendencias: pend, observacoes: Array.isArray(pj.observacoes) ? pj.observacoes.length : null }, `Análise encontrada no Drive, de ${hora(p1.modifiedTime)}` + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''), ainda);
-      } else if (['no_drive', 'na_fila', 'disparada', 'rodando', 'erro'].includes(j?.estado))
-        aMarcar(c.id, j.estado, { ...base, motivo: j.motivo || '', em: j.disparada_em || j.enviado_em || j.pedido_em || est.modifiedTime }, 'Envio encontrado no Drive: ' + (A_ROTULO[j.estado] || j.estado), ainda);
+      } else if (['no_drive', 'na_fila', 'disparada', 'rodando', 'erro', 'limite'].includes(j?.estado))
+        aMarcar(c.id, j.estado, { ...base, limite: j.limite, feitas: j.feitas, motivo: j.motivo || '', em: j.disparada_em || j.enviado_em || j.pedido_em || est.modifiedTime }, 'Envio encontrado no Drive: ' + (A_ROTULO[j.estado] || j.estado), ainda);
     } catch (e) { /* tenta no próximo minuto */ }
   }
 }
 // a análise do Drive é de antes do disparo, mas a tentativa nova não terminou (ou deu erro) e já passou do prazo: o resultado que existe continua valendo
-const aTentativaParou = (j, est, a) => a.estado !== 'no_drive' && !['no_drive', 'pronta'].includes(j?.estado) && [a.em, est?.modifiedTime].every(t => !t || Date.now() - Date.parse(t) > A_PARADA);
+const aTentativaParou = (j, est, a) => !['no_drive', 'limite'].includes(a.estado) && !['no_drive', 'limite', 'pronta'].includes(j?.estado) && [a.em, est?.modifiedTime].every(t => !t || Date.now() - Date.parse(t) > A_PARADA);
 async function aConferirAgora() {
   if (!K.ativo || !kModoDrive() || !K.q || document.hidden) return;
   // erro também, uma vez por página aberta (alguém pode ter analisado à parte) e, nas 3 primeiras horas, a cada minuto: quando a ponte não responde, a análise pode ter começado mesmo assim
   const recente = a => Date.now() - Date.parse(a.em || 0) < 3 * 3600e3;
-  const abertos = K.q.cartoes.filter(c => { const a = c.analise_auto; return a && (a.pasta_id && ['disparada', 'rodando', 'na_fila', 'no_drive'].includes(a.estado) || (a.estado === 'erro' && (a.pasta_id && recente(a) || !aVistas.has(aChave(c)))) || (a.estado === 'enviando' && aParada(c) && !aVistas.has(aChave(c)))); }).filter(c => c.analise_auto.estado !== 'erro' || !aResultadoAnterior(c));
+  const abertos = K.q.cartoes.filter(c => { const a = c.analise_auto; return a && (a.pasta_id && ['disparada', 'rodando', 'na_fila', 'no_drive', 'limite'].includes(a.estado) || (a.estado === 'erro' && (a.pasta_id && recente(a) || !aVistas.has(aChave(c)))) || (a.estado === 'enviando' && aParada(c) && !aVistas.has(aChave(c)))); }).filter(c => c.analise_auto.estado !== 'erro' || !aResultadoAnterior(c));
   for (const c of abertos) {
     const de = c.analise_auto.estado;
     try {
@@ -5859,14 +5926,21 @@ async function aConferirAgora() {
       let j = null; if (est) try { j = JSON.parse(await G.texto(est.id)); } catch (e) {}
       const depois = !!p1 && aFeitaDepois(p1, j, est, c.analise_auto), parou = !!p1 && !depois && aTentativaParou(j, est, c.analise_auto);
       const p1Novo = depois || parou, tentativa = parou ? j?.disparada_em || j?.pedido_em || c.analise_auto.em : undefined;
-      if (de === 'erro' && !['rodando', 'pronta'].includes(j?.estado) && !p1Novo) { aVistas.add(aChave(c)); continue; }   // o erro continua valendo
-      if (j?.estado === 'erro' && !p1Novo) aMarcar(c.id, 'erro', { motivo: j.motivo || '' }, 'Análise automática com erro: ' + (j.motivo || '?'), de);
+      if (de === 'erro' && !['rodando', 'pronta', 'limite'].includes(j?.estado) && !p1Novo) {
+        if (j?.estado === 'erro' && (j.feitas || []).length !== (c.analise_auto.feitas || []).length) aMarcar(c.id, 'erro', { feitas: j.feitas || [], em: c.analise_auto.em }, null, de);
+        aVistas.add(aChave(c)); continue; }   // o erro continua valendo
+      if (j?.estado === 'limite' && !p1Novo) {
+        if (de !== 'limite') { aMarcar(c.id, 'limite', { pasta_id: sub, motivo: '', limite: j.limite || {}, feitas: j.feitas || [] }, 'Análise automática parou: o Claude atingiu o limite de uso' + (j.limite?.volta_em ? ` (volta em ${hora(j.limite.volta_em)})` : ''), de); Limite.avisar(c, j); }
+        else if ((j.feitas || []).length !== (c.analise_auto.feitas || []).length) aMarcar(c.id, 'limite', { limite: j.limite || {}, feitas: j.feitas || [] }, null, de);   // o andamento chega ao Drive logo depois do aviso
+      }
+      else if (j?.estado === 'erro' && !p1Novo) aMarcar(c.id, 'erro', { motivo: j.motivo || '', feitas: j.feitas || [] }, 'Análise automática com erro: ' + (j.motivo || '?'), de);
       else if (p1 && (!j || j.estado === 'pronta' || p1Novo)) {
         let pend = j?.estado === 'pronta' ? j.pendencias ?? null : null, obs = j?.estado === 'pronta' ? j.observacoes ?? null : null;
         if (pend == null) try { const pj = JSON.parse(await G.texto(p1.id)); if (Array.isArray(pj.pendencias)) pend = pj.pendencias.length; if (Array.isArray(pj.observacoes)) obs = pj.observacoes.length; } catch (e) {}
         aMarcar(c.id, 'pronta', { pasta_id: sub, pendencias: pend, observacoes: obs, tentativa_parou: tentativa }, (parou ? `A nova tentativa de análise (${hora(tentativa)}) não terminou: vale a análise que já estava no Drive, de ${hora(p1.modifiedTime)}` : j && j.estado !== 'pronta' ? 'Análise pronta (feita à parte)' : 'Análise automática pronta') + (pend != null ? ` (LEO encontrou ${pend} pendências)` : ''), de);
       }
-      else if (j?.estado === 'rodando' && c.analise_auto.estado !== 'rodando') aMarcar(c.id, 'rodando', { pasta_id: sub }, null, de);
+      else if (j?.estado === 'rodando' && c.analise_auto.estado !== 'rodando') aMarcar(c.id, 'rodando', { pasta_id: sub, feitas: j.feitas }, null, de);
+      else if (de === 'limite' && j?.estado === 'disparada') aMarcar(c.id, 'disparada', { em: j.disparada_em || agora(), feitas: j.feitas }, null, de);   // retomada por outra pessoa, ou a guia fechou no meio do clique
       else if (de !== 'erro') aVistas.add(aChave(c));
     } catch (e) { /* tenta no próximo minuto */ }
   }
@@ -5877,23 +5951,25 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) aCon
 // ou quando voltou para a Triagem depois que ele saiu. Só deixa de aparecer: os dados do cartão e do Drive ficam.
 function aResultadoAnterior(c) {
   const a = c.analise_auto; if (!a) return false;
-  if (a.estado === 'erro' || a.estado === 'no_drive') return (a.analise_n || Infinity) < (c.analise_n || 1);   // erro ou envio que ficou para trás: a análise já é outra
+  if (['erro', 'no_drive', 'limite'].includes(a.estado)) return (a.analise_n || Infinity) < (c.analise_n || 1);   // erro ou envio que ficou para trás: a análise já é outra
   if (a.estado !== 'pronta') return false;
   if (a.analise_n == null && (c.hist || []).some(x => x.em > a.em && / → Triagem/.test(x.acao))) return true; // resultado de antes da v19: não guardava o número
   return (a.analise_n || Infinity) < (c.analise_n || 1) || (c.coluna === 'triagem' && !!a.em && a.em < (c.movido || ''));
 }
 function aChip(c) {
   const a = c.analise_auto; if (!a || aResultadoAnterior(c)) return null;
+  if (a.estado === 'limite') return Limite.chip(c);
   if (aParada(c) && aSuperada(c)) return null;
   if (aParada(c)) return h('div', { class: 'small', onclick: e => e.stopPropagation() },
     h('span', { class: 'chip warn', title: 'desde ' + hora(a.em) }, `${a.estado === 'enviando' ? 'Envio ao Drive' : 'Análise do LEO'} sem terminar há ${aHoras(a)} h`), ' ',
-    a.pasta_id ? h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, 'disparar de novo') : 'Envie os arquivos de novo pelo cartão.');
+    Limite.btRetomar(c), a.pasta_id ? h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, 'disparar de novo') : 'Envie os arquivos de novo pelo cartão.');
   const cls = a.estado === 'pronta' ? 'ok' : a.estado === 'erro' ? 'warn' : 'novo';
   const txt = A_ROTULO[a.estado] || 'Análise: ' + a.estado;
   return h('div', { class: 'small', onclick: e => e.stopPropagation() },
     h('span', { class: 'chip ' + cls, title: a.motivo || (a.em ? 'desde ' + hora(a.em) : '') }, (a.estado === 'pronta' && a.pendencias != null ? `LEO encontrou ${a.pendencias} ${a.pendencias === 1 ? 'pendência' : 'pendências'}` : txt)),
     a.estado === 'pronta' && a.tentativa_parou ? h('div', { class: 'muted small', title: 'O resultado mostrado é o da análise que já estava no Drive.' }, `nova tentativa em ${hora(a.tentativa_parou)} não terminou`) : null,
-    a.estado === 'erro' && a.pasta_id ? [' ', h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, 'disparar de novo')] : null,
+    ' ', a.estado === 'erro' ? Limite.btRetomar(c) : null,
+    a.estado === 'erro' && a.pasta_id ? h('button', { class: 'link', onclick: () => aDispararDeNovo(c.id) }, 'disparar de novo') : null,
     a.estado === 'no_drive' && aMostrarPedido() ? [' ', h('button', { class: 'link', title: 'Copia o texto para pedir a análise ao Claude (Duet)', onclick: () => aCopiarPedido(c.id) }, 'copiar pedido ao Claude')] : null);
 }
 
@@ -6993,12 +7069,13 @@ async function anAnalisar(id) {
     const msg = `Analisar ${c.protocolo} (${nomeSub}) com o LEO na nuvem?\n\nArquivos que já estão no Drive (${nomes.length}):\n` + nomes.sort().map(x => '• ' + x).join('\n')
       + (avisos.length ? '\n\nAtenção:\n' + avisos.map(a => '• ' + a).join('\n') : '')
       + ([c.analise_auto?.estado, dr.auto?.estado].some(e => ['disparada', 'rodando'].includes(e)) ? '\n\n⚠ Já há uma análise em andamento para este processo.' : '')
+      + (dr.auto?.feitas?.length ? '\n\n⚠ A análise anterior parou no meio, e aqui ela recomeça do zero. Para continuar de onde parou, cancele e use "retomar", no cartão da Fila.' : '')
       + (dr.analisada ? '\n\n⚠ Já existe uma análise pronta: o pendencias.json desta análise será substituído pelo novo.' : '')
       + '\n\nA análise usa o limite da assinatura do Claude.';
     if (!confirm(msg)) return;
     t.passo('Iniciando a análise…');
     // o pedido novo não herda o resultado do anterior (senão o cartão mostraria "pronta" ou "erro" antes da hora)
-    const { terminada_em, iniciada_em, pendencias, observacoes, preventivos, motivo, sessao, sessao_url, ...antes } = dr.auto || {};
+    const { terminada_em, iniciada_em, pendencias, observacoes, preventivos, motivo, sessao, sessao_url, limite, parou_em, retomar, ...antes } = dr.auto || {};
     const estado = { ...antes, formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: dr.n, pedido_em: agora(), por: kQuem(), arquivos: nomes };
     if (await aDisparar(c, estado, dr.sub, dr.ent)) $('#dlg-cartao').close();
   } catch (e) { aviso('Analisar: ' + e.message, 'erro', 12000); }
@@ -7130,7 +7207,7 @@ async function anSubstituir(id) {
 // Cada rodada: monta (igual ao "Só enviar ao Drive"), mostra "vai enviar" × "pulado" com o motivo, e só envia depois da confirmação.
 // Nunca dispara análise. Pode clicar quantas vezes quiser: o que já está no Drive (mesma Nª Análise) é pulado.
 const ET = { plano: null, enviando: false };
-const ET_ATIVOS = ['enviando', 'na_fila', 'disparada', 'rodando', 'no_drive', 'pronta'];
+const ET_ATIVOS = ['enviando', 'na_fila', 'disparada', 'rodando', 'no_drive', 'limite', 'pronta'];
 
 // o que já existe no Drive: Map protocolo → Map(nome da subpasta → Set(nomes dentro dela))
 async function etNoDrive(protocolos) {
@@ -9846,6 +9923,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         b.onclick=()=>{el.dataset.fechado=txt;el.classList.add('fechado');};el.append(b);} };
     new MutationObserver(pr).observe(el,{childList:true,subtree:true,characterData:true});pr();};
   fechavel($1('#k-siapi'));
+  fechavel($1('#k-faixa-limite'));
   const av=$1('.k-avisos');new MutationObserver(()=>{const f=$1('#k-faixa-atrib');if(f&&!f.dataset.fechavel){f.dataset.fechavel=1;fechavel(f);}}).observe(av,{childList:true});
   // lua no topo: troca o tema (o mesmo da engrenagem)
   const bt=$1('#b-tema');const ic=()=>{bt.textContent=document.documentElement.dataset.tema==='escuro'?'☀':'🌙';};ic();
