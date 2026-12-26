@@ -45,7 +45,7 @@ button.virar{font-size:12px;padding:3px 10px;border:1px solid #1f4e79;color:#1f4
 #toasts{position:fixed;bottom:70px;right:16px;pointer-events:none;z-index:20;display:flex;flex-direction:column;gap:8px;max-width:440px}
 .toast{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:10px 14px;box-shadow:0 4px 16px #0002;font-size:14px}
 .toast.erro{border-color:#fda29b;background:var(--erbg)}.toast.ok{border-color:#abefc6;background:var(--okbg)}.toast ul{margin:4px 0 0;padding-left:18px}
-#pa-zona{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 16px;border:2px dashed var(--bd);border-radius:10px;background:var(--bg)}#pa-zona.alvo{border-color:var(--ac);background:var(--acbg)}#pa-zona.ocupada{opacity:.6}#pa-lista li,#pa-passo li{overflow-wrap:anywhere}#pa-passo:empty{display:none}
+#pa-zona{display:flex;flex-direction:column;align-items:center;gap:6px;padding:28px 16px;border:2px dashed var(--bd);border-radius:10px;background:var(--bg)}#pa-zona.alvo{border-color:var(--ac);background:var(--acbg)}#pa-zona.ocupada{opacity:.6}#pa-lista li,#pa-passo li,#pa-vao li{overflow-wrap:anywhere}#pa-passo:empty{display:none}
 dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-shadow:0 10px 40px #0004}dialog::backdrop{background:#0005}
 #prev-lista{max-height:55vh;overflow:auto;padding-left:26px}#prev-lista li{margin-bottom:8px}
 .cfg label{display:block;margin:12px 0 4px;font-weight:600}.cfg input{width:100%}
@@ -851,12 +851,18 @@ html[data-tema=escuro]{--ac-usada:#338ced;--ac-naocobrada:#0f9d8a;--ac-editada:#
 </dialog>
 <dialog id="dlg-proj-ant" style="max-width:640px">
   <h2 style="margin-top:0" id="pa-titulo">Projeto anterior</h2>
-  <p class="small">Arraste os arquivos do projeto já aprovado: memorial, pranchas do PSCIP e do arquitetônico, em PDF ou DWF. Eles vão direto para uma pasta própria no Drive, separada dos documentos da análise.</p>
+  <p class="small">Arraste os arquivos do projeto já aprovado: memorial, pranchas do PSCIP e do arquitetônico, em PDF ou DWF. Confira a lista e clique em Enviar. Eles vão para uma pasta própria no Drive, separada dos documentos da análise.</p>
   <div id="pa-zona"><b>Solte os arquivos aqui</b><span class="muted small">ou uma pasta inteira</span><button id="pa-escolher">escolher arquivos</button></div>
   <input type="file" id="pa-arquivos" multiple accept=".pdf,.dwf,.dwfx,.jpg,.jpeg,.png" hidden>
+  <div id="pa-espera" hidden>
+    <h3>Para enviar</h3>
+    <ul id="pa-vao"></ul>
+    <p><button id="pa-enviar" class="prim">Enviar</button> <button id="pa-desistir">Não enviar nenhum</button></p>
+  </div>
   <ul id="pa-passo" class="small" role="status"></ul>
   <h3>No Drive</h3>
   <ul id="pa-lista"></ul>
+  <p><button id="pa-limpar" title="Manda para a lixeira do Drive tudo o que está na pasta do projeto anterior. Pede confirmação." hidden>Limpar a pasta</button></p>
   <p id="pa-atraso" class="wa-t small"></p>
   <p><button id="pa-fechar">Fechar</button></p>
 </dialog>
@@ -7465,7 +7471,7 @@ async function anDoSiapi(id) {
 </script>
 <script>
 // ===== "Subir projeto anterior" (v104) =====
-// Só em substituição. O analista arrasta os arquivos do projeto já aprovado e eles vão direto para Análises PSCIP › <protocolo> › "Projeto anterior aprovado".
+// Só em substituição. O analista arrasta os arquivos do projeto já aprovado, confere a lista e clica em Enviar (v105). Eles vão para Análises PSCIP › <protocolo> › "Projeto anterior aprovado".
 // A pasta fica fora das "Nª Análise": o antigo não se mistura com os documentos novos, vale para todos os retornos e continua no lugar no "Refazer análise".
 // A tarefa da nuvem baixa essa pasta em "anterior/" e roda a skill comparacao-projeto-aprovado. Sem os arquivos, a análise segue normal, sem comparar.
 const PA_PASTA = 'Projeto anterior aprovado', PA_TIPOS = /\.(pdf|dwfx?|jpe?g|png)$/i, PA_GERADO = ' (do DWF).pdf';
@@ -7528,14 +7534,33 @@ const ProjAnterior = (() => {
   function mostrarEm(sel, c) { const el = $(sel); el.replaceChildren(); el.hidden = !vale(c); if (vale(c)) el.append(bloco(c)); }
 
   // ---------- janela ----------
-  let aberto = null, aoMudar = null, enviando = null;   // aberto = cartão da janela; aoMudar = redesenha a situação de onde a janela foi aberta; enviando = { protocolo, linhas: [{ nome, txt, cls }], fim }
+  let aberto = null, aoMudar = null, enviando = null, espera = [], noDrive = [], limpando = false;   // aberto = cartão da janela; aoMudar = redesenha a situação de onde a janela foi aberta; enviando = { protocolo, linhas: [{ nome, txt, cls }], fim }
+  // espera = [{ f, de }] arrastados que ainda não foram confirmados; noDrive = arquivos da pasta, da última leitura
   // quem inicia a análise espera o envio que está no meio, para não comparar com um projeto pela metade
   async function esperar(protocolo) {
     if (enviando?.protocolo !== protocolo) return;
     aviso(`Esperando o projeto anterior de ${protocolo} terminar de subir…`, 'info', 8000); await enviando.fim;
   }
+  const recusa = f => !PA_TIPOS.test(f.name) ? 'só vale PDF, DWF, DWFx, JPG ou PNG' : !f.size ? 'o arquivo está vazio' : '';
+  function desenharEspera() {
+    const vao = nomear(espera), n = vao.filter(x => !recusa(x.f)).length, la = new Set(noDrive.map(f => f.name.toLowerCase()));
+    $('#pa-espera').hidden = !espera.length || !!enviando;
+    $('#pa-vao').replaceChildren(...vao.map(({ nome, f }, i) => h('li', {}, `${nome} `, recusa(f) ? h('span', { class: 'erro small' }, `não vai, porque ${recusa(f)} `)
+      : h('span', { class: 'muted small' }, tam(f.size) + (la.has(nome.toLowerCase()) ? ', troca o que está no Drive com o mesmo nome ' : ' ')),
+      h('button', { class: 'link', 'aria-label': `Não enviar ${nome}`, onclick: () => { espera.splice(i, 1); desenharEspera(); } }, 'não enviar'))));
+    $('#pa-enviar').textContent = `Enviar ${nArq(n)} ao Drive`; $('#pa-enviar').disabled = !n || limpando;
+  }
+  // c = processo da janela em que os arquivos foram soltos: ler uma pasta grande demora, e a janela pode ter mudado
+  function juntar(c, lista) {
+    if (!c || aberto !== c) return;
+    if (enviando) return aviso(`Ainda enviando o projeto anterior de ${enviando.protocolo}. Espere terminar e arraste de novo.`, 'erro', 10000);
+    const igual = (a, b) => a.de === b.de && a.f.name === b.f.name && a.f.size === b.f.size && a.f.lastModified === b.f.lastModified;
+    for (const x of lista) if (!espera.some(y => igual(x, y))) espera.push(x);
+    $('#pa-passo').replaceChildren(); desenharEspera();
+  }
+  const podeFechar = () => !espera.length || confirm(`${nArq(espera.length)} da lista ainda não ${espera.length === 1 ? 'foi enviado' : 'foram enviados'} ao Drive. Fechar mesmo assim?`);
   function desenhar() {
-    const c = aberto; if (!c) return;
+    const c = aberto; if (!c) return; desenharEspera();
     const ocupado = !!enviando, meu = enviando?.protocolo === c.protocolo;
     $('#pa-zona').classList.toggle('ocupada', ocupado); $('#pa-escolher').disabled = ocupado;
     $('#pa-passo').replaceChildren(...(meu ? enviando.linhas.map(l => h('li', { class: l.cls || '' }, `${l.nome}: ${l.txt}`)) : ocupado ? [h('li', {}, `Ainda enviando o projeto anterior de ${enviando.protocolo}. Espere terminar.`)] : []));
@@ -7545,6 +7570,7 @@ const ProjAnterior = (() => {
     try {
       const r = await ler(c.protocolo), iguais = await repetidos(r).catch(() => new Map()), av = await atraso(c, r).catch(e => (console.warn('projeto anterior: não conferi a análise', e), ''));
       if (aberto !== c) return;
+      noDrive = r.arqs; $('#pa-limpar').hidden = !r.arqs.length; $('#pa-limpar').disabled = !!enviando || limpando; desenharEspera();
       lista.replaceChildren(...(r.arqs.length ? r.arqs.map(f => h('li', {}, `${f.name} `, h('span', { class: 'muted small' }, `${f.size ? tam(+f.size) + ', ' : ''}enviado em ${hora(f.modifiedTime)} `),
         h('button', { class: 'link', 'aria-label': `Tirar ${f.name}`, disabled: !!enviando, onclick: () => tirar(c, f, r.arqs) }, 'tirar'),
         iguais.has(f.id) ? h('div', { class: 'erro small' }, `É o mesmo arquivo "${iguais.get(f.id)}" que está em análise. Confira se é mesmo o projeto antigo.`) : null)) : [h('li', { class: 'muted' }, 'Nenhum arquivo ainda.')]));
@@ -7554,9 +7580,9 @@ const ProjAnterior = (() => {
   function abrir(c, aoFechar) {
     if (!kModoDrive()) return aviso('Para subir o projeto anterior, o app precisa estar conectado ao Drive.', 'erro', 8000);
     const d = $('#dlg-proj-ant');
-    aberto = c; aoMudar = aoFechar; $('#pa-titulo').textContent = `Projeto anterior de ${c.protocolo}`; $('#pa-atraso').hidden = true;
+    aberto = c; aoMudar = aoFechar; espera = []; noDrive = []; $('#pa-limpar').hidden = true; $('#pa-titulo').textContent = `Projeto anterior de ${c.protocolo}`; $('#pa-atraso').hidden = true;
     $('#pa-lista').replaceChildren(h('li', { class: 'muted' }, 'Lendo o Drive…'));
-    d.onclose = () => { aberto = null; aoFechar(); };
+    d.onclose = () => { aberto = null; espera = []; aoFechar(); };
     d.showModal(); desenhar(); listar();
   }
   async function tirar(c, f, arqs) {
@@ -7566,6 +7592,19 @@ const ProjAnterior = (() => {
       for (const x of [f, ger].filter(Boolean)) await lixeira(x.id);
       kAplicar(q => { const x = kCartao(q, c.id); if (x) kHist(x, `Projeto anterior: tirado do Drive ${f.name}`); });
     } catch (e) { aviso(`Não tirou ${f.name}: ${e.message}`, 'erro', 10000); }
+    listar();
+  }
+  async function limpar() {
+    const c = aberto; if (!c || enviando || limpando) return;
+    let arqs; try { arqs = (await ler(c.protocolo)).arqs; } catch (e) { return aviso('Não consegui ler o Drive: ' + e.message, 'erro', 10000); }   // a lista de agora: um colega pode ter mudado a pasta
+    if (!arqs.length) return listar();
+    if (!confirm(`Limpar a pasta do projeto anterior de ${c.protocolo}?\n\nVão para a lixeira do Drive (${arqs.length}):\n${arqs.map(f => '• ' + f.name).join('\n')}\n\nOs documentos da análise não mudam.`)) return;
+    const foram = [], b = $('#pa-limpar'); b.disabled = limpando = true; desenharEspera();   // enviar no meio poderia perder um arquivo de mesmo nome
+    try { for (const f of arqs) { await lixeira(f.id); foram.push(f.name); } }
+    catch (e) { aviso(`A pasta não ficou vazia: ${foram.length} de ${nArq(arqs.length)} foram para a lixeira (${e.message}). Tente de novo.`, 'erro', 12000); }
+    limpando = false;
+    if (foram.length) kAplicar(q => { const x = kCartao(q, c.id); if (x) kHist(x, `Projeto anterior: pasta limpa no Drive (${foram.join(', ')})`); });
+    if (aberto === c) $('#pa-passo').replaceChildren();
     listar();
   }
   const lixeira = id => rfMudar(id, { trashed: true });
@@ -7592,44 +7631,37 @@ const ProjAnterior = (() => {
       usados.add(chave(nome)); return { nome, f };
     });
   }
-  // c = processo da janela em que os arquivos foram soltos: ler uma pasta grande demora, e a janela pode ter mudado
-  async function subir(c, lista) {
-    if (!c || !lista.length) return;
-    if (enviando) return aviso(`Ainda enviando o projeto anterior de ${enviando.protocolo}. Espere terminar e arraste de novo.`, 'erro', 10000);
-    const L = nomear(lista).map(x => ({ ...x, txt: 'na espera' })), foram = [], atualizar = aoMudar; let acabou;
+  async function subir() {
+    const c = aberto; if (!c || enviando || limpando) return;
+    const L = nomear(espera).filter(x => !recusa(x.f)).map(x => ({ ...x, txt: 'na espera' })), foram = [], atualizar = aoMudar; if (!L.length) return;
+    let acabou; espera = [];
     enviando = { protocolo: c.protocolo, linhas: L, fim: new Promise(ok => { acabou = ok; }) };
     const por = (l, txt, cls) => { l.txt = txt; l.cls = cls; desenhar(); };
-    for (const l of L) {
-      if (!PA_TIPOS.test(l.nome)) por(l, 'não subiu, porque só vale PDF, DWF, DWFx, JPG ou PNG', 'erro');
-      else if (!l.f.size) por(l, 'não subiu, porque o arquivo está vazio', 'erro');
-    }
     // os DWF por último: só depois se sabe se o PDF da mesma prancha chegou
-    const ehDwf = l => /\.dwfx?$/i.test(l.nome), vao = L.filter(l => !l.cls).sort((a, b) => ehDwf(a) - ehDwf(b));
+    const ehDwf = l => /\.dwfx?$/i.test(l.nome), vao = [...L].sort((a, b) => ehDwf(a) - ehDwf(b));
     desenhar(); listar();
     try {
-      if (vao.length) {
-        const pasta = await aPasta(PA_PASTA, await aPasta(c.protocolo, cfg().pastaRaiz));
-        const la = new Map((await G.listar(`'${pasta}' in parents and trashed=false`, 'id,name')).map(f => [f.name.toLowerCase(), f.id]));
-        const tirarGerado = async base => { const k = (base + PA_GERADO).toLowerCase(); if (la.has(k)) { await lixeira(la.get(k)); la.delete(k); } };
-        for (const l of vao) {
-          const base = anBase(l.nome);
+      const pasta = await aPasta(PA_PASTA, await aPasta(c.protocolo, cfg().pastaRaiz));
+      const la = new Map((await G.listar(`'${pasta}' in parents and trashed=false`, 'id,name')).map(f => [f.name.toLowerCase(), f.id]));
+      const tirarGerado = async base => { const k = (base + PA_GERADO).toLowerCase(); if (la.has(k)) { await lixeira(la.get(k)); la.delete(k); } };
+      for (const l of vao) {
+        const base = anBase(l.nome);
+        try {
+          por(l, 'enviando…');
+          const trocou = la.has(l.nome.toLowerCase());
+          la.set(l.nome.toLowerCase(), await aSubir(l.nome, pasta, l.f, mime(l.nome))); foram.push(l.nome);
+          const fim = 'no Drive' + (trocou ? ', no lugar do que tinha o mesmo nome' : '');
+          por(l, fim, 'ok-t');
+          if (/\.pdf$/i.test(l.nome)) await tirarGerado(base).catch(() => {});   // o PDF do projetista vale mais que o gerado
+          if (!ehDwf(l) || la.has(base.toLowerCase() + '.pdf')) continue;
+          // a comparação lê PDF: sem o PDF da mesma prancha, gera a partir do DWF
+          por(l, 'no Drive, gerando o PDF…');
           try {
-            por(l, 'enviando…');
-            const trocou = la.has(l.nome.toLowerCase());
-            la.set(l.nome.toLowerCase(), await aSubir(l.nome, pasta, l.f, mime(l.nome))); foram.push(l.nome);
-            const fim = 'no Drive' + (trocou ? ', no lugar do que tinha o mesmo nome' : '');
-            por(l, fim, 'ok-t');
-            if (/\.pdf$/i.test(l.nome)) await tirarGerado(base).catch(() => {});   // o PDF do projetista vale mais que o gerado
-            if (!ehDwf(l) || la.has(base.toLowerCase() + '.pdf')) continue;
-            // a comparação lê PDF: sem o PDF da mesma prancha, gera a partir do DWF
-            por(l, 'no Drive, gerando o PDF…');
-            try {
-              const r = await DWF.paraPdf(await l.f.arrayBuffer());
-              la.set((base + PA_GERADO).toLowerCase(), await aSubir(base + PA_GERADO, pasta, r.pdf, 'application/pdf'));
-              por(l, fim + ', com o PDF gerado' + (r.avisos?.length ? `, com ressalvas (${r.avisos.join('; ')}). Se tiver o PDF desta prancha, arraste também` : ''), r.avisos?.length ? 'wa-t' : 'ok-t');
-            } catch (e) { await tirarGerado(base).catch(() => {}); por(l, `${fim}, mas o PDF não foi gerado (${e.message}). Se tiver o PDF desta prancha, arraste também`, 'erro'); }
-          } catch (e) { por(l, `não subiu (${e.message}). Arraste de novo`, 'erro'); }
-        }
+            const r = await DWF.paraPdf(await l.f.arrayBuffer());
+            la.set((base + PA_GERADO).toLowerCase(), await aSubir(base + PA_GERADO, pasta, r.pdf, 'application/pdf'));
+            por(l, fim + ', com o PDF gerado' + (r.avisos?.length ? `, com ressalvas (${r.avisos.join('; ')}). Se tiver o PDF desta prancha, arraste também` : ''), r.avisos?.length ? 'wa-t' : 'ok-t');
+          } catch (e) { await tirarGerado(base).catch(() => {}); por(l, `${fim}, mas o PDF não foi gerado (${e.message}). Se tiver o PDF desta prancha, arraste também`, 'erro'); }
+        } catch (e) { por(l, `não subiu (${e.message}). Arraste de novo`, 'erro'); }
       }
     } catch (e) { for (const l of vao) if (!foram.includes(l.nome)) por(l, `não subiu (${e.message}). Arraste de novo`, 'erro'); }
     if (foram.length) kAplicar(q => { const x = kCartao(q, c.id); if (x) kHist(x, `Projeto anterior no Drive: ${foram.join(', ')}`); });
@@ -7645,10 +7677,13 @@ const ProjAnterior = (() => {
     // solto fora do quadro também vale: sem isso, o navegador abriria o arquivo no lugar do LEO
     d.addEventListener('dragover', e => { e.preventDefault(); z.classList.toggle('alvo', !enviando); });
     d.addEventListener('dragleave', e => { if (!d.contains(e.relatedTarget)) z.classList.remove('alvo'); });
-    d.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('alvo'); const c = aberto; doArraste(e.dataTransfer).then(l => subir(c, l)).catch(x => aviso(`Não consegui ler o que foi arrastado (${x.message}). Use "escolher arquivos".`, 'erro', 10000)); });
+    d.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('alvo'); const c = aberto; doArraste(e.dataTransfer).then(l => juntar(c, l)).catch(x => aviso(`Não consegui ler o que foi arrastado (${x.message}). Use "escolher arquivos".`, 'erro', 10000)); });
     $('#pa-escolher').onclick = () => arq.click();
-    arq.onchange = () => { const l = [...arq.files].map(f => ({ f, de: '' })); arq.value = ''; subir(aberto, l); };
-    $('#pa-fechar').onclick = () => d.close();
+    arq.onchange = () => { const l = [...arq.files].map(f => ({ f, de: '' })); arq.value = ''; juntar(aberto, l); };
+    $('#pa-enviar').onclick = subir; $('#pa-desistir').onclick = () => { espera = []; desenharEspera(); };
+    $('#pa-limpar').onclick = limpar;
+    $('#pa-fechar').onclick = () => { if (podeFechar()) d.close(); };
+    d.addEventListener('cancel', e => { if (e.target === d && !podeFechar()) e.preventDefault(); });   // Esc
   });
   return { eh, vale, esperar, linha, bloco, mostrarEm };
 })();
