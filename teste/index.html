@@ -5739,6 +5739,7 @@ const Envio = (() => {
       },
       // a vez continua sendo minha? Confere de novo antes de trocar pastas
       async conferir() {
+        if (!id) return;
         const pasta = await naPasta(EN_PASTA, cfg().pastaRaiz);
         const l = await G.listar(qNoDrive(pasta, nomeArq(chave)), 'id,createdTime,modifiedTime,properties'), meu = l.find(f => f.id === id);
         if (!meu) throw ocupado(chave, 'este envio ficou parado tempo demais e perdeu a vez');
@@ -5761,7 +5762,7 @@ const Envio = (() => {
     const recusar = e => { if (!calado) aviso(e.message, 'erro', 12000); };
     if (aqui.has(chave)) return recusar(ocupado(chave, `"${aqui.get(chave).nome}" ainda está em andamento`));
     aqui.set(chave, { nome, passo: '' });
-    const t = trava(chave, nome);
+    const t = trava(chave, nome); aqui.get(chave).t = t;
     const rodar = async () => { try { return await f(t); } catch (e) { if (!e.ocupado) throw e; recusar(e); } finally { await t.soltar(); } };
     try {
       if (!navigator.locks) return await rodar();
@@ -5792,8 +5793,23 @@ const Envio = (() => {
     for (const f of s.dentro.filter(f => f.name === EN_TROCA)) await lixeira(f.id);
     return terminou;
   }
+  // ---------- envio interrompido: analise_auto.json ficou em "enviando" ----------
+  // protocolos com a trava valendo agora. Serve para montar listas: usa o relógio daqui, e quem decide mesmo é o noDrive(), na hora de enviar
+  async function emAndamento() {
+    const p = await naPasta(EN_PASTA, cfg().pastaRaiz), s = new Set(); if (!p) return s;
+    const minhas = new Set(((await navigator.locks?.query())?.held || []).map(l => l.name));
+    for (const f of await G.listar(`'${p}' in parents and mimeType!='${PASTA}' and trashed=false`, 'id,name,properties,modifiedTime')) {
+      const prot = /^envio (.+)\.json$/.exec(f.name)?.[1]; if (!prot) continue;
+      if (navigator.locks && eu && f.properties?.pc === eu ? minhas.has('rev-envio-' + prot) : Math.abs(Date.now() - Date.parse(f.modifiedTime)) < VALE) s.add(prot.toUpperCase());
+    }
+    return s;
+  }
+  // auto = o analise_auto.json "enviando" ({ properties, modifiedTime }). O LEO até a v107 não marcava quem envia com a trava: nesse caso, só depois de 30 min
+  const interrompido = (auto, vivo) => !vivo && (auto.properties?.trava === '1' || Date.now() - Date.parse(auto.modifiedTime) > 30 * 60000);
   window.addEventListener('beforeunload', e => { if (aqui.size) { e.preventDefault(); e.returnValue = ''; } });
-  return { com, sobra, lixeira, andando: protocolo => aqui.get(protocolo) || null };
+  // o computador que dormiu no meio de um envio pode ter perdido a vez: quem envia confere antes de cada arquivo e para
+  const conferir = async protocolo => { await aqui.get(protocolo)?.t.conferir(); };
+  return { com, conferir, sobra, lixeira, emAndamento, interrompido, andando: protocolo => aqui.get(protocolo) || null };
 })();
 
 </script>
@@ -5867,7 +5883,8 @@ async function aLerEstado(sub) {
 async function aGravarEstado(sub, obj) {
   const ex = (await G.listar(`'${sub}' in parents and name='${A_AUTO}' and trashed=false`, 'id'))[0];
   const conteudo = JSON.stringify(obj, null, 2);
-  return ex ? G.atualizar(ex.id, conteudo, { estado: obj.estado }) : G.criar(A_AUTO, sub, conteudo, { estado: obj.estado });
+  const env = obj.estado === 'enviando';   // trava: quem envia está com a vez (envio.js), então "enviando" sem trava valendo = envio interrompido
+  return ex ? G.atualizar(ex.id, conteudo, { estado: obj.estado, trava: env ? '1' : null }) : G.criar(A_AUTO, sub, conteudo, { estado: obj.estado, ...(env ? { trava: '1' } : {}) });
 }
 // de = estado que o cartão tinha (ou uma condição): se outro navegador já mudou, não faz nada (senão o histórico repete a linha)
 function aMarcar(id, est, extra, hist, de) {
@@ -5890,9 +5907,10 @@ async function aAnalisar(c, dir, n, soEnviar, proc, troca) {
   try {
     // começa do zero: com a pasta da análise anterior no cartão, um erro aqui deixaria o "disparar de novo" apontando para ela
     if (!troca) aMarcar(c.id, 'enviando', { pasta_id: null, entrada_id: null, analise_n: n, sessao_url: '', motivo: '', pendencias: null, observacoes: null });
-    const prot = troca?.prot || await aPasta(c.protocolo, cfg().pastaRaiz), sub = await aPasta(nomeSub, prot), ent = await aPasta(A_ENTRADA, sub);
+    const prot = troca?.prot || await aPasta(c.protocolo, cfg().pastaRaiz), sub = await aPasta(nomeSub, prot);
     const estado = { formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: n, estado: 'enviando', pedido_em: agora(), por: kQuem(), arquivos: [] };
-    await aGravarEstado(sub, estado);
+    await aGravarEstado(sub, estado);   // antes da "entrada": se cair aqui, dá para ver que o envio não terminou
+    const ent = await aPasta(A_ENTRADA, sub);
     // lista: [{ nome (como vai ao Drive), f (File) }]. Da triagem: todos os arquivos da pasta. Dos botões do cartão: já vem montada.
     const lista = Array.isArray(dir) ? dir : [];
     if (!Array.isArray(dir)) for await (const [nome, x] of dir.entries()) if (x.kind === 'file' && /\.(pdf|dwf|dwfx|json)$/i.test(nome) && nome !== 'triagem_claude.json') lista.push({ nome, f: await x.getFile() });
@@ -5900,9 +5918,11 @@ async function aAnalisar(c, dir, n, soEnviar, proc, troca) {
     let i = 0;
     for (const { nome, f } of lista) {
       aviso(`${soEnviar ? 'Envio ao Drive' : 'Análise automática'}: enviando ${++i}/${nomes.length} (${nome})…`, 'info', 4000);
+      await Envio.conferir(c.protocolo);
       await aSubir(nome, ent, f, aTipo(nome));
       estado.arquivos.push(nome);
     }
+    await Envio.conferir(c.protocolo);
     if (proc && n > 1 && !troca) hiCompletar(c, proc);
     if (soEnviar) {
       estado.estado = 'no_drive'; estado.modo = 'so_drive'; estado.enviado_em = agora(); await aGravarEstado(sub, estado);
@@ -5915,7 +5935,7 @@ async function aAnalisar(c, dir, n, soEnviar, proc, troca) {
     }
     return await aDisparar(c, estado, sub, ent);
   } catch (e) {
-    if (troca) throw e;
+    if (troca || e.ocupado) throw e;   // perdeu a vez: o cartão agora é de quem está enviando
     aMarcar(c.id, 'erro', { motivo: e.message }, oQue + ': ' + e.message);
     aviso(oQue + ': ' + e.message, 'erro', 12000);
   }
@@ -7376,16 +7396,17 @@ const ET = { plano: null, enviando: false };
 const ET_ATIVOS = ['enviando', 'na_fila', 'disparada', 'rodando', 'no_drive', 'limite', 'pronta'];
 
 // o que já existe no Drive: Map protocolo → Map(nome da subpasta → Set(nomes dentro dela))
+// protocolo → Map("Nª Análise" → Set dos nomes dentro dela, com .auto = o analise_auto.json)
 async function etNoDrive(protocolos) {
   const out = new Map(); if (!protocolos.length) return out;
   const raiz = cfg().pastaRaiz, quer = new Set(protocolos.map(p => p.toUpperCase()));
   const prots = (await G.listar(`'${raiz}' in parents and mimeType='${PASTA}' and trashed=false`, 'id,name')).filter(p => quer.has(p.name.toUpperCase()));
   if (!prots.length) return out;
   const subs = await G.filhosDeVarios(prots.map(p => p.id), `mimeType='${PASTA}'`, 'id,name,parents');
-  const dentro = subs.length ? await G.filhosDeVarios(subs.map(s => s.id), '', 'id,name,parents') : [];
+  const dentro = subs.length ? await G.filhosDeVarios(subs.map(s => s.id), '', 'id,name,parents,properties,modifiedTime') : [];
   for (const p of prots) {
     const m = new Map();
-    for (const s of subs.filter(s => s.parents?.includes(p.id))) m.set(s.name, new Set(dentro.filter(x => x.parents?.includes(s.id)).map(x => x.name)));
+    for (const s of subs.filter(s => s.parents?.includes(p.id))) { const fs = dentro.filter(x => x.parents?.includes(s.id)); m.set(s.name, Object.assign(new Set(fs.map(x => x.name)), { auto: fs.find(x => x.name === A_AUTO) })); }
     out.set(p.name.toUpperCase(), m);
   }
   return out;
@@ -7393,7 +7414,7 @@ async function etNoDrive(protocolos) {
 async function etMontarPlano(dest) {
   const cartoes = K.q.cartoes.filter(c => c.coluna === 'analise' && c.tipo !== 'fat' && c.protocolo)
     .sort((a, b) => (a.prazo || '9999') < (b.prazo || '9999') ? -1 : (a.prazo || '9999') > (b.prazo || '9999') ? 1 : 0);
-  const drive = await etNoDrive(cartoes.map(c => c.protocolo));
+  const drive = await etNoDrive(cartoes.map(c => c.protocolo)), vivos = await Envio.emAndamento();
   const plano = [];
   let i = 0;
   for (const c of cartoes) {
@@ -7402,7 +7423,8 @@ async function etMontarPlano(dest) {
     plano.push(item);
     const a = c.analise_auto;
     // 1) a mesma análise já foi enviada/analisada pelo app (cartão sem analise_n, de antes da v19: decide pelo Drive, passo 3)
-    if (a && ET_ATIVOS.includes(a.estado) && a.analise_n != null && (!c.analise_n || a.analise_n === c.analise_n)) { item.motivo = `já enviado pelo app (${A_ROTULO[a.estado] || a.estado})`; continue; }
+    //    "enviando" não diz se terminou: quem sabe é o Drive (passo 3)
+    if (a && a.estado !== 'enviando' && ET_ATIVOS.includes(a.estado) && a.analise_n != null && (!c.analise_n || a.analise_n === c.analise_n)) { item.motivo = `já enviado pelo app (${A_ROTULO[a.estado] || a.estado})`; continue; }
     let m;
     try { m = await anMontar(c, dest); } catch (e) { item.motivo = e.message; continue; }
     item.n = m.atual.n; item.sub = m.atual.nome;
@@ -7410,7 +7432,10 @@ async function etMontarPlano(dest) {
     if (c.analise_n && m.atual.n !== c.analise_n) { item.motivo = `o cartão diz ${c.analise_n}ª análise, mas a pasta mais recente é "${m.atual.nome}"`; continue; }
     // 3) já está no Drive (enviado por outro caminho, ou analisado pelo Cowork)
     const noDrive = drive.get(c.protocolo.toUpperCase())?.get(tNomeAnalise(m.atual.n));
-    if (noDrive && (noDrive.has(A_ENTRADA) || noDrive.has(ARQ.p1))) { item.motivo = `"${tNomeAnalise(m.atual.n)}" já está no Drive` + (noDrive.has(ARQ.p1) ? ' (já analisada: tem pendencias.json)' : ' (já tem a pasta entrada)'); continue; }
+    if (noDrive?.auto?.properties?.estado === 'enviando' && !noDrive.has(ARQ.p1)) {
+      if (!Envio.interrompido(noDrive.auto, vivos.has(c.protocolo.toUpperCase()))) { item.motivo = 'está sendo enviado agora. Se parou no meio, volte aqui daqui a pouco'; continue; }
+      item.refazer = true;
+    } else if (noDrive && (noDrive.has(A_ENTRADA) || noDrive.has(ARQ.p1))) { item.motivo = `"${tNomeAnalise(m.atual.n)}" já está no Drive` + (noDrive.has(ARQ.p1) ? ' (já analisada: tem pendencias.json)' : ' (já tem a pasta entrada)'); continue; }
     // 4) documentos
     const docs = AN_DOCS.filter(d => m.envio.some(x => anBase(x.nome) === d));
     if (!docs.includes('PSCIP')) { item.motivo = 'não achei as pranchas do PSCIP'; continue; }
@@ -7425,7 +7450,7 @@ function etDesenhar() {
   const corpo = $('#et-corpo'); corpo.innerHTML = '';
   const p = ET.plano || [], vai = p.filter(x => x.ok), pula = p.filter(x => !x.ok);
   const linha = x => h('tr', {}, h('td', {}, x.protocolo), h('td', {}, x.sub || ''), h('td', {}, x.prazo ? kDataBR(x.prazo) : ''),
-    h('td', {}, x.ok ? `${x.m.envio.length} arquivos` + (x.m.avisos.length ? ' · ' + x.m.avisos.join(' ') : '') : x.motivo),
+    h('td', {}, x.ok ? `${x.m.envio.length} arquivos` + (x.refazer ? ' · envio interrompido: vai de novo, inteiro' : '') + (x.m.avisos.length ? ' · ' + x.m.avisos.join(' ') : '') : x.motivo),
     h('td', {}, x.res || ''));
   const cab = h('tr', {}, ...['Protocolo', 'Análise', 'Prazo', 'O que vai / motivo', ''].map(t => h('th', {}, t)));
   corpo.append(
@@ -7453,10 +7478,13 @@ async function etEnviar() {
     etStatus(`Enviando ${++i}/${vai.length}: ${x.protocolo}…`);
     const c = kCartao(K.q, x.id);
     if (!c || c.coluna !== 'analise') { x.res = 'pulado: o cartão saiu de "Em análise"'; etDesenhar(); continue; }
-    if (c.analise_auto && ET_ATIVOS.includes(c.analise_auto.estado) && c.analise_auto.analise_n === x.n) { x.res = 'pulado: já enviado nesse meio-tempo'; etDesenhar(); continue; }
+    if (c.analise_auto && c.analise_auto.estado !== 'enviando' && ET_ATIVOS.includes(c.analise_auto.estado) && c.analise_auto.analise_n === x.n) { x.res = 'pulado: já enviado nesse meio-tempo'; etDesenhar(); continue; }
     const r = await Envio.com(x.protocolo, 'Enviar todos ao Drive', async vez => {
-      await vez.noDrive(); if ((await anEstadoDrive(x.protocolo, x.n)).entrada.length) return 'ja';
-      kAplicar(q => { const y = kCartao(q, x.id); if (y) kHist(y, `Enviar todos ao Drive: ${x.m.envio.length} arquivos de ${x.sub}`); });
+      await vez.noDrive();
+      const dr = await anEstadoDrive(x.protocolo, x.n);
+      if (dr.analisada || dr.entrada.length && !(x.refazer && dr.auto?.estado === 'enviando')) return 'ja';
+      await anLimparEntrada(c, dr);   // sobra do envio interrompido
+      kAplicar(q => { const y = kCartao(q, x.id); if (y) kHist(y, `Enviar todos ao Drive: ${x.m.envio.length} arquivos de ${x.sub}` + (x.refazer ? ', de novo: o envio anterior foi interrompido' : '')); });
       return await aAnalisar(c, x.m.envio, x.n, true) || false;
     }).catch(e => { x.erro = e.message; return false; });
     if (r === undefined || r === 'ja') { x.res = r ? 'pulado: já enviado nesse meio-tempo' : 'pulado: há outro envio deste processo em andamento'; etDesenhar(); continue; }
@@ -7571,6 +7599,12 @@ async function anEnvioSiapi(c, proc, n, { vai, rel, avisos }, passo, botao) {
   envio.push({ nome: 'triagem.json', f: new Blob([JSON.stringify(tj, null, 2)], { type: 'application/json' }) });
   return envio;
 }
+// esvazia a "entrada" antes de mandar de novo (não mistura versões). Marca "enviando" antes: se cair no meio, o LEO sabe que ficou pela metade
+async function anLimparEntrada(c, dr) {
+  if (!dr.entrada.length) return;
+  await aGravarEstado(dr.sub, { formato: 'analise-auto/1', protocolo: c.protocolo, analise_n: dr.n, estado: 'enviando', pedido_em: agora(), por: kQuem(), arquivos: [] });
+  for (const f of dr.entrada) await Envio.lixeira(f.id);
+}
 async function anDoSiapi(id) {
   const c = kCartao(K.q, id); if (!c) return;
   const NOME = 'Mandar ao Drive a partir do SIAPI';
@@ -7611,7 +7645,7 @@ async function anDoSiapiNaVez(id, c, NOME, vez) {
     // substituir: o que estava na "entrada" vai para a lixeira (não mistura versões)
     if (dr.entrada.length) {
       passo('Limpando a pasta entrada do Drive…');
-      for (const f of dr.entrada) await G.api(`https://www.googleapis.com/drive/v3/files/${f.id}?supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+      await anLimparEntrada(c, dr);
     }
     passo('Enviando ao Drive…');
     kAplicar(q => { const x = kCartao(q, id); if (x) kHist(x, `${NOME}: ${envio.length} arquivos (${tNomeAnalise(n)})` + (dr.entrada.length ? `, substituindo ${dr.entrada.length} que já estavam no Drive` : '')); });
@@ -8103,7 +8137,7 @@ async function hiNoDrive(protocolos) {
       // continua um envio que parou no meio, ou completa a pasta que só tem o memorial guardado pelo "Comparar com o anterior"
       const livre = marca ? ['enviando', 'incompleto'].includes(marca.properties?.estado) : !alheio && docs.every(d => d === 'Anexo B.pdf');
       // envio da análise atual que começou e não terminou (aba fechada, queda)
-      const auto = fs.find(f => f.name === A_AUTO); if (auto?.properties?.estado === 'enviando' && !fs.some(f => f.name === ARQ.p1)) paradas.set(n, auto.modifiedTime || '');
+      const auto = fs.find(f => f.name === A_AUTO); if (auto?.properties?.estado === 'enviando' && !fs.some(f => f.name === ARQ.p1)) paradas.set(n, auto); else if (!fs.length) paradas.set(n, { properties: { trava: '1' } });   // vazia: caiu logo no começo
       const ja = pastas.get(n); pastas.set(n, ja ? { ...ja, livre: false } : { id: s.id, nome: s.name, livre });   // duas pastas com o mesmo número: não mexe
     }
     out.set(p.name.toUpperCase(), { prot: p.id, max, pastas, parada: paradas.has(max) ? paradas.get(max) : null });
@@ -8166,8 +8200,8 @@ function hiPlanoAtual(proc, n) {
   if (!proc.anexos.some(tEmAnalise)) avisos.push('Nenhum documento está "Em análise" no SIAPI: vai a versão mais recente de cada um.');
   return { n, ...anPlanoSiapi(proc, n, avisos), avisos };
 }
-const HI_MINUTOS = 30;   // envio "enviando" há menos tempo que isso pode estar em andamento em outro computador
-const hiAndando = (dr, c) => dr?.parada != null && c.analise_auto?.estado !== 'erro' && Date.now() - new Date(dr.parada) < HI_MINUTOS * 60000;
+// vivo = a trava deste processo está valendo em outro lugar
+const hiAndando = (dr, c, vivo) => dr?.parada != null && (vivo || c.analise_auto?.estado !== 'erro' && !Envio.interrompido(dr.parada, vivo));
 const hiSemAtual = (dr, n) => !dr?.max || n > dr.max || (dr.parada != null && n === dr.max);
 // manda a atual, sem iniciar análise. true = foi agora; false = já estava no Drive
 async function hiEnviarAtual(id, proc, atual, passo) {
@@ -8183,6 +8217,7 @@ async function hiEnviarAtualNaVez(id, proc, atual, passo) {
   if (!hiSemAtual(dr, n)) return false;
   if (hiAndando(dr, c)) throw new Error('a análise atual está sendo enviada em outro computador.');
   const envio = await anEnvioSiapi(c, proc, n, { ...atual, avisos: [...atual.avisos] }, t => passo(`${tNomeAnalise(n)}: ${t}`), 'Completar processos no Drive');
+  if (dr?.parada) await anLimparEntrada(c, await anEstadoDrive(c.protocolo, n));   // sobra do envio interrompido
   passo(`${tNomeAnalise(n)}: enviando ${envio.length} arquivos`);
   if (!await aAnalisar(c, envio, n, true)) throw new Error(`a ${n}ª análise não foi ao Drive: ${kCartao(K.q, id)?.analise_auto?.motivo || 'falhou'}`);
   return true;
@@ -8212,7 +8247,7 @@ const hiStatus = t => { $('#hi-status').textContent = t; };
 async function hiMontarPlano() {
   const cartoes = K.q.cartoes.filter(c => c.coluna === 'analise' && c.tipo !== 'fat' && c.protocolo).sort((a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999'));
   hiStatus('Conferindo o Drive…');
-  const drive = await hiNoDrive(cartoes.map(c => c.protocolo)), plano = [];
+  const drive = await hiNoDrive(cartoes.map(c => c.protocolo)), vivos = await Envio.emAndamento(), plano = [];
   let i = 0;
   for (const c of cartoes) {
     hiStatus(`Conferindo ${++i}/${cartoes.length}: ${c.protocolo}…`);
@@ -8221,12 +8256,12 @@ async function hiMontarPlano() {
     if (!semAtual && !hiFaltam(dr).length) continue;   // já completo
     plano.push(item);
     if (!c.siapi_url && !/^AP\d/i.test(c.protocolo)) { item.motivo = 'protocolo antigo, fora do SIAPI.'; continue; }
-    if (semAtual && hiAndando(dr, c)) { item.motivo = 'a análise atual está sendo enviada agora. Volte aqui daqui a pouco.'; continue; }
+    if (semAtual && hiAndando(dr, c, vivos.has(c.protocolo.toUpperCase()))) { item.motivo = 'a análise atual está sendo enviada agora. Volte aqui daqui a pouco.'; continue; }
     try {
       const proc = await tProcessoSiapi(c), n = Math.max(c.analise_n || (dr?.max || proc.blocos), dr?.max || 0);
       // o cartão e o SIAPI têm de concordar no número, senão a pasta sairia errada
       if (semAtual && proc.blocos !== n) { item.motivo = `o cartão diz ${n}ª análise e o SIAPI tem ${proc.blocos}. Confira e mande pelo cartão ("Mandar ao Drive a partir do SIAPI").`; continue; }
-      if (semAtual) { item.atual = hiPlanoAtual(proc, n); item.proc = proc; }
+      if (semAtual) { item.atual = hiPlanoAtual(proc, n); item.proc = proc; if (dr?.parada) item.atual.refazer = true; }
       for (const k of hiFaltam(dr, n)) { const d = hiDaAnalise(proc, k, n); (d.docs ? item.vai : item.fora).push({ k, ...d }); }
     } catch (e) {
       if (HI_PARA.test(e.message)) throw e;   // sem SIAPI, os outros dariam o mesmo erro
@@ -8240,7 +8275,7 @@ function hiDesenhar() {
   corpo.innerHTML = '';
   const docs = a => h('details', { class: 'small' }, h('summary', {}, h('b', {}, tNomeAnalise(a.k)), ` · ${a.docs.length} documentos · respondida em ${hiDia(a.relatorio.data)}` + (a.numero === a.k ? '' : ` (no SIAPI, o relatório se chama "${a.relatorio.tipo}")`)),
     h('ul', {}, a.docs.map(d => h('li', {}, `${d.nome}.${d.anexo.ext}, enviado em ${hiDia(d.anexo.data)}` + (d.de < a.k && !hiReprovado(d.anexo, d.de, a.k) ? ` (não foi reenviado: vale o da ${d.de}ª)` : ''), hiReprovado(d.anexo, d.de, a.k) && h('b', { style: 'color:var(--er)' }, ` ${HI_REPROVADO} (é o da ${d.de}ª)`)))));
-  const atual = a => h('details', { class: 'small' }, h('summary', {}, h('b', {}, tNomeAnalise(a.n)), ` · a atual · ${a.vai.length} documentos` + (a.avisos.length ? ` · ${a.avisos.length} aviso${a.avisos.length > 1 ? 's' : ''}` : '')),
+  const atual = a => h('details', { class: 'small' }, h('summary', {}, h('b', {}, tNomeAnalise(a.n)), ` · a atual · ${a.vai.length} documentos` + (a.refazer ? ' · envio interrompido: vai de novo, inteiro' : '') + (a.avisos.length ? ` · ${a.avisos.length} aviso${a.avisos.length > 1 ? 's' : ''}` : '')),
     h('ul', {}, a.vai.map(x => h('li', {}, `${x.doc.nome}.${x.anexo.ext}, enviado em ${hiDia(x.anexo.data)}`)), a.avisos.map(t => h('li', { style: 'color:var(--er)' }, t))));
   const cx = x => h('input', { type: 'checkbox', checked: x.marcado, disabled: HI.enviando || !!x.res, 'aria-label': `Enviar ${x.protocolo}`, onchange: e => { x.marcado = e.target.checked; hiBotao(); } });
   const todos = h('input', { type: 'checkbox', id: 'hi-todos', disabled: HI.enviando, title: 'Marcar ou desmarcar todos', 'aria-label': 'Marcar ou desmarcar todos',
