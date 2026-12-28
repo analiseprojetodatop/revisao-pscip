@@ -7242,7 +7242,7 @@ async function anAnalisarNaVez(id, c, vez) {
 }
 // trava os botões do cartão enquanto um deles trabalha; passo() mostra a etapa no botão clicado
 // O cartão pode ser fechado e aberto de novo no meio: os botões são procurados na hora, e só os deste processo (data-de)
-const anAndando = c => { const a = Envio.andando(c.protocolo); return a ? `${a.nome}: ${a.passo || 'em andamento…'} Não feche esta guia.` : ''; };
+const anAndando = c => { const a = Envio.andando(c.protocolo); return a ? `${a.nome}: ${a.passo || 'em andamento…'} Não feche e nem atualize esta guia do navegador (o cartão pode fechar).` : ''; };
 const AN_BOTOES = ['#kc-analisar', '#kc-so-drive', '#kc-do-siapi', '#kc-refazer', '#kc-substituir'];
 function anTravar(sel, nome, c) {
   const daqui = s => { const b = $(s); return b?.dataset.de === c.id ? b : null; }, todos = v => AN_BOTOES.map(daqui).forEach(b => { if (b) b.disabled = v; });
@@ -12564,7 +12564,7 @@ const Varredura = (() => {
   }
   // antes de disparar a análise de um retorno. Espera as análises anteriores que ainda estão indo ao Drive. Nunca lança erro
   async function conferir(protocolo, n, sub) {
-    let fim = false; const sair = e => { e.preventDefault(); e.returnValue = ''; }, dizer = t => fim || aviso(`${protocolo}: comparando com a ${n - 1}ª análise (${t})… Não feche esta guia.`, 'info', 6000);
+    let fim = false; const sair = e => { e.preventDefault(); e.returnValue = ''; }, dizer = t => fim || aviso(`${protocolo}: comparando com a ${n - 1}ª análise (${t})… Não feche e nem atualize esta guia do navegador (o cartão pode fechar).`, 'info', 6000);
     window.addEventListener('beforeunload', sair);
     try {
       dizer('documentos'); await minutos(HI.fila, LIMITE, 'o envio das análises anteriores').catch(() => {});
