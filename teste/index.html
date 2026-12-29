@@ -64,7 +64,7 @@ dialog{border:0;border-radius:12px;max-width:900px;width:95vw;padding:20px;box-s
 .k-prazo{font-size:12px;color:var(--mu);margin-top:6px}.k-prazo.venc{color:#fff;background:var(--er);display:inline-block;border-radius:6px;padding:1px 6px}
 .k-pegar{margin-top:6px;font-size:12px;padding:2px 10px;border-color:#1f4e79;color:#1f4e79}
 .k-campo{display:block;margin:10px 0}.k-campo>span{display:block;font-weight:600;font-size:13px;margin-bottom:4px}.k-campo input:not([type=checkbox]),.k-campo select{width:100%}
-.tg-tab{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}.tg-tab th,.tg-tab td{border-bottom:1px solid var(--bd);padding:5px 6px;text-align:left}.tg-tab tr.falta td{color:#b42318}.tg-avisos{background:#fffcf5;border:1px solid #fedf89;border-radius:8px;padding:8px 12px;font-size:14px}.tg-avisos ul{margin:4px 0;padding-left:18px}span.ok,p.ok{color:var(--ok)}.tg-botoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tg-tab{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}.tg-tab th,.tg-tab td{border-bottom:1px solid var(--bd);padding:5px 6px;text-align:left}.tg-tab tr.falta td{color:#b42318}.tg-avisos{background:#fffcf5;border:1px solid #fedf89;border-radius:8px;padding:8px 12px;font-size:14px}.tg-avisos ul{margin:4px 0;padding-left:18px}span.ok,p.ok{color:var(--ok)}.tg-decl{margin:4px 0 8px;color:var(--tx)}.tg-decl summary{cursor:pointer}.tg-lado{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}.tg-lado>div{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 10px}.tg-lado p{margin:4px 0 0;line-height:1.5;overflow-wrap:anywhere}.tg-lado .campo{color:var(--mu)}.tg-lado del{background:var(--erbg);color:var(--er);text-decoration:none;font-weight:600}.tg-lado ins{background:var(--okbg);color:var(--ok);font-weight:600}@media(max-width:700px){.tg-lado{grid-template-columns:1fr}}.tg-botoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .k-linha{display:flex;gap:12px;flex-wrap:wrap}.k-linha .k-campo{flex:1;min-width:140px}.k-etqs{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
 .k-siapi{display:flex;gap:10px;align-items:center;font-size:14px;padding:6px 12px;border-radius:8px;margin-bottom:10px;background:#f2f4f7}.k-siapi.ok{background:var(--okbg);color:var(--ok)}.k-siapi.erro{background:var(--erbg);color:var(--er)}.k-siapi.erro button.prim{color:#fff}
 .sug-ul{padding-left:18px}.sug-ul li{margin-bottom:6px}
@@ -3407,6 +3407,17 @@ function kOpSiapi(itens, origem, soNovos) {
         }
         res.atualizados++;
       }
+      // v110: o LEO mandou devolver e a triagem foi finalizada no SIAPI assim mesmo → anota para investigar. Saiu para outra coluna = devolvido: não anota.
+      const ap = c.triagem?.apontou;
+      if (ap && mapa !== 'triagem') {
+        delete c.triagem.apontou;
+        q.triagem_passou ||= [];
+        if (mapa === 'analise' && !q.triagem_passou.some(r => r.protocolo === c.protocolo && r.lido_em === ap.lido_em)) {
+          q.triagem_passou.push({ protocolo: c.protocolo, analise_n: s.analise_n || c.analise_n, siapi_url: s.url, lido_em: ap.lido_em, passou_em: agora(), apontados: ap.itens, docs: ap.docs });
+          if (q.triagem_passou.length > 300) q.triagem_passou.shift();
+          kHist(c, 'O LEO tinha mandado devolver e a triagem passou: anotado para investigar');
+        }
+      }
       // dados do SIAPI (o analista NÃO vem do SIAPI: fica só como informação no cartão)
       Object.assign(c, { interessado: s.interessado || c.interessado, cnpj: s.cnpj, servico: s.servico, siapi_url: s.url, siapi_coluna: s.coluna,
         siapi_analista: s.usuario, siapi_dias: s.dias, siapi_lido: agora(), analise_n: s.analise_n || c.analise_n });
@@ -3479,7 +3490,7 @@ async function kSincronizar(manual) {
     if (!itens.length) throw new Error('a página do kanban veio sem cartões');
     if (!K.q) return kStatusSiapi('info', 'SIAPI lido. A fila ainda está carregando…');
     kImportarSiapi(itens, 'SIAPI (extensão)');
-    K.siapiLido = new Date();
+    K.siapiLido = new Date(); tConferirPassou();
     kStatusSiapi('ok', `SIAPI atualizado às ${K.siapiLido.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} (atualiza sozinho a cada ${K_SYNC_MIN} min)`);
     kFaixaAtribuir();
     if (manual) aviso('Fila conferida com o SIAPI.', 'ok', 2500);
@@ -5302,7 +5313,8 @@ async function tBaixar() {
     btn.textContent = 'Lendo os documentos…'; tDesenhar();
     T.regras = await tRegras(tri, p);
     T.registro.leitura = T.regras; await tGravar(tri, 'triagem.json', JSON.stringify(T.registro, null, 2));
-    kAplicar(q => { const x = kCartao(q, c.id); if (x) { (x.triagem ||= {}).leitura = T.regras.resultado; kHist(x, 'Triagem, leitura dos documentos: ' + T.regras.resultado); } });
+    const leitura = T.regras.resultado, lista = tApontados(), apontou = lista.length ? { lido_em: lido, itens: lista, docs: tDatasDocs(p.anexos) } : null; // calculado já: a gravação pode ser refeita depois, com outro processo na janela
+    kAplicar(q => { const x = kCartao(q, c.id); if (x) { (x.triagem ||= {}).leitura = leitura; if (apontou) x.triagem.apontou = apontou; kHist(x, 'Triagem, leitura dos documentos: ' + leitura); } });
     if (!graves && T.regras.resultado === 'passou') aviso('Triagem passou. Clique em "Mover para o destino" para mandar os arquivos para a pasta do processo.', 'ok', 12000);
     else aviso(graves || T.regras.resultado === 'devolver' ? `A triagem achou problema. Os arquivos ficaram em ${tri.name}: confira (clique no PDF) e copie o texto para Devolver, ou mova para o destino.`
       : `Falta conferir à mão os itens com "?". Abra os PDFs pela janela e, se estiver tudo certo, clique em "Mover para o destino".`, 'erro', 12000);
@@ -5398,8 +5410,55 @@ const T_VAZIAS = new Set('rua r avenida av travessa tv tr estrada est rodovia ro
 function tPalavrasEm(a, b) {
   const pa = tNorm(a).split(' ').filter(w => w && !T_VAZIAS.has(w)), pb = tNorm(b).split(' ').filter(Boolean);
   if (!pa.length) return null;
-  const falta = pa.filter(w => !pb.some(x => x === w || (x.length >= 2 && w.length >= 2 && (x.startsWith(w) || w.startsWith(x)))));
+  const num = w => /^\d+$/.test(w) ? w.replace(/^0+(?=\d)/, '') : ''; // v110: número só vale igual ("19" não é abreviação de "195")
+  const falta = pa.filter(w => !pb.some(x => x === w || (num(w) && num(x) ? num(w) === num(x) : x.length >= 2 && w.length >= 2 && (x.startsWith(w) || w.startsWith(x)))));
   return { total: pa.length, falta };
+}
+// v110: "1.145" = "1145"
+const tSemPonto = s => (s || '').replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1');
+// v110: endereço do Anexo B × SIAPI. dif = diferente (devolver); conf = falta algo no Anexo B (só aviso, o analista confere).
+// Datop, 29/12 (AP0868): número que FALTA no Anexo B é aviso; número DIFERENTE manda devolver. O que importa mais é o SIAPI estar certo.
+function tCompararEndereco({ end, bai, mun }, { log, num, bai: sBai, cid, compl }) {
+  const dif = [], conf = [], semCep = s => tSemPonto((s || '').replace(/\b\d{2}\.?\d{3}-?\d{3}\b/g, ' '));
+  const e = semCep(end), anexo = [end, bai, mun].filter(Boolean).join(' ');
+  const siapi = tSemPonto([log, num, sBai, cid, compl, 'ac acre bairro cep'].filter(Boolean).join(' '));
+  const parte = (rotulo, doSiapi, doAnexo, onde) => {
+    const p = tPalavrasEm(tSemPonto(doSiapi), onde); if (!p || !p.falta.length) return;
+    // o Anexo B só tem menos palavras que o SIAPI ("Rua X" × "Rua X da Silva"): incompleto, não diferente
+    const volta = tPalavrasEm(doAnexo, siapi);
+    const incompleto = !tNorm(doAnexo) || (p.falta.length < p.total && (!volta || !volta.falta.length));
+    (incompleto ? conf : dif).push(rotulo);
+  };
+  parte('logradouro', log, e, e);
+  const nd = tDigitos(num), numeros = s => [...s.matchAll(/\d+/g)].map(m => m[0].replace(/^0+/, '')).filter(Boolean);
+  if (nd && !numeros(e).includes(nd)) {
+    // sobra = número que não é do nome da rua, do bairro ou do complemento, nem de quadra, lote, km, casa…
+    const conhecidos = new Set(numeros(tSemPonto([log, sBai, compl].filter(Boolean).join(' '))));
+    const sobra = numeros(e.replace(/\b(?:quadra|qd|q|lote|lt|l|km|casa|cs|apto?|apartamento|sala|loja|bloco|bl|br|ac)\b[\s.:\-–ºª°]*(?:n[ºo°.]*\s*)?\d+/gi, ' ')).filter(n => !conhecidos.has(n));
+    if (sobra.length) dif.push('número');
+    else if (/\bs\s*\/\s*n\b|sem n[uú]mero/i.test(end)) conf.push('número (o Anexo B diz "s/n")');
+    else { const outro = /\b(?:casa|cs|sala|loja|bloco|bl)\b[\s.:\-–ºª°]*(?:n[ºo°.]*\s*)?\d+/i.exec(e); conf.push('falta o número ' + num + (outro ? ` (o Anexo B traz "${outro[0]}")` : '')); }
+  }
+  parte('bairro', sBai, semCep(bai), bai ? semCep(bai) : e);
+  if (cid && !(mun ? tColado(mun).includes(tColado(cid)) || tColado(cid).includes(tColado(mun)) : tColado(anexo).includes(tColado(cid)))) dif.push('município');
+  return { dif, conf };
+}
+// v110: o endereço do SIAPI (rua e número juntos) aparece na ART/RRT? Só informa; não muda o resultado da conferência.
+function tEnderecoNaArt(textos, dados) {
+  const g = k => tNorm(tSemPonto(dados['ENDEREÇO DO ESTABELECIMENTO / ' + k])), nd = tDigitos(g('Número'));
+  const rua = g('Logradouro').split(' ').filter(w => w && !T_VAZIAS.has(w));
+  if (!nd || !rua.length) return null;
+  const lidos = textos.flatMap(t => [t.fluxo, t.linhas]).map(x => tNorm(tSemPonto(x))).filter(x => x.length > 200);
+  if (!lidos.length) return null;
+  return lidos.some(x => [...x.matchAll(new RegExp('\\bn(?: ?o)? ?0*' + nd + '\\b', 'g'))].some(m => {
+    const perto = x.slice(Math.max(0, m.index - 150), m.index + 150).split(' '); return rua.every(w => perto.includes(w));
+  }));
+}
+// v110: registro no CREA/CAU. true = igual, false = diferente, null = falta num dos lados. Aceita registro curto (4 dígitos) e "nº … – Visto …".
+function tCompararCrea(a, b) {
+  const d1 = tDigitos(a), d2 = tDigitos(b); if (!d1 || !d2) return null;
+  const grupos = s => [...s.matchAll(/\d[\d.\-]*/g)].map(m => tDigitos(m[0])).filter(g => g.length >= 3), g1 = grupos(a), g2 = grupos(b);
+  return d1 === d2 || g1.some(x => g2.includes(x)) || (d1.length >= 5 && d2.length >= 5 && (d1.includes(d2) || d2.includes(d1) || d1.slice(0, -1) === d2.slice(0, -1)));
 }
 const tDigitos = s => (s || '').replace(/\D/g, '').replace(/^0+/, '');
 function tCampo(txt, re) { const m = re.exec(txt); return m ? m[1].replace(/[ \t\u00a0]+/g, ' ').trim() : ''; }
@@ -5432,16 +5491,13 @@ function tRegrasAnexoB(txt, dados, txtLinhas) {
   if (!end) itens.push({ documento: doc, verificacao: 'endereço × SIAPI', ok: null, detalhe: 'não achei o endereço no item "1) Obra"; SIAPI: ' + siapi });
   else if (!siapi) itens.push({ documento: doc, verificacao: 'endereço × SIAPI', ok: null, detalhe: 'SIAPI sem endereço; Anexo B: ' + anexo });
   else {
-    const dif = [];
-    const l = tPalavrasEm(sLog, end); if (l && l.falta.length) dif.push('logradouro');
-    const nd = tDigitos(sNum); if (nd && !tNorm(end).split(' ').some(w => w.replace(/^0+/, '') === nd)) dif.push('número');
-    const b = tPalavrasEm(sBai, bai || end); if (b && b.falta.length) dif.push('bairro');
-    if (sCid && !(mun ? tColado(mun).includes(tColado(sCid)) || tColado(sCid).includes(tColado(mun)) : tColado(anexo).includes(tColado(sCid)))) dif.push('município');
-    itens.push({ documento: doc, verificacao: 'endereço × SIAPI', ok: !dif.length, detalhe: (dif.length ? 'diferente: ' + dif.join(', ') + '. ' : '') + `Anexo B: ${anexo} | SIAPI: ${siapi}`,
+    const { dif, conf } = tCompararEndereco({ end, bai, mun }, { log: sLog, num: sNum, bai: sBai, cid: sCid, compl: g('Complemento') });
+    itens.push({ documento: doc, verificacao: 'endereço × SIAPI', ok: dif.length ? false : conf.length ? null : true,
+      detalhe: (dif.length ? 'diferente: ' + dif.join(', ') + '. ' : '') + (conf.length ? 'incompleto no Anexo B, confira: ' + conf.join(', ') + '. ' : '') + `Anexo B: ${anexo} | SIAPI: ${siapi}`,
       motivo_devolucao: `Endereço da obra no Anexo B (${anexo}) diferente do cadastrado no SIAPI (${siapi}). Se o endereço errado for o cadastrado no SIAPI, será necessário abrir um novo protocolo com o endereço correto.` });
   }
   // 3) Autor do Projeto = RT (solicitante)
-  const [nome, crea] = campo(/3\)\s*Autor do Projeto([\s\S]*?)4\)/i, aut => [tCampo(aut, /Nome\s*:\s*([^\n]*?)\s*(?:CREA|CAU|\n|$)/i), tCampo(aut, /CREA\s*\/?\s*(?:CAU)?\s*:\s*([^\n]*?)\s*(?:Contato|\n|$)/i)]);
+  const [nome, crea] = campo(/3\)\s*Autor do Projeto([\s\S]*?)4\)/i, aut => [tCampo(aut, /Nome\s*:\s*([^\n]*?)\s*(?:(?:CREA|CAU)(?![a-zà-ÿ])|\n|$)/i), tCampo(aut, /(?:CREA|CAU)(?![a-zà-ÿ])(?:\s*\/\s*CAU(?![a-zà-ÿ]))?(?:\s*:\s*|[ \t\u00a0]*\/?)([^\n]*?)\s*(?:Contato|\n|$)/i)]);
   const sNome = dados['DADOS DO SOLICITANTE / Nome'] || '', sCrea = dados['DADOS DO SOLICITANTE / CREA'] || dados['DADOS DO SOLICITANTE / CAU'] || '';
   if (!nome) itens.push({ documento: doc, verificacao: 'RT × SIAPI', ok: null, detalhe: 'não achei o nome no item "3) Autor do Projeto"; SIAPI: ' + sNome });
   else if (!sNome) itens.push({ documento: doc, verificacao: 'RT × SIAPI', ok: null, detalhe: 'SIAPI sem nome do solicitante; Anexo B: ' + nome });
@@ -5449,27 +5505,88 @@ function tRegrasAnexoB(txt, dados, txtLinhas) {
     const a1 = tPalavrasEm(sNome, nome), a2 = tPalavrasEm(nome, sNome);
     const nomeOk = (a1 && !a1.falta.length) || (a2 && !a2.falta.length);
     const nomeParcial = a1 && a1.total - a1.falta.length >= 2;
-    const d1 = tDigitos(crea), d2 = tDigitos(sCrea);
-    const creaOk = !d2 ? null : !d1 ? false : (d1.length >= 5 && d2.length >= 5 && (d1.includes(d2) || d2.includes(d1) || d1.slice(0, -1) === d2.slice(0, -1)));
+    const creaOk = tCompararCrea(crea, sCrea);
+    // v110 (Datop, 29/12: AP0868): o SIAPI costuma trazer só o primeiro nome; nome batendo e Anexo B sem o registro passa. Registro diferente, não.
     const ok = nomeOk && creaOk !== false ? true : (!nomeOk && nomeParcial && creaOk) ? null : false;
     itens.push({ documento: doc, verificacao: 'RT × SIAPI', ok, detalhe: `Anexo B: ${nome}${crea ? ' · CREA/CAU ' + crea : ' · sem CREA/CAU'} | SIAPI: ${sNome}${sCrea ? ' · ' + sCrea : ''}`,
       motivo_devolucao: `Responsável técnico no Anexo B (${nome}${crea ? ', CREA/CAU ' + crea : ''}) diferente do solicitante cadastrado no SIAPI (${sNome}${sCrea ? ', ' + sCrea : ''}).` });
   }
   return itens;
 }
-const T_DECL_TRECHOS = [ // texto fixo do modelo (Anexo K da NT-01/2025), comparado sem acento, pontuação e espaços
-  'declaracao do proprietario', 'inscrit[oa] no cpf', 'representando a empresa', 'autorizo o responsavel tecnico',
-  'a tramitar e assinar tod[oa]s as documentacoes relativas ao projeto de protecao contra incendio e panico junto ao corpo de bombeiros militar do estado do acre da edificacao localizada n[oa]',
-  'no municipio de',
-  'dessa maneira assumo toda a responsabilidade civil inclusive solidaria pelos atos praticados em decorrencia do presente projeto e a responsabilidade criminal limitada aos casos de dolo como falsidade ideologica ou fornecimento intencional de informacoes falsas por exemplo',
+// texto fixo do modelo (Anexo K da NT-01/2025), comparado sem acento, pontuação e espaços.
+// v110, respostas do Datop em 29/12: "aceita" = variação que passa (aparece na tela, mas é ✓); "quase" = ainda sem decisão, vira "?".
+// Qualquer outra mudança manda devolver. "em (cidade)" ou "na cidade de" só passa com o AC junto; sem dizer o município não passa.
+const T_DECL_INICIO = 'a tramitar e assinar tod[oa]s as documentacoes relativas ', T_DECL_MEIO = ' de protecao contra incendio e panico junto ao corpo de bombeiros militar do estado do acre ';
+const T_DECL_TRECHOS = [
+  { t: 'declaracao do proprietario' },
+  { t: 'inscrit[oa] no cpf', aceita: [['inscrito a no cpf', '"inscrito(a)"']] },
+  { t: 'representando a empresa', quase: [['inscrit[oa](?:a)? no cpf.{0,30}autorizo', 'sem "representando a empresa" (pessoa física?)']] },
+  { t: 'autorizo o responsavel tecnico', aceita: [['autorizo a responsavel tecnic[oa]', '"autorizo a responsável"']] },
+  { t: T_DECL_INICIO + 'ao projeto' + T_DECL_MEIO + 'da edificacao localizada n[oa]', aceita: [
+    [T_DECL_INICIO + 'aos projetos' + T_DECL_MEIO + 'das seguintes edificacoes', 'uma declaração para várias edificações'],
+    [T_DECL_INICIO + 'ao projeto' + T_DECL_MEIO + 'da edificacao localizada', '"localizada" sem o "no/na"'],
+    [T_DECL_INICIO + 'ao projeto' + T_DECL_MEIO + 'da edificacao.{3,120}localizada', 'nome da edificação antes de "localizada"']] },
+  { t: 'no municipio de', aceita: [['localizada.{3,300}(?:em|na cidade de) CIDADE(?:ac|acre).*dessa maneira', '"em (cidade)-AC" no lugar de "no município de"']] },
+  { t: 'dessa maneira assumo toda a responsabilidade civil inclusive solidaria pelos atos praticados em decorrencia do presente projeto e a responsabilidade criminal limitada aos casos de dolo como falsidade ideologica ou fornecimento intencional de informacoes falsas por exemplo' },
 ];
-function tRegrasDeclaracao(txt, bruto) {
-  const doc = 'Declaração do Proprietário', itens = [], c = tColado(txt);
+const T_RE_CABECALHO = /NORMA\s+T[ÉE]CNICA\s+(?:N[ºo°.]*\s*)?0?1\/2025\s*[–—-]\s*Procedimentos\s+Administrativos\s*[–—-]\s*Anexo\s+K/gi;
+// ---------- Declaração recebida × modelo, lado a lado (v110, ideia do Datop) ----------
+// O que está entre { } o proprietário preenche: não conta como diferença.
+const T_DECL_MODELO = 'Eu, {(nome do proprietário ou responsável pelo uso),} inscrito no CPF {nº (número),} representando a empresa {(razão social e CNPJ),} autorizo o responsável técnico {(nome do profissional), CREA/CAU nº (número),} a tramitar e assinar todos as documentações relativas ao Projeto de Proteção contra Incêndio e Pânico junto ao Corpo de Bombeiros Militar do Estado do Acre da edificação localizada no {(endereço da edificação)} no município de {(nome do município).} Dessa maneira, assumo toda a responsabilidade civil, inclusive solidária, pelos atos praticados em decorrência do presente projeto, e a responsabilidade criminal, limitada aos casos de dolo, como falsidade ideológica ou fornecimento intencional de informações falsas, por exemplo.';
+// devolve { modelo, doc }: pedaços { txt, tipo: 'igual' | 'campo' | 'dif' }
+function tCompararDeclaracao(txt) {
+  const chave = w => tColado(w).replace(/^na$/, 'no').replace(/^(tod|inscrit)a(s?)$/, '$1o$2');
+  const modelo = []; // { txt, k } ou { txt, campo: true }
+  for (const m of T_DECL_MODELO.matchAll(/\{([^}]*)\}|(\S+)/g)) modelo.push(m[1] ? { txt: m[1], campo: true } : { txt: m[2], k: chave(m[2]) });
+  let doc = txt.replace(T_RE_CABECALHO, ' ').split(/\s+/).filter(Boolean).map(w => ({ txt: w, k: chave(w) }));
+  const titulo = doc.findIndex(w => w.k === 'proprietario'); if (titulo >= 0 && titulo < 60) doc = doc.slice(titulo + 1);
+  const fixas = modelo.filter(w => !w.campo);
+  const casadas = Diferencas.casar(fixas.map(w => w.k), doc.map(w => w.k), k => k.length > 3 ? 4 : 1);
+  if (!casadas || casadas.length < 10) return null; // não dá para comparar (outro documento ou texto truncado)
+  // palavra que casou sozinha ("de", "informações") é coincidência, a não ser ao lado de um campo a preencher
+  const campoApos = new Set(); let n = -1; for (const w of modelo) if (w.campo) campoApos.add(n); else n++; // campo depois da palavra fixa nº …
+  const tem = new Set(casadas.map(([a, b]) => a + ',' + b));
+  const pares = casadas.filter(([a, b]) => campoApos.has(a) || campoApos.has(a - 1) || tem.has((a - 1) + ',' + (b - 1)) || tem.has((a + 1) + ',' + (b + 1)));
+  const [ultA, ultB] = pares[pares.length - 1];
+  let fim = ultB + 1; // depois do texto vêm cidade, data e assinatura: não são comparadas
+  if (ultA < fixas.length - 1) { const ponto = doc.slice(ultB, ultB + 60).findIndex(w => /\.$/.test(w.txt)); if (ponto >= 0) fim = ultB + ponto + 1; }
+  doc = doc.slice(0, fim);
+  if (titulo < 0) { const ini = pares[0][1]; doc = doc.slice(ini); for (const p of pares) p[1] -= ini; } // título ilegível: começa na primeira palavra do modelo
+  const okA = new Set(pares.map(p => p[0])), saida = { modelo: [], doc: [] };
+  const poe = (lado, w, tipo) => { const l = saida[lado], u = l[l.length - 1]; if (u && u.tipo === tipo) u.txt += ' ' + w; else l.push({ txt: w, tipo }); };
+  n = 0; for (const w of modelo) poe('modelo', w.txt, w.campo ? 'campo' : okA.has(n++) ? 'igual' : 'dif');
+  let a = -1, b = 0;
+  for (const [pa, pb] of [...pares, [fixas.length, doc.length]]) {
+    let campo = false; for (let i = a; i < pa; i++) campo ||= campoApos.has(i);
+    for (; b < pb; b++) poe('doc', doc[b].txt, campo ? 'campo' : 'dif');
+    if (pb < doc.length) poe('doc', doc[pb].txt, 'igual');
+    a = pa; b = pb + 1;
+  }
+  return saida;
+}
+function tDeclaracaoEl(txt, aberto) {
+  const r = tCompararDeclaracao(txt); if (!r) return '';
+  const col = (titulo, partes, marca) => h('div', {}, h('b', {}, titulo), h('p', {}, ...partes.flatMap(p => [p.tipo === 'dif' ? h(marca, {}, p.txt) : p.tipo === 'campo' ? h('span', { class: 'campo' }, p.txt) : p.txt, ' '])));
+  return h('details', aberto ? { class: 'tg-decl', open: '' } : { class: 'tg-decl' }, h('summary', {}, 'Comparar com o modelo'),
+    h('div', { class: 'tg-lado' }, col('Modelo (Anexo K da NT-01)', r.modelo, 'del'), col('Declaração recebida', r.doc, 'ins')),
+    h('p', { class: 'muted small' }, 'Marcado no modelo: falta na declaração. Marcado na declaração: não está no modelo. Em cinza: dados preenchidos.'));
+}
+function tRegrasDeclaracao(txt, bruto, dados = {}) {
+  const doc = 'Declaração do Proprietário', itens = [];
+  // o cabeçalho da norma se repete em cada página e caía no meio da frase quando o texto passa para a 2ª página
+  const c = tColado(txt.replace(T_RE_CABECALHO, ' '));
   if (c.length < 100) itens.push({ documento: doc, verificacao: 'texto do modelo', ok: null, detalhe: 'sem texto (digitalizada?): conferir o texto à mão' });
   else {
-    const falta = T_DECL_TRECHOS.filter(t => !new RegExp(t.replace(/ /g, '')).test(c));
-    itens.push({ documento: doc, verificacao: 'texto do modelo', ok: !falta.length,
-      detalhe: falta.length ? 'trecho diferente do modelo: ' + falta.map(t => '"' + t.replace(/\[oa\]/g, 'o').split(' ').slice(0, 7).join(' ') + '…"').join('; ') : '',
+    const cidade = tColado(dados['ENDEREÇO DO ESTABELECIMENTO / Cidade']) || '(?!)';
+    const tem = t => new RegExp(t.replace(/ /g, '').replace('CIDADE', cidade)).test(c);
+    const falta = [], quase = [], aceita = [];
+    for (const r of T_DECL_TRECHOS) {
+      if (tem(r.t)) continue;
+      const v = l => (l || []).find(([t]) => tem(t)), a = v(r.aceita), q = v(r.quase);
+      if (a) aceita.push(a[1]); else if (q) quase.push(q[1]); else falta.push('"' + r.t.replace(/\[oa\]/g, 'o').split(' ').slice(0, 7).join(' ') + '…"');
+    }
+    itens.push({ documento: doc, verificacao: 'texto do modelo', ok: falta.length ? false : quase.length ? null : true,
+      detalhe: [falta.length && 'trecho diferente do modelo: ' + falta.join('; '), quase.length && 'mudança pequena no texto, confira: ' + quase.join('; '), aceita.length && 'variação aceita: ' + aceita.join('; ')].filter(Boolean).join('. '),
       motivo_devolucao: 'Declaração do Proprietário com texto diferente do modelo do Anexo K da NT-01/2025. Utilize o modelo atual, sem alterar o texto.' });
   }
   // assinatura digital: dicionário de assinatura com /ByteRange (a assinatura colada como imagem não tem)
@@ -5523,6 +5640,7 @@ function tRegrasArt(textos, memorial, dados, faltaLer) {
   return itens;
 }
 async function tRegras(dir, proc) {
+  T.decl = null; // texto da Declaração, só para mostrar ao lado do modelo (não vai para o triagem.json)
   const itens = [];
   const ler = async nome => { try { return await (await (await dir.getFileHandle(nome)).getFile()).arrayBuffer(); } catch (e) { return null; } };
   const latin1 = buf => { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 65536) s += String.fromCharCode.apply(null, u.subarray(i, i + 65536)); return s; };
@@ -5532,7 +5650,7 @@ async function tRegras(dir, proc) {
   };
   let memorial = '';
   await passo('Anexo B', 'Anexo B.pdf', async b => { const t = await tTextoPdf(b, 12, true); memorial = t.fluxo; return tRegrasAnexoB(t.fluxo, proc.dados, t.linhas); });
-  await passo('Declaração do Proprietário', 'Declaracao do Proprietario.pdf', async b => tRegrasDeclaracao(await tTextoPdf(b, 3), latin1(b)));
+  await passo('Declaração do Proprietário', 'Declaracao do Proprietario.pdf', async b => { T.decl = await tTextoPdf(b, 3); return tRegrasDeclaracao(T.decl, latin1(b), proc.dados); });
   // ART/RRT: lê as que vieram neste envio. No retorno sem ART/RRT nova, vale a da análise anterior (já avisado na conferência).
   const atuais = Object.values(tMaisRecentes(proc.anexos)).filter(a => T_RE_ART.test(a.chave));
   if (atuais.length) {
@@ -5544,6 +5662,8 @@ async function tRegras(dir, proc) {
     // outra ART/RRT do processo que não é só uma versão antiga das que foram lidas
     for (const a of proc.anexos) if (T_RE_ART.test(a.chave) && !atuais.includes(a) && (tEmAnalise(a) || !atuais.some(x => x.chave === a.chave))) faltaLer.push(a.tipo + ' (outro envio)');
     itens.push(...tRegrasArt(textos, memorial, proc.dados, faltaLer));
+    const end = itens.find(i => i.verificacao === 'endereço × SIAPI' && !i.ok), naArt = end && tEnderecoNaArt(textos, proc.dados);
+    if (end && naArt !== null) end.detalhe += naArt ? ' | ART/RRT: mesma rua e número do SIAPI' : ' | ART/RRT: não achei a rua e o número do SIAPI, confira';
   }
   for (const nome of ['PSCIP', 'ARQ']) await passo(nome, nome + '.pdf', async b => {
     const t = tNorm(await tTextoPdf(b, 30));
@@ -5556,7 +5676,8 @@ function tRegrasEl() {
   const j = T.regras; if (!j) return null;
   const cor = j.resultado === 'passou' ? 'ok' : 'erro';
   return h('div', { class: 'tg-avisos' }, h('b', {}, 'Leitura dos documentos: '), h('span', { class: cor }, { passou: 'passou', devolver: 'DEVOLVER', conferir: 'conferir à mão os itens com ?' }[j.resultado]),
-    h('ul', {}, ...j.itens.map(i => h('li', { class: i.ok === false ? 'erro' : '' }, (i.ok === true ? '✓ ' : i.ok === false ? '⚠ ' : '? ') + `${i.documento}: ${i.verificacao}` + (i.detalhe ? ' – ' + i.detalhe : '')))));
+    h('ul', {}, ...j.itens.map(i => h('li', { class: i.ok === false ? 'erro' : '' }, (i.ok === true ? '✓ ' : i.ok === false ? '⚠ ' : '? ') + `${i.documento}: ${i.verificacao}` + (i.detalhe ? ' – ' + i.detalhe : ''),
+      i.verificacao === 'texto do modelo' && T.decl ? tDeclaracaoEl(T.decl, i.ok !== true) : ''))));
 }
 // abre o arquivo (da pasta triagem ou, depois de recortado, do destino) numa aba do navegador
 function tLinkArq(nome) {
@@ -5599,6 +5720,25 @@ function tClaudeEl() {
   const cor = j.resultado === 'passou' ? 'ok' : 'erro';
   return h('div', { class: 'tg-avisos' }, h('b', {}, 'Conferência do Claude: '), h('span', { class: cor }, { passou: 'passou', devolver: 'DEVOLVER', conferir: 'conferir à mão' }[j.resultado] || j.resultado),
     h('ul', {}, ...(j.itens || []).map(i => h('li', { class: i.ok === false ? 'erro' : '' }, (i.ok === true ? '✓ ' : i.ok === false ? '⚠ ' : '? ') + `${i.documento}: ${i.verificacao}` + (i.detalhe ? ' – ' + i.detalhe : '')))));
+}
+// ---------- o LEO apontou e o processo passou (v110, ideia do Datop) ----------
+// Guarda no quadro (Drive, _Kanban/quadro.json, campo triagem_passou) o que o LEO mandou devolver e o SIAPI mostrou como triagem finalizada,
+// para investigar depois se foi alarme falso. Só anota: nenhuma regra muda sozinha. Sem nome de analista. Quem percebe a passagem é kOpSiapi (kanban.js).
+const tApontados = () => [...T.conf.avisos.filter(a => a.grave).map(a => ({ documento: 'Conferência', verificacao: 'formato e presença', detalhe: a.texto })),
+  ...(T.regras?.itens || []).filter(i => i.ok === false).map(({ documento, verificacao, detalhe }) => ({ documento, verificacao, detalhe }))];
+// data mais nova de cada tipo de documento
+function tDatasDocs(anexos) { const r = {}; for (const a of anexos) { const d = tDataIso(a.data); if (!r[a.chave] || d > r[a.chave]) r[a.chave] = d; } return r; }
+// documento reenviado depois da leitura do LEO: o projetista pode ter corrigido, e aí o LEO não errou
+const T_PASSOU_VISTO = new Set();
+async function tConferirPassou() {
+  for (const r of (K.q?.triagem_passou || []).filter(r => !r.reenviados && !T_PASSOU_VISTO.has(r.protocolo + r.lido_em)).slice(0, 3)) {
+    T_PASSOU_VISTO.add(r.protocolo + r.lido_em);
+    try {
+      const agoraDocs = tDatasDocs((await tProcessoSiapi(r)).anexos), docs = r.docs || {};
+      const reenviados = Object.keys(agoraDocs).filter(k => !T_RE_REL.test(k) && (!docs[k] || agoraDocs[k] > docs[k]));
+      kAplicar(q => { const x = (q.triagem_passou || []).find(x => x.protocolo === r.protocolo && x.lido_em === r.lido_em); if (x) x.reenviados = reenviados; });
+    } catch (e) { console.warn('triagem que passou: não conferi os documentos', e); } // tenta de novo quando a página for aberta outra vez
+  }
 }
 function tTextoDevolver() {
   const g = [...T.conf.avisos.filter(a => a.grave).map(a => a.texto), ...[...(T.regras?.itens || []), ...(T.claude?.itens || [])].filter(i => i.ok === false).map(i => i.motivo_devolucao || `${i.documento}: ${i.verificacao}` + (i.detalhe ? ' – ' + i.detalhe : ''))]
@@ -11289,7 +11429,7 @@ const Diferencas = (() => {
   }
   // páginas sem texto (escaneadas): não entram na comparação
   const semTexto = (L, paginas) => { const tem = new Set(L.filter(l => !l.fora).map(l => l.p)); return Array.from({ length: paginas }, (_, i) => i + 1).filter(p => !tem.has(p)); };
-  return { comparar, marcas, semTexto };
+  return { comparar, marcas, semTexto, casar };
 })();
 if (typeof globalThis !== 'undefined') globalThis.Diferencas = Diferencas;
 
